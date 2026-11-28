@@ -1,0 +1,1819 @@
+# sumi — English. Format: Chinese key = translation. Keep the key's {name} placeholders and & mnemonic.
+# Short terms are kept brief for the interface; longer text is sumi's own.
+
+# == 通用 ==
+跟随系统 = System Default
+（无） = (None)
+正常 = Normal
+自动(&A) = &Auto
+大(&L) = &Large
+中(&M) = &Middle
+小(&S) = &Small
+白 = White
+黑 = Black
+模糊 = Blur
+
+# == 菜单栏（app/menus/） ==
+
+# 文件
+文件(&F) = &File
+新建(&N) ... = &New ...
+打开(&O) ... = &Open ...
+从剪贴板创建画布(&B) = Create Canvas from Clip&board
+最近使用的文件(&T) = Recen&t
+清除列表(&C) = &Clear List
+保存(&S) ... = &Save ...
+另存为(&A) ... = Save &As ...
+导出(&E) = &Export
+总是使用文件查看器(&V) = Always Use File &Viewer
+在文件查看器中打开(&F) ... = Open in &File Viewer ...
+在文件查看器中保存(&L) ... = Save in Fi&le Viewer ...
+恢复文件(&R) ... = &Recover Work ...
+关闭(&C) = &Close
+退出(&X) = E&xit
+新建画布{n} = NewCanvas{n}
+⚠ 文件不存在：{path} = ⚠ File not found: {path}
+⚠ PSD 最大 {max} 像素，请导出为 .psb = ⚠ PSD allows at most {max} pixels; export as .psb instead
+已导出 {path} = Exported {path}
+已导出 {path}（{notes}） = Exported {path} ({notes})
+⚠ 导出失败：{error} = ⚠ Export failed: {error}
+； = "; "
+
+# 编辑
+编辑(&E) = &Edit
+还原(&U) = &Undo
+撤销整批 = Undo Batch
+重做整批 = Redo Batch
+重做(&R) = &Redo
+剪切(&T) = Cu&t
+拷贝(&C) = &Copy
+粘贴(&P) = &Paste
+拷贝选区(&S) = Copy by &Selection Bounds
+粘贴(不取消选区)(&W) = Paste &without Deselecting
+全选(&A) = Select &All
+
+# 图像
+图像(&C) = &Canvas
+图像大小(&R) ... = Change Canvas &Resolution ...
+画布大小(&S) ... = Change Canvas &Size ...
+裁剪(&T) = &Trim Canvas by Selection
+水平翻转画布(&H) = Reverse Canvas &Horizontal
+垂直翻转画布(&V) = Reverse Canvas &Vertical
+逆时针旋转画布 90 度(&W) = Rotate Canvas 90° CC&W
+顺时针旋转画布 90 度(&G) = R&otate Canvas 90° CW
+画布背景(&B) = Canvas &Background
+指定色 = Color
+透明(明亮格子) = Transparency (Bright Checker)
+透明(深色格子) = Transparency (Dark Checker)
+透明(白) = Transparency (White)
+透明(黑) = Transparency (Black)
+透明(指定色) = Transparency (Color)
+指定背景色 ... = Specify Background Color ...
+特殊效果的显色(&E) = Layer &Effect Color
+鲜艳 = Vivid
+深沉 = Deep
+正片叠底 = Multiply
+Ver.1风格 = Ver.1 Style
+
+# 图层
+图层(&L) = &Layer
+新建彩色图层(&N) = &New Normal Layer
+新建钢笔图层(&I) = New L&inework Layer
+新建图层组(&F) = New Layer &Folder
+新建一点透视尺 = New 1VP Perspective Ruler
+新建二点透视尺 = New 2VP Perspective Ruler
+新建三点透视尺 = New 3VP Perspective Ruler
+新建二点透视网格 = New 2VP Perspective Grid
+新建三点透视网格 = New 3VP Perspective Grid
+新建对称尺 = New Symmetric Ruler
+复制图层(&C) = &Copy Layer
+删除图层(&D) = &Delete Layer
+清除图层(&E) = &Erase Layer
+向下转写(&R) = T&ransfer Painting into Next Layer
+合并图层(&M) = &Merge Layers
+合并可见图层(&V) = Merge Vi&sible Layers
+拼合图像(&A) = Fl&atten Image
+填充(&L) = Fi&ll
+描边(&U) ... = O&utline ...
+亮度转换到不透明度(&O) = Convert Luminance to &Opacity
+栅格化(&Z) = Rasteri&ze
+对称实像转换为实体图形(&Y) = Convert S&ymmetric Shapes to Regular Shapes
+自由变换(&T) = &Transform Layer
+水平翻转图层(&H) = Reverse Layer &Horizontal
+垂直翻转图层(&B) = Reverse Layer &Vertical
+逆时针旋转图层 90 度(&W) = Rotate Layer 90° CC&W
+顺时针旋转图层 90 度(&G) = Rotate Layer 90° Ri&ght
+图层属性(&P) ... = Layer &Property ...
+
+# 选择
+选择(&S) = &Selection
+取消选择(&D) = &Deselect
+反选(&I) = &Invert Selection
+显示选区边缘(&H) = S&how Selection Edges
+扩展选区(&L) ... = Di&late Selection ...
+收缩选区(&O) ... = Er&ode Selection ...
+扩展选区 1 像素(&X) = Dilate Selection 1p&x
+收缩选区 1 像素(&R) = E&rode Selection 1px
+羽化选区（sumi）(&F) ... = &Feather Selection (sumi) ...
+选择选区内的锚点(&P) = Select C&Ps in Selection
+选择与选区重叠的笔画(&T) = Select S&trokes with Selection
+取消选择所有锚点(&E) = D&eselect All CPs
+
+# 尺子
+尺子(&R) = &Ruler
+显示尺子(&H) = S&how Ruler
+直线(&S) = &Straight
+椭圆(&E) = &Ellipse
+平行线(&P) = &Parallel Lines
+同心圆(&C) = &Concentric Ellipse
+集中线(&V) = &Vanishing Point
+暂时禁用尺子(&D) = Temporarily &Disable Ruler
+固定旋转轴(&L) = &Lock Pivot
+重置尺子(&R) = &Reset Ruler
+移动透视网格 = Move Perspective Grid
+沿着绿轴后移透视网格 = Move Perspective Grid to Far Side along Green Axis
+沿着绿轴前移透视网格 = Move Perspective Grid to Near Side along Green Axis
+沿着蓝轴后移透视网格 = Move Perspective Grid to Far Side along Blue Axis
+沿着蓝轴前移透视网格 = Move Perspective Grid to Near Side along Blue Axis
+沿着红轴后移透视网格 = Move Perspective Grid to Far Side along Red Axis
+沿着红轴前移透视网格 = Move Perspective Grid to Near Side along Red Axis
+不吸附网格 = Disable Snap for Grid
+吸附到网格的格线 = Snap to Grid Lines
+吸附到网格的交点 = Snap to Grid Intersections
+暂时禁用对称尺 = Temporarily Disable Symmetric Ruler
+
+# 滤镜
+滤镜(&T) = Fil&ter
+色调调整 = Color Adjustments
+色相/饱和度 ... = Hue/Saturation ...
+亮度/对比度 ... = Brightness/Contrast ...
+高斯模糊 ... = Gaussian Blur ...
+
+# 视图
+视图(&V) = &View
+新建视图(&N) = &New View
+新建浮动视图(&L) = New F&loating View
+关闭视图(&C) = &Close View
+关闭所有视图(&A) = Close &All Views
+放大(&I) = Zoom &In
+缩小(&O) = Zoom &Out
+逆时针旋转(&W) = Rotate View CC&W
+顺时针旋转(&R) = &Rotate View CW
+水平翻转(&V) = Re&verse Horizontal
+&100% 大小 = &100% Size
+按窗口大小缩放视图(&F) = &Fit View Scaling to Window
+重置视图的显示位置(&H) = Reset View &Position
+重置视图的显示角度(&G) = Reset View An&gle
+关闭当前视图 = Close Current View
+关闭所有视图 = Close All Views
+
+# 窗口
+窗口(&W) = &Window
+打开参考图… = Open Reference Image…
+显示操作面板(&S) = &Show User Interface Panel
+显示导航器操作面板(&N) = Show &Navigator Panel
+显示图层操作面板(&L) = Show &Layer Panel
+显示颜色操作面板(&C) = Show &Color Panel
+显示工具操作面板(&T) = Show &Tool Panel
+显示快捷栏(&Q) = Show &Quick Bar
+显示视图选择栏(&I) = Show V&iew Selector
+显示状态栏(&U) = Show Stat&us Bar
+显示视图滚动条(&V) = Show Scroll Bar for &View
+显示色轮(&O) = Show C&olor Circle
+显示 &RGB 滑块 = Show &RGB Slider
+显示 &HSV/HSL 滑块 = Show &HSV/HSL Slider
+显示中间色条(&G) = Show Color &Mixer
+显示色板(&P) = Show S&watches
+显示调色盘(&S) = Show &Scratch Pad
+显示光标位置信息 = Show Cursor Information
+显示画笔预览(&B) = Show &Brush Preview
+分离操作面板(&P) = Se&parate User Interface Panel
+分离导航器操作面板(&N) = Separate &Navigator Panel
+分离图层操作面板(&L) = Separate &Layer Panel
+分离颜色操作面板(&C) = Separate &Color Panel
+分离工具操作面板(&T) = Separate &Tool Panel
+用户界面缩放(&A) = Sc&aling of User Interface
+画笔工具显示画笔大小圆形(&Z) = Show Brush Si&ze Circle for Brush Tools
+画笔工具使用圆点光标(&D) = Use &Dot Cursor for Brush Tools
+只用数值显示画笔大小列表的项目(&N) = Show Brush Size List Items in &Numerals Only
+在上面显示画笔大小列表(&U) = Show Brush Size List on &Upper Side
+显示所有的操作面板(&E) = Show All Us&er Interface Panels
+全屏模式(&F) = &Full Screen
+靠右显示导航器和图层的操作面板(&L) = Show Navigator and &Layer Panels on Right Side
+靠右显示颜色和工具的面板(&T) = Show Color and &Tool Panels on Right Side
+HSV/HSL 模式(&M) = HSV/HSL &Mode
+色板项目大小(&W) = S&watches Size
+
+# 其他
+其他(&O) = &Others
+允许 AI 连接（MCP） = Allow AI Connections (MCP)
+素材/工具管理器(&A) ... = &Asset Manager ...
+从当前图层制作素材 = Make Asset from Current Layer
+图层纸张质感… = Layer Paper Texture…
+笔刷形状… = Brush Shape…
+散布图像… = Scatter Image…
+笔刷纹理… = Brush Texture…
+SAI 素材文件夹(&F) ... = SAI Asset &Folders ...
+导入 SAI 工具(&I) ... = &Import SAI Tools ...
+快捷键设置(&K) ... = Shortcut &Keys ...
+设置(&O) ... = &Options ...
+系统 ID(&S) ... = &System ID ...
+
+# == 工具名、重采样、撤销步骤（app/labels.rs） ==
+
+# 工具
+铅笔 = Pencil
+喷枪 = Air Brush
+笔 = Brush
+水彩笔 = Water Color
+马克笔 = Marker
+橡皮擦 = Eraser
+涂抹 = Smudge
+二值笔 = Binary Pen
+像素画 = Pixel Art Pen
+二值橡皮擦 = Binary Eraser
+散布 = Scatter
+特效笔 = Effect Pen
+
+# 重采样
+最近邻 = Nearest Neighbor
+双线性 = Bilinear
+双三次 = Bicubic
+
+# 撤销步骤
+添加文字 = Add Text
+修改文字 = Edit Text
+新建图层组 = New Layer Folder
+新建钢笔图层 = New Linework Layer
+修改对称尺 = Edit Symmetric Ruler
+对称实像转换为实体图形 = Convert Symmetric Shapes to Regular Shapes
+新建透视尺 = New Perspective Ruler
+修改透视尺 = Edit Perspective Ruler
+新建透视网格 = New Perspective Grid
+修改透视网格 = Edit Perspective Grid
+钢笔线条 = Linework Stroke
+删除钢笔线条 = Delete Strokes
+修改线条 = Edit Stroke Style
+编辑路径 = Edit Path
+修改笔压 = Edit Pressure
+移动线条 = Move Strokes
+栅格化 = Rasterize
+新建图层 = New Layer
+添加图层蒙版 = New Layer Mask
+应用图层蒙版 = Apply Layer Mask
+亮度/对比度 = Brightness/Contrast
+油漆桶 = Bucket
+特殊效果的显色 = Layer Effect Color
+更改尺寸与打印设置 = Change Size and Print Settings
+裁剪 = Trim Canvas
+更改图像大小 = Change Canvas Resolution
+更改画布大小 = Change Canvas Size
+清除图层 = Erase Layer
+清除蒙版 = Erase Mask
+删除图层 = Delete Layer
+删除图层蒙版 = Delete Layer Mask
+取消选择 = Deselect
+复制图层 = Copy Layer
+从其他画布复制图层 = Copy Layer from Another Canvas
+填充蒙版 = Fill Mask
+填充 = Fill
+拼合图像 = Flatten Image
+翻转画布 = Reverse Canvas
+翻转图层 = Reverse Layer
+高斯模糊 = Gaussian Blur
+渐变 = Gradation
+图层编组 = Group Layers
+扩展选区 = Dilate Selection
+羽化选区 = Feather Selection
+色相/饱和度 = Hue/Saturation
+反转蒙版 = Invert Mask
+反选 = Invert Selection
+图层属性 = Layer Property
+纸张质感 = Paper Texture
+特殊效果 = Layer Effect
+描边 = Outline
+亮度转换到不透明度 = Convert Luminance to Opacity
+蒙版开关 = Toggle Mask
+蒙版绘画 = Paint on Mask
+合并图层 = Merge Layers
+合并剪贴蒙版 = Merge Clipping Group
+合并图层组 = Merge Layer Folder
+合并可见图层 = Merge Visible Layers
+移动图层 = Move Layer
+移动 = Move
+粘贴 = Paste
+旋转画布 = Rotate Canvas
+旋转图层 = Rotate Layer
+全选 = Select All
+按不透明度选择 = Select by Opacity
+套索 = Lasso
+选择框 = Marquee
+收缩选区 = Erode Selection
+绘画 = Paint
+变换 = Transform
+解除编组 = Ungroup
+
+# == 工具格子（app/tool_panel/cells.rs） ==
+画笔 = Brush
+选区擦 = Selection Eraser
+钢笔 = Pen
+二值描线笔 = Binary Pen
+修正液 = Eraser
+二值修正液 = Binary Eraser
+修改线 = Edit Line
+改颜色 = Change Color
+笔压 = Weight
+曲线 = Curve
+二值曲线 = Binary Curve
+折线 = Line
+二值折线 = Binary Line
+自由线 = Freehand
+创建路径 = Create Path
+画布＋丙烯 = Canvas + Acrylic
+图画纸＋丙烯 = Paper + Acrylic
+蜡笔 = Crayon
+水彩 = Watercolor
+油画 = Oil Paint
+水粉 = Gouache
+粉笔 = Chalk
+
+# == 工具面板（app/tool_panel*、tools.rs、sai_tools.rs） ==
+基本 = Basic
+二值 = Binary
+画具风 = Artistic
+更改前景色 = Change Foreground Color
+更改背景色 = Change Background Color
+复制(&C) = &Copy
+创建链接到工具组 = Create Link in Tool Group
+删除(&D) = &Delete
+初始化设置(&I) = &Initialize Settings
+属性(&R) = P&roperty
+新建工具 = New Tool
+更改形状 = Change Shape
+新建组(&N) = &New Group
+删除组(&D) = &Delete Group
+组{n} = Group{n}
+工具组属性 = Tool Group Property
+组名： = Group name:
+固定工具 = Fixed Tools
+已记录工具的当前设置 = Recorded the tool's current settings
+此工具尚未记录设置 = No settings have been recorded for this tool yet
+已还原记录的工具设置（再次单击可取消） = Restored the recorded tool settings (click again to undo)
+已取消还原，恢复为还原前的工具设置 = Restore undone. The previous tool settings are in effect again.
+{name}（{id}） = {name} ({id})
+{name}（钢笔工具组已满） = {name} (the linework tool group is full)
+
+# == 工具首选项区（app/tool_panel/brush_area.rs、detail_rows.rs、vectorize.rs） ==
+不透明度 = Opacity
+保持不透明度 = Keep Opacity
+吸管方式 = Color Picker
+图层 ARGB = Layer ARGB
+强度 = Intensity
+浓度 = Density
+画笔大小 = Brush Size
+最小大小 = Min Size
+画笔浓度 = Density
+最小浓度 = Min Density
+混色 = Blending
+水分量 = Dilution
+色延伸 = Persistence
+模糊笔压 = Blur Pressure
+硬度 {h}% = Hardness {h}%
+形状： = "Shape: "
+鬃毛： = "Bristle: "
+形状：{name} = Shape: {name}
+鬃毛：{name} = Bristle: {name}
+散布：{name} = Scatter: {name}
+【常规的圆形】 = [Normal Circle]
+【无纹理】 = [No Texture]
+【图层纸张】 = [Layer Paper]
+显示或隐藏工具首选项 = Show or Hide Tool Preferences
+记录工具的当前设置。 = Record the tool's current settings.
+还原已记录的工具设置。\n按钮图标显示为红色时，再次单击可撤销还原。 = Restore the recorded tool settings.\nWhile the button icon is red, click it again to undo the restore.
+无 = None
+自动 = Auto
+笔尖方向 = Pen Direction
+随机 = Random
+角度控制 = Angle Control
+角度 = Angle
+角度抖动 = Angle Jitter
+比例 = Scale
+大小抖动 = Size Jitter
+间距 = Spacing
+长宽比 = Aspect Ratio
+WH抖动 = WH Jitter
+数量 = Count
+数抖动 = Count Jitter
+往全方向散布 = All Direction
+高斯分布 = Gaussian
+绝对大小 = Absolute Size
+整数坐标 = Integer Position
+高品质缩小 = HQ Down Scaling
+前景色到背景色抖动 = FG to BG Color Jitter
+色相抖动 = Hue Jitter
+饱和度抖动 = Saturation Jitter
+明度抖动 = Brightness Jitter
+飞白笔压 = Scratch Pressure
+翻转浓淡 = Invert
+透明色时翻转浓淡 = Invert for Transparency
+应用到每一个形状 = Apply to Each Shape
+笔毛 = Hair
+最小笔毛 = Hair Min
+离散 = Messiness
+方向 = Direction
+检测折回 = Detect Turn
+清晰洇染 = Water Fringe
+模糊宽度 = Blur Width
+笔压控制模糊宽度 = Blur Width by Pressure
+着色 = Coloring
+着色量 = Amount
+非着色笔压 = Uncolor Pressure
+擦除目标 = Erase Target
+当前图层 = Current Layer
+同组图层 = Sibling Layers
+所有图层 = All Layers
+扩大擦除 = Extend Erasing
+到交点 = To Intersections
+整条线 = Entire Stroke
+交点取样来源 = Detect Intersections in
+纸张质感影响 = Paper Texture Effect
+矢量化 = Vectorization
+普通 = Normal
+贝塞尔曲线 = Bezier Curve
+Ver.1 兼容 = Ver.1 Mode
+曲线的方式 = Curve Type
+容差 = Tolerance
+生成笔压控制点 = Create Pressure CPs
+画面上的容差 = Tolerance on Screen
+消除线尾 = Anti-Hook
+
+# == 工具选项（app/tool_options.rs） ==
+更改线宽的笔压 = Pressure for Width
+更改浓度的笔压 = Pressure for Density
+矩形 = Rectangle
+椭圆 = Ellipse
+三角形 = Triangle
+形状 = Shape
+选择方法: = Method:
+手绘 = Freeform
+多边形 = Polygonal
+多边形＋手绘 = Polygonal + Freeform
+消除锯齿 = Anti-Aliasing
+忽略已选择的区域 = Ignore Existing Selection
+忽略已填充的区域 = Ignore Painted Parts
+取样目标: = Pick From:
+取样|拼合图像 = Merged Image
+变换方式|自由变换 = Freeform
+拖动时也拾色 = Pick Color While Dragging
+Ctrl+左键单击选择图层 = Pick Layer with Ctrl+Left Click
+剪切和移动无需按修饰键 = Cut and Move without Modifier Key
+选择图层无需按修饰键 = Pick Layer without Modifier Key
+拖动生效距离: = Drag Threshold:
+拖动生效距离 = Drag Threshold
+选择并移动 = Pick and Move
+单击时的操作: = On Click:
+放大 = Zoom In
+缩小 = Zoom Out
+拖动时的操作: = On Drag:
+框选放大 = Rectangular Zoom
+向左右拖动缩放 = Scrubby Zoom
+放大模式时启用 = Enable in Zoom In Mode
+缩小模式时启用 = Enable in Zoom Out Mode
+以拖动的开始位置为中心 = Zoom at the Drag Start
+改为向上下拖动进行缩放 = Drag Vertically instead of Horizontally
+缩放 = Resize
+扭曲 = Deform
+旋转 = Rotate
+透视 = Perspective
+确定 = OK
+中止 = Cancel
+水平翻转 = Reverse Horizontal
+垂直翻转 = Reverse Vertical
+逆时针旋转 90 度 = Rotate 90° CCW
+顺时针旋转 90 度 = Rotate 90° CW
+重新取样: = Resampling:
+拖动时 = Dragging
+预览 = Preview
+确定时 = Final
+保持形状图层的线宽 = Keep Line Width of Shapes
+网格变形（sumi） = Grid Warp (sumi)
+列 = Columns
+行 = Rows
+曲线方式 = Curve Type
+形状: = Form:
+直线 = Line
+圆形 = Circle
+颜色: = Color:
+前景色到背景色 = FG Color to BG Color
+前景色到透明色 = FG Color to Transparency
+翻转 = Reverse
+S字曲线变化颜色 = S-Curve Gradation
+选区取样模式: = Mode:
+被线条包围的透明区域 = Enclosed Transparent Area
+色差范围内的区域 = Similar Colored Area
+色差范围内的全部像素 = All Similar Colored Pixels
+透明容差范围: = Transparency Tolerance:
+色差范围: = Color Tolerance:
+防止溢出范围: = Gap Closing:
+取样来源: = Sample From:
+指定为选区样本的图层 = Specified Layer
+扩展 = Expand
+
+# == 工具属性对话框（app/dialogs/tool.rs）、工具保存（app/tools_store.rs） ==
+确认操作 = Confirm
+是否记录当前工具设置？ = Record the current tool settings?
+是 = Yes
+否 = No
+属性 - {name} = Property - {name}
+， = ", "
+工具名： = Tool name:
+（不超过 8 个半角字符或 4 个全角字符） = (up to 8 half-width or 4 full-width characters)
+其他： = Note:
+(显示在工具名下方) = (shown under the tool name)
+快捷键： = Shortcut:
+手抖修正方式： = Stabilizer mode:
+正常方式 = Normal
+Ver.1方式 = Ver.1
+手抖修正强度： = Stabilizer:
+继承 = Inherit
+曲线插值 = Curve Interpolation
+笔刷细节（sumi） = Brush Details (sumi)
+间距： = Spacing:
+锐利度： = Sharpness:
+浓度增强： = Amplify Density:
+旧版笔压（浓度） = Legacy Pressure (Density)
+⚠ 无法保存工具设置：{error} = ⚠ Could not save the tool settings: {error}
+工具编号重复，旧链接保留原编号，请核对链接目标。 = Some tools had the same ID. Old links keep their IDs; check what they link to.
+工具设置无法读取或超过 16 MiB，未覆盖原文件 = The tool settings could not be read or are over 16 MiB; the file was not overwritten
+工具集合超过数量限制，未覆盖原文件 = Too many tools; the file was not overwritten
+
+# == 设置、快捷键 ==
+
+# app/settings.rs
+路径以“C:\文件夹\文件.sai2”的形式显示，而非“本地磁盘(C:) / 文件夹 / 文件.sai2”的形式。 = Show paths as "C:\Folder\File.sai2" instead of "Local Disk (C:) / Folder / File.sai2".
+数位板控制 API = Tablet API
+请选择数位板的控制 API。确定后立即生效。当前使用的 API 和回退原因显示在状态栏。 = Choose the API for your tablet, then click OK to apply it. The status bar shows the active API and explains any fallback.
+使用 WinTab API = Use WinTab API
+主窗口使用 WinTab 数据包中的坐标、笔压和笔尖方位。驱动不可用时自动切换到 Windows Ink。 = The main window reads position, pressure, and pen orientation from WinTab. If the driver is unavailable, sumi switches to Windows Ink.
+使用和 Ver.1 一样方式的 WinTab API = Use WinTab API in Ver.1 Mode
+坐标控制模式 (WACOM 数位板主用) = Coordinate Mode (Primarily for Wacom Tablets)
+Ver.1 方式下，手写笔模式按板面位置定位，鼠标模式从当前光标位置开始相对移动。 = In Ver.1 mode, Pen Mode maps tablet positions to screen positions. Mouse Mode moves the pointer relative to its current position.
+使用 Windows API (Windows Vista 或更高版本) = Use Windows API (Windows Vista or Later)
+默认使用 Windows Ink（WM_POINTER）笔压。 = By default, pen pressure comes from Windows Ink (WM_POINTER).
+绘制的最小笔压 = Minimum Pen Pressure for Drawing
+最小笔压： = Minimum Pressure:
+笔压过于灵敏时，适当调高此值可降低灵敏度。低于此笔压时不绘制，高于此笔压的部分拉伸至完整范围。 = If the pen feels too sensitive, raise this value slightly. Pressure below the threshold leaves no mark. The remaining pressure range maps to the full drawing range.
+笔尾（sumi） = Pen Eraser (sumi)
+使用笔尾时临时切换到橡皮擦 = Switch to the Eraser When Using the Back of the Pen
+笔尖再次接触数位板时换回原来的工具。 = The previous tool returns when the pen tip touches the tablet again.
+画布修饰键（sumi） = Canvas Modifier Keys (sumi)
+按住 Space 拖动画布；Alt + Space 旋转 = Hold Space to Pan or Alt + Space to Rotate
+按住 Alt 临时拾取颜色 = Hold Alt to Pick a Color
+工具和功能的快捷键变换操作 = Spring-Loaded Shortcuts for Tools and Functions
+按住工具或功能的快捷键期间，临时切换至该工具或功能；松开后恢复原先的状态。 = Hold a shortcut to switch tools or activate a function temporarily. Release it to return to the previous state.
+启用选择工具的快捷键变换操作 = Enable Spring-Loaded Tool Selection
+启用选择工具分组的快捷键变换操作 = Enable Spring-Loaded Tool Group Selection
+启用替换绘图色的快捷键变换操作 = Enable Spring-Loaded Drawing Color Changes
+启用部分功能的快捷键变换操作 = Enable Spring-Loaded Shortcuts for Selected Functions
+水平翻转视图、禁用尺子模式及绘制直线时均使用此设置。 = Applies to reversing the view horizontally, disabling the ruler, and drawing straight lines.
+按住快捷键时开始拖动即判定为变换操作 = Activate Spring-Loaded Shortcuts When Dragging Starts
+判断为变换操作的最短按键时间： = Minimum Hold Time for Spring-Loaded Shortcuts:
+毫秒 = ms
+工具及工具分组快捷键的切换操作 = Shortcut Toggles for Tools and Tool Groups
+重复按相同的快捷键可返回到原来的工具 = Press the Same Shortcut Again to Return to the Previous Tool
+再次按下同一快捷键时返回先前的工具分组 = Press the Same Shortcut Again to Return to the Previous Tool Group
+移动： = Move:
+选择并移动： = Pick and Move:
+放大视图： = Zoom:
+抑制工具的意外操作 = Prevent Accidental Tool Actions
+快捷键按下后忽略拖动修饰键的时长： = Time to Ignore Drag Modifiers After a Shortcut:
+使用 Ctrl + Z 撤销后，若在 Ctrl 键尚未松开时开始绘画，该操作可能被判定为移动图层。此延迟用于防止此类误操作。 = After undoing with Ctrl + Z, you may start drawing while Ctrl is still down. This delay keeps that stroke from moving the layer.
+历史记录和恢复 = History and Recovery
+撤销步数上限： = Undo Step Limit:
+步 = steps
+确定后立即应用；降低上限会移除最旧的撤销和重做记录。 = The limit takes effect when you click OK. Lowering it discards the oldest undo and redo entries.
+历史记录内存预算： = History Memory Budget:
+内存预算和磁盘搬迁在下次新建或打开画布时生效；SUMI_HISTORY_MEMORY_MB 环境变量优先。 = The memory budget and disk storage settings apply the next time you create or open a canvas. The SUMI_HISTORY_MEMORY_MB environment variable overrides the memory budget.
+为未保存的画布保留恢复点和历史记录 = Keep Recovery Points and History for Unsaved Canvases
+自下次新建或打开画布时起生效。 = Takes effect the next time you create or open a canvas.
+已关联文件的历史记录保留期限： = Keep History for Canvases with a File:
+天 = days
+将历史记录转存至本地磁盘以节省内存 = Move History to Disk to Save Memory
+此项更改自下次新建或打开画布时起生效。 = Changes apply the next time you create or open a canvas.
+保留未到期的恢复点与历史记录，供程序异常退出后恢复 = Keep Recovery Points and History Until Expiry for Crash Recovery
+重新打开 SAI2 文件时恢复保存时保留的历史记录 = Restore Saved History When Reopening a SAI2 File
+打开 sumi 保存的 SAI2 文件时生效。 = Applies when you open a SAI2 file saved by sumi.
+未关联 SAI2 文件的恢复点与历史记录保留期限： = Keep Recovery Points and History Without a Linked SAI2 File:
+启动和退出时清理过期记录（活动画布除外）；0 表示永不清理。 = Expired entries are removed at startup and on exit, except for active canvases. Set this to 0 to keep them indefinitely.
+渲染 = Rendering
+仅 CPU = CPU Only
+省电（核显） = Power Saving (Integrated GPU)
+高性能（独显） = High Performance (Dedicated GPU)
+GPU 渲染为实验功能，确定后立即生效。实时笔迹使用 CPU；可选的显卡以系统中可用的设备为准。“自动”模式在软件使用过程中同步测试 CPU 与 GPU 的速度，并采用较快者。 = GPU rendering is experimental. Click OK to apply the change. Live strokes use the CPU. GPU selection depends on the devices your system offers. "Auto" measures CPU and GPU performance as you work and uses the faster one.
+用户界面缩放 = Scaling of User Interface
+程序响应速度缓慢时的应对 = Performance and Responsiveness
+若出现响应缓慢、笔迹延迟等情况，可尝试更改以下设置。sumi 为每次图像任务创建工作线程，“CPU 分配方式”在确定后从下一次任务起生效。 = If brush strokes lag or the interface feels slow, try adjusting these settings. sumi creates worker threads for each image task. Changes to CPU assignment apply to the next task after you click OK.
+CPU 分配方式： = CPU Assignment:
+系统空闲时将拥有最快的响应速度 (默认) = Fastest Response When the System Is Idle (Default)
+系统高负载时也不会降低响应速度 = Maintain Responsiveness Under Heavy Load
+由系统分配处理器，避开高负载的核心 = Let the System Assign Processors to Avoid Busy Cores
+所用 CPU 核心数： = CPU Cores to Use:
+核 = cores
+程序的优先级： = Process Priority:
+正常 (默认) = Normal (Default)
+高于正常 = Above Normal
+高 = High
+确定后立即生效；核心数限制 CPU 图像处理任务，不影响 GPU 渲染。 = Changes take effect when you click OK. The core limit applies only to CPU image processing. GPU rendering is unaffected.
+历史记录、恢复数据与缩略图的存储文件夹 = Storage for History, Recovery Data, and Image Thumbnails
+请选择本地磁盘上的文件夹。新位置将于下次启动时启用，现有数据将一并迁移至该位置。 = Choose a folder on a local drive. At the next startup, sumi switches to that folder and moves the existing data there.
+当前存储位置： = Current Location:
+新的存储位置： = New Location:
+留空可取消待迁移路径。文件查看器的缩略图缓存在内存中。 = Leave the new location blank to cancel the move. File Viewer keeps its thumbnails in memory.
+语言 = Language
+确定后立即生效。新建图层等的默认名称使用新建时的语言。 = Takes effect when you click OK. New layers and other new items are named in the language in use when they are created.
+常规 = General
+按 Alt + Space 显示系统菜单 = Show the System Menu with Alt + Space
+启用后 Alt + Space 不再用于旋转画布。 = When this is enabled, Alt + Space no longer rotates the canvas.
+禁用通过双击项目打开属性的操作 = Disable Double-Click to Open Properties
+显示文件系统路径而非外壳命名空间路径 = Show File System Paths Instead of Shell Namespace Paths
+在关闭“显示所有的操作面板”时仍继续显示分离出去的面板 = Keep Detached Panels Visible When "Show All User Interface Panels" Is Off
+文件查看器 = File Viewer
+总是使用文件查看器 = Always Use File Viewer
+总是在“打开”里打开最后选择的文件夹 = Remember the Last Folder in the Open Dialog
+总是在“导出”里打开最后选择的文件夹 = Remember the Last Folder in the Export Dialog
+图层 = Layer
+图层混合模式采用通用名称，而非 SAI 的特有名称 = Use Standard Names for Layer Blending Modes
+仅更改名称；SAI 变体保留标记以区分额外模式。 = Only the names change. SAI variants keep their labels so you can tell them apart from the extra modes.
+增加相当于启用了透明形状图层的“八个特别的图层混合模式” = Add Eight Special Blending Modes for "Transparency Shapes Layer"
+新增八种图层混合模式：线性加深、线性减淡、线性光、颜色加深、颜色减淡、亮光、实色混合、差值，其效果接近 Photoshop 中启用“透明形状图层”时的对应模式。 = Adds eight modes that behave much like Photoshop with "Transparency Shapes Layer" enabled: Linear Burn, Linear Dodge, Linear Light, Color Burn, Color Dodge, Vivid Light, Hard Mix, and Difference.
+sumi 提供 26 个基础模式和 6 个额外模式（共 32 个）；已使用的额外模式始终可见。 = sumi offers 26 base modes and 6 extra modes (32 in total). Extra modes already in use stay visible.
+允许调整不可见的图层 = Allow Adjustments to Hidden Layers
+剪切、移动、变换、栅格化及色调调整均使用此设置。 = Applies to cutting, moving, transforming, rasterizing, and adjusting colors.
+将剪贴图层向下合并，但不合并剪贴蒙版 = Merge Clipped Layers Down Without Merging the Clipping Mask
+视图 = View
+重置视图的显示位置时按窗口大小缩放 = Fit View to Window When Resetting View Position
+切换鼠标滚轮放大和缩小的方向 = Reverse Mouse Wheel Zoom Direction
+将视图的中心作为鼠标滚轮的缩放中心 = Zoom at the Center of the View with the Mouse Wheel
+使用和 Ver.1 一样的视图滚动范围 = Use Ver.1 View Scrolling Range
+按窗口大小缩放视图时的页边距最小值： = Minimum Margin When Fitting View to Window:
+导航器 = Navigator
+分离时的最大尺寸 = Maximum Size When Detached
+最大宽度： = Maximum Width:
+最大高度： = Maximum Height:
+取值范围为 512～4096。实际显示的像素尺寸随“用户界面缩放”与“屏幕 DPI”而变化。 = Enter a value from 512 to 4096. The size in pixels depends on the interface scale and screen DPI.
+不操作导航器时隐藏画布位置的参考线 = Hide the Canvas Position Guide When the Navigator Is Idle
+画笔工具 = Brush Tools
+手抖修正为 1～15 时，画笔笔画的出入锋与 Ver.1 一致 = Use Ver.1 Stroke Taper at Stabilizer Levels 1–15
+数位板使用“Windows API”模式时，在视图窗口外抬笔将立即结束笔画。各画笔工具在“其他”中设定的“修正方式”仍然有效。 = With the Windows API, lifting the pen outside the view ends the stroke immediately. Each brush still uses the stabilizer mode set under "Others".
+在手抖修正后的位置显示画笔圆形 = Show the Brush Circle at the Stabilized Position
+绘画时用实际大小显示画笔的圆形 = Show the Brush Circle at Actual Size While Drawing
+以相对大小用“Ctrl + Alt + 拖动”更改画笔大小 = Adjust Brush Size Relative to Its Current Size with Ctrl + Alt + Drag
+关闭时从拖动的两端确定直径；开启时沿当前圆形调整半径。 = When this is off, the two ends of the drag set the diameter. When it is on, dragging adjusts the radius of the current circle.
+设置 = Options
+数位板 = Pen Tablet
+键盘操作 = Keyboard Operations
+环境 = Environment
+首选项 = Preferences
+继承旧版设置… = Import Previous Settings…
+手写笔模式 = Pen Mode
+鼠标模式 = Mouse Mode
+移动速度： = Movement Speed:
+选择历史记录存储位置 = Choose History Storage Location
+
+# keymap.rs
+显示所有的操作面板 = Show All User Interface Panels
+以光标位置为中心放大 = Zoom In at Cursor Position
+以光标位置为中心缩小 = Zoom Out at Cursor Position
+重置视图的显示位置 = Reset View Position
+向左滚动视图 = Scroll View Left
+向上滚动视图 = Scroll View Up
+向右滚动视图 = Scroll View Right
+向下滚动视图 = Scroll View Down
+将画笔浓度更改为 100 = Change Brush Density to 100
+将画笔浓度更改为 10 = Change Brush Density to 10
+将画笔浓度更改为 20 = Change Brush Density to 20
+将画笔浓度更改为 30 = Change Brush Density to 30
+将画笔浓度更改为 40 = Change Brush Density to 40
+将画笔浓度更改为 50 = Change Brush Density to 50
+将画笔浓度更改为 60 = Change Brush Density to 60
+将画笔浓度更改为 70 = Change Brush Density to 70
+将画笔浓度更改为 80 = Change Brush Density to 80
+将画笔浓度更改为 90 = Change Brush Density to 90
+向下转写 = Transfer Painting into Next Layer
+交换前景色和背景色 = Exchange Foreground Color and Background Color
+全屏模式 = Full Screen
+切换前景色和透明色 = Switch to Transparency
+选择小一号的画笔大小 = Select Previous Size in Brush Size List
+选择大一号的画笔大小 = Select Next Size in Brush Size List
+逆时针旋转 = Rotate View CCW
+顺时针旋转 = Rotate View CW
+重置视图的显示角度 = Reset View Angle
+选择下一个视图 = Select Next View
+剪切图像并向左移动 = Cut and Nudge Left
+剪切图像并向上移动 = Cut and Nudge Up
+剪切图像并向右移动 = Cut and Nudge Right
+剪切图像并向下移动 = Cut and Nudge Down
+按窗口大小缩放视图 = Fit View Scaling to Window
+从剪贴板创建画布 = Create Canvas from Clipboard
+拷贝 = Copy
+显示选区边缘 = Show Selection Edges
+新建 ... = New ...
+打开 ... = Open ...
+显示尺子 = Show Ruler
+保存 ... = Save ...
+自由变换 = Transform Layer
+关闭视图 = Close View
+剪切 = Cut
+重做 = Redo
+还原 = Undo
+将图层的堆栈顺序前移一层 = Bring Layer Forward
+将图层的堆栈顺序后移一层 = Send Layer Backward
+选择上一个视图 = Select Previous View
+另存为 ... = Save As ...
+将图层的堆栈顺序置为顶层 = Bring Layer to Front
+将图层的堆栈顺序置为底层 = Send Layer to Back
+向左移动图层 = Nudge Left
+向上移动图层 = Nudge Up
+向右移动图层 = Nudge Right
+向下移动图层 = Nudge Down
+切换到上一个图层 = Select Forward Layer as Current Layer
+展开/折叠图层组 = Open/Close Layer Folder
+切换到下一个图层 = Select Backward Layer as Current Layer
+100% 大小 = 100% Size
+选区笔 = Selection Pen
+选区橡皮 = Selection Eraser
+效果笔 = Effect Pen
+更改图层的可见性 = Change Visibility of Layer
+单独显示图层 = Show Layer Alone
+将图层组标记为更改可见性的目标 = Mark Layer Folder for Visibility Change
+更改已标记的上级图层组的可见性 = Change Visibility of Marked Ancestor Layer Folder
+单独显示已标记的上级图层组 = Show Marked Ancestor Layer Folder Alone
+新建视图 = New View
+新建浮动视图 = New Floating View
+打开参考图 = Open Reference Image
+魔棒 = Wand
+放大视图 = Zoom
+工具分组：基本 = Tool Group: Basic
+工具分组：二值 = Tool Group: Binary
+工具分组：Ver.1 = Tool Group: Ver.1
+工具分组：画具风 = Tool Group: Artistic
+上一个工具分组 = Previous Tool Group
+下一个工具分组 = Next Tool Group
+暂时禁用尺子 = Temporarily Disable Ruler
+选择选区内的锚点 = Select CPs in Selection
+选择与选区重叠的笔画 = Select Strokes with Selection
+取消选择所有锚点 = Deselect All CPs
+重置透视尺 = Reset Perspective Ruler
+将旋转轴对准透视尺的绿消失点 = Move Pivot to Green Vanishing Point
+将旋转轴对准透视尺的蓝消失点 = Move Pivot to Blue Vanishing Point
+将旋转轴对准透视尺的红消失点 = Move Pivot to Red Vanishing Point
+放置到透视尺的绿红轴平面 = Fit to Green and Red Axes Plane
+放置到透视尺的蓝红轴平面 = Fit to Blue and Red Axes Plane
+放置到透视尺的绿蓝轴平面 = Fit to Green and Blue Axes Plane
+切换为直线绘图模式 = Switch to Straight Line Mode
+
+# app/keys_dialog.rs
+文件 = File
+窗口 = Window
+编辑 = Edit
+工具 = Tool
+工具组 = Tool Group
+颜色 = Color
+选择 = Selection
+滤镜 = Filter
+尺子 = Ruler
+自定义工具 = Custom Tools
+按键查看分配，或单击动作后按键更改（Esc 取消） = Press a key to see its assignments, or click an action and press a new key (Esc to cancel).
+空格键固定用于拖动平移、旋转和缩放视图 = Space is reserved for panning, rotating, and zooming the view
+带 Ctrl 的 Tab 组合固定用于切换画布 = Tab combinations with Ctrl are reserved for switching canvases
+，{key} = , {key}
+“{name}” = "{name}"
+、“{name}” = , "{name}"
+{binding}（已从{owners}移至此处） = {binding} (moved from {owners})
+{key} 无法分配：空格键固定用于拖动平移、旋转和缩放视图。请选择其他键（Esc 取消） = Cannot assign {key}: Space is reserved for panning, rotating, and zooming. Try another key (Esc to cancel).
+{key} 无法分配：带 Ctrl 的 Tab 组合固定用于切换画布。请选择其他键（Esc 取消） = Cannot assign {key}: Ctrl with Tab switches canvases. Try another key (Esc to cancel).
+{key} 已分配给{owners}。再次按下 {key}、按 Enter 或单击“替换”可移至此处；按其他键可另选，按 Esc 取消 = {key} is assigned to {owners}. Press {key}, Enter, or "Replace" to reassign. Choose another key or press Esc to cancel.
+栅格 · 第{set}组 第{cell}格 · {name} = Raster · Set {set}, Cell {cell} · {name}
+线稿 · 第{set}组 第{cell}格 · {name} = Linework · Set {set}, Cell {cell} · {name}
+形状 · 第{set}组 第{cell}格 · {name} = Shape · Set {set}, Cell {cell} · {name}
+已取消 = Canceled
+已选择 {key}，单击动作可更改绑定 = Selected {key}. Click an action to change its shortcut.
+快捷键设置 = Shortcut Keys
+按下“{name}”的新快捷键（Esc 取消） = Press a new shortcut for "{name}" (Esc to cancel).
+{key}（冲突） = {key} (conflict)
+（请按要追加的键） = (Press a key to add)
+（请按键） = (Press a key)
+已保存快捷键设置 = Shortcut keys saved.
+⚠ 无法保存快捷键设置：{error} = ⚠ Could not save shortcut keys: {error}
+追加按键 = Add Key
+按下要追加给“{name}”的键（Esc 取消） = Press the key to add to "{name}" (Esc to cancel).
+清除 = Clear
+“{name}”已无快捷键 = "{name}" now has no shortcut.
+恢复默认 = Reset to Defaults
+“{name}”恢复为默认 = Restored the default shortcuts for "{name}".
+全部恢复默认 = Reset All
+全部恢复为 SAI 的默认快捷键 = Restored all default SAI shortcuts.
+选择按键时折叠未分配的层级 = Collapse Unassigned Sections on Keypress
+只显示冲突 = Show Conflicts Only
+替换 = Replace
+{note}（{count} 个按键冲突） = {note} (conflicting keys: {count})
+
+# == 文件查看器、对话框 ==
+
+# app/file_viewer.rs
+新建文件夹 = New Folder
+新建收藏夹目录 = New Bookmark Folder
+所有支持的文件 = All Supported Files
+所有文件 = All Files
+打开画布 = Open Canvas
+保存画布 = Save Canvas
+另存画布 = Save Canvas As
+导出 = Export
+目录读取线程已停止 = The folder reader has stopped
+无法打开 {path}：{error} = Cannot open {path}: {error}
+无法列出 {path}：{error} = Cannot list the contents of {path}: {error}
+请选择文件或输入文件名 = Select a file or enter a file name
+当前格式要求 .{ext} 扩展名 = This format requires the .{ext} extension
+找不到文件：{path} = File not found: {path}
+
+# app/file_viewer/bookmarks.rs
+找不到收藏夹目录 = Bookmark folder not found
+请输入名称 = Enter a name
+
+# app/file_viewer/controls.rs
+重命名 = Rename
+删除 = Delete
+添加到收藏夹 = Add Bookmark
+刷新缩略图 = Update Thumbnail
+刷新全部缩略图 = Update All Thumbnails
+file_viewer|位置： = Path:
+转到 = Go
+向上 = Up
+文件夹 = Folders
+收藏夹 = Bookmarks
+缩略图 = Thumbnails
+详细 = Details
+排序 = Sort
+文件名 = File Name
+扩展名 = File Type
+修改日期 = Date Modified
+扩展名和修改日期 = File Type and Time
+新建 = New
+改名 = Rename
+收藏 = Bookmark
+刷新 = Refresh
+全刷 = Refresh All
+保存透明度（32 位） = Save Transparency (32-Bit)
+质量 = Quality
+水平抽样 = Horz. Sampling
+垂直抽样 = Vert. Sampling
+文件名： = File Name:
+保存格式： = File Type:
+筛选： = Filter:
+打开 = Open
+保存 = Save
+取消 = Cancel
+正在读取目录… = Reading folder…
+像素 = Pixels
+大小 = Size
+重命名文件夹 = Rename Folder
+重命名文件 = Rename File
+将此项目移到回收站？\n{path} = Move this item to the Recycle Bin?\n{path}
+确认覆盖 = Confirm Overwrite
+替换已有文件？\n{path} = Replace the existing file?\n{path}
+目标：{path} = Target: {path}
+重命名收藏夹目录 = Rename Bookmark Folder
+重命名收藏夹 = Rename Bookmark
+删除收藏夹 = Delete Bookmark
+从收藏夹中移除“{name}”？ = Remove "{name}" from bookmarks?
+
+# app/file_viewer/filesystem.rs
+请输入有效的单个文件名或文件夹名 = Enter a single valid file or folder name
+无法将项目移到回收站 = Cannot move the item to the Recycle Bin
+
+# app/file_viewer/filesystem/shell.rs
+外壳未返回项目 = The Windows shell returned no item
+Windows 外壳操作失败（0x{status}） = Windows shell operation failed (0x{status})
+外壳未返回名称 = The Windows shell returned no name
+
+# app/file_viewer/jpeg.rs
+JPEG 预览 = JPEG Preview
+原始图像 = Original Image
+JPEG 图像 = JPEG Image
+返回 = Back
+
+# app/file_viewer/sidebar.rs
+找不到收藏夹目标：{path} = Bookmark target not found: {path}
+
+# app/dialogs.rs
+两次线性 = Bilinear
+两次立方 = Bicubic
+
+# app/dialogs/export.rs
+导出 {format} = Export {format}
+JPEG 保存 = Save JPEG
+(1～100) = (1–100)
+色度抽样 = Chroma Downsampling
+水平方向 = Horizontal
+垂直方向 = Vertical
+图像 = Image
+
+# app/dialogs/layer_selection.rs
+羽化选区（sumi） = Feather Selection (sumi)
+半径： = Radius:
+宽度： = Width:
+应用到画布边界线 = Apply to Canvas Edges Too
+调整滑块时更新预览 = Update Preview While Changing Slider
+图层名称： = Layer Name:
+分割数： = Division:
+轴对称 = Line Symmetry
+
+# app/dialogs/new_canvas.rs
+新画布 {width}×{height} = New canvas {width}×{height}
+新建画布 = New Canvas
+预设尺寸： = Preset:
+（自定义） = (Custom)
+编辑预设尺寸 = Modify Canvas Preset
+登记新的预设尺寸 = Register New Canvas Preset
+高度： = Height:
+打印分辨率： = Printing Resolution:
+背景： = Background:
+透明 = Transparent
+像素大小： = Pixels:
+打印尺寸： = Printing Metrics:
+确定后将删除所选预设。 = Click OK to delete the selected preset.
+预设尺寸名： = Preset Name:
+宽度（像素）： = Width (px):
+高度（像素）： = Height (px):
+分辨率： = Resolution:
+像素/英寸 = pixels/inch
+撤销删除 = Undo Delete
+删除预设 = Delete Preset
+
+# app/dialogs/resize.rs
+英寸 = in
+厘米 = cm
+毫米 = mm
+像素/厘米 = pixels/cm
+更改前 = Current Size
+更改后 = New Size
+
+# app/dialogs/resize/canvas.rs
+画布大小 = Change Canvas Size
+尺寸 = Size
+请输入各边的扩展量，负值表示裁剪。 = Enter an amount for each side. Use a negative value to crop.
+左 = Left
+上 = Top
+右 = Right
+下 = Bottom
+每边调整量须在 ±999999 像素内，结果宽高须在 1 至 {max} 像素内。 = Limits: ±999999 px per edge, 1–{max} px for final width and height.
+定位： = Anchor:
+
+# app/dialogs/resize/image.rs
+图像大小 = Change Canvas Resolution
+重新取样： = Resampling Method:
+约束长宽比 = Fix Width and Height Ratio
+锁定图像像素 = Fix Horizontal and Vertical Pixels
+宽高显示单位： = Size Unit for Display:
+打印分辨率显示单位： = Printing Resolution Unit for Display:
+
+# app/docs.rs
+“{name}” 有未保存的更改。\n要在重新打开文件前保存吗？ = "{name}" has unsaved changes.\nSave before reopening the file?
+“{name}” 有未保存的更改。\n要在关闭前保存吗？ = "{name}" has unsaved changes.\nSave before closing?
+不保存 = Don't Save
+
+# app/documents.rs
+图像 (PNG / JPEG / BMP / TGA) = Image Files (PNG / JPEG / BMP / TGA)
+已打开 {path} = Opened {path}
+⚠ 打开失败：{error} = ⚠ Open failed: {error}
+已打开 {path}（已恢复编辑历史，可撤销） = Opened {path} (edit history restored, undo available)
+⚠ SAI Ver.1 工程为只读，请另存为 .sai2 = ⚠ SAI Ver.1 files are read-only. Use Save As to save a .sai2 file.
+已保存 {path} = Saved {path}
+⚠ 保存失败：{error} = ⚠ Save failed: {error}
+
+# app/extra.rs
+取色：透明 = Picked color: transparent
+⚠ 油漆桶暂不支持透明色（可先用魔棒选取再按 Delete） = ⚠ The Bucket tool cannot fill with transparency yet (select the area with the Magic Wand, then press Delete)
+⚠ 油漆桶需要普通图层 = ⚠ The Bucket tool requires a normal layer
+⚠ 请先合并此图层的剪贴蒙版，或启用无需合并剪贴蒙版 = ⚠ Merge this layer's clipping group first, or enable merging without flattening clipping groups
+⚠ 下一图层是剪贴蒙版，请先合并该组或启用无需合并剪贴蒙版 = ⚠ The layer below is clipped. Merge its group first, or enable merging without flattening clipping groups.
+⚠ 没有可复制的内容（文件夹和空图层不能复制） = ⚠ Nothing to copy (folders and empty layers cannot be copied)
+已复制 {width}×{height} = Copied {width}×{height}
+已复制到 sumi 内部（系统剪贴板不可用：{error}） = Copied within sumi (system clipboard unavailable: {error})
+⚠ 剪贴板中没有图像 = ⚠ The clipboard contains no image
+⚠ 读取 PNG 失败：{error} = ⚠ Could not read PNG: {error}
+已从剪贴板新建画布 = Created a canvas from the clipboard
+确认重新打开画布 = Reopen Canvas
+{path}\n该文件已打开。是否放弃当前修改并重新打开？ = {path}\nThis file is already open. Discard your changes and reopen it?
+
+# app/editing.rs
+⚠ 图层或其父文件夹已隐藏，请先显示或启用允许调整不可见图层 = ⚠ The layer or a parent folder is hidden. Make it visible or enable adjustments to hidden layers.
+⚠ 图层或其父文件夹已隐藏 = ⚠ The layer or a parent folder is hidden
+⚠ 没有当前图层 = ⚠ No layer is active
+⚠ 图层或其父文件夹已锁定此操作 = ⚠ A lock on the layer or a parent folder prevents this operation
+⚠ 当前图层已锁定不透明度，不能剪切 = ⚠ Cannot cut because the active layer's opacity is locked
+⚠ 剪贴蒙版的基础图层已隐藏 = ⚠ The base layer of the clipping group is hidden
+撤销：{label}（AI） = Undo: {label} (AI)
+撤销：{label}（用户） = Undo: {label} (user)
+重做：{label}（AI） = Redo: {label} (AI)
+重做：{label}（用户） = Redo: {label} (user)
+
+# app/filters.rs
+位置： = Position:
+内侧 = Inside
+居中 = Center
+外侧 = Outside
+x0.1 (0.1～40.0) = x0.1 (0.1–40.0)
+x0.5 (0.5～200.0) = x0.5 (0.5–200.0)
+x5.0 (5.0～1000.0) = x5.0 (5.0–1000.0)
+采样选区外 = Sample Outside Selection
+色相： = Hue:
+饱和度： = Saturation:
+明度： = Luminance:
+亮度： = Brightness:
+对比度： = Contrast:
+颜色浓度： = Depth:
+({min}～{max}) = ({min} to {max})
+色相饱和度|着色 = Colorize
+⚠ 预览失败：{error} = ⚠ Preview failed: {error}
+⚠ 无法启动预览线程：{error} = ⚠ Could not start the preview thread: {error}
+计算线程异常退出 = The filter worker stopped unexpectedly
+计算线程已退出 = The filter worker has stopped
+
+# == 面板、图层、颜色 ==
+
+# panels.rs
+滤色 = Screen
+叠加 = Overlay
+阴影 = Shade
+发光 = Shine
+明暗 = Shade/Shine
+加深 = Burn
+减淡 = Dodge
+加深/减淡 = Burn/Dodge
+变暗 = Darken
+颜色加深 = Color Burn
+线性加深 = Linear Burn
+深色 = Darken Color
+变亮 = Lighten
+颜色减淡 = Color Dodge
+线性减淡（添加） = Linear Dodge (Add)
+浅色 = Lighten Color
+柔光 = Soft Light
+强光 = Hard Light
+亮光 = Vivid Light
+线性光 = Linear Light
+点光 = Pin Light
+实色混合 = Hard Mix
+[TS] 实色混合 = [TS] Hard Mix
+[TS] 差值 = [TS] Difference
+差值 = Difference
+排除 = Exclude
+减去 = Subtract
+划分 = Divide
+色相 = Hue
+饱和度 = Saturation
+明度 = Luminosity
+快捷键 {key} = Shortcut: {key}
+任何工具下 Ctrl+拖动也可移动 = Ctrl+drag to move with any tool.
+使用笔刷工具时，Alt+单击或右键也可取色 = With a brush tool, Alt+click or right-click to pick a color.
+没有默认快捷键 = No default shortcut
+快捷键 无（X 用于交换颜色） = No shortcut (X swaps colors)
+拖动旋转视图 = Drag to rotate the view.
+拖动平移视图 = Drag to pan the view.
+拖动以绘制渐变线，按 Enter 确定，按 Esc 中止 = Drag to draw the gradient line. Press Enter to apply or Esc to cancel.
+单击以填充颜色相近的连续区域（有选区时仅填充选区内部） = Click to fill a connected area of similar color. An active selection limits the fill.
+单击或拖动以取色；使用任意笔刷工具时，Alt+单击或右键也可取色 = Click or drag to pick a color. With any brush tool, you can also Alt+click or right-click.
+color_picker|拼合图像 = Merged Image
+重采样 = Resampling
+网格 = Grid
+方式 = Mode
+格子 = Lattice
+grid_warp|曲线 = Mesh
+应用 (Enter) = Apply (Enter)
+取消 (Esc) = Cancel (Esc)
+拖动手柄缩放（Shift 保持比例），框外拖动旋转，框内拖动移动；Ctrl+拖动角点：自由变形；双击应用 = Drag a handle to resize (hold Shift to keep proportions). Drag outside the box to rotate or inside to move. Ctrl+drag a corner to deform freely. Double-click to apply.
+拖动：移动选中部分（无选区时移动整个图层） = Drag to move the selection, or the entire layer if nothing is selected.
+顺时针 90° = Rotate 90° CW
+逆时针 90° = Rotate 90° CCW
+变换 (Ctrl+T) = Transform (Ctrl+T)
+自由变形 = Deform
+网格变形 = Grid Warp
+拖动选择矩形；单击取消选择 = Drag to select a rectangle. Click to deselect.
+拖动以圈选，或逐点单击；双击、按 Enter 或单击起点闭合，按 Esc 放弃 = Drag to trace a selection or click to place points. Double-click, press Enter, or click the first point to close. Press Esc to cancel.
+单击选择颜色相近的连续区域 = Click to select a connected area of similar color.
+Shift 添加　Alt 减去　Shift+Alt 交集 = Shift to add, Alt to subtract, Shift+Alt to intersect.
+色差 = Color Tolerance
+闭合间隙 = Gap Tolerance
+将线条上小于此值 2 倍的缺口视为封闭 = Gaps narrower than twice this value are treated as closed.
+选区向线条下方扩展 = Extend the selection under the linework.
+取样 = Sample From
+合成图像 = Merged Image
+减少遗漏 = Include Edge Pixels
+同时选中区域边缘的半透明小点（线条末端） = Include small translucent spots along the edges, such as stroke tips.
+前景 = Foreground
+交换前景色和背景色（X） = Swap foreground and background colors (X).
+背景 = Background
+透明色 = Transparency
+（正在用透明色画） = (Painting with transparency)
+输入十六进制颜色 = Enter a hex color value.
+填充向线条下方扩展 = Extend the fill under the linework.
+笔压影响大小 = Use pen pressure to control brush size.
+笔压为 0 时的大小 = Brush size at zero pen pressure.
+笔压影响浓度 = Use pen pressure to control brush density.
+笔压为 0 时的浓度 = Brush density at zero pen pressure.
+硬度 = Hardness
+硬度 {percent}% = Hardness {percent}%
+画布颜色混入颜料的比例 = How much of the canvas color mixes into the brush color.
+颜料吸收画布透明度的程度 = How much transparency the brush picks up from the canvas.
+吸起的颜色沿笔画拖多远 = How far the brush carries the color it picks up.
+笔压→混色 = Pressure for Blending
+笔压低于阈值时仅晕开，不添加笔刷颜色 = Below this pressure, the brush blends existing paint without adding color.
+阈值（模糊笔压） = Pressure threshold for blurring.
+高级 = Advanced
+锐利度 = Sharpness
+细笔的边缘更锐利 = Sharpen the edges of thin strokes.
+浓度增强 = Amplify Density
+旧版笔压 = Legacy Pressure
+SAI Ver1 Prs Spec.：笔压按旧版规则影响浓度 = Use the SAI Ver.1 pressure response for brush density.
+防抖 = Stabilizer
+0 不平滑；1–15 取最近 N 个点的平均；S-1～S-7 更强的两级平滑 = 0 disables smoothing. Levels 1–15 average the last N points. S-1 through S-7 use stronger, two-stage smoothing.
+打开文件时的提示 = File Open Warnings
+sumi 尚不支持以下内容，已作近似处理或跳过： = sumi approximated or skipped these unsupported features:
+
+# layers.rs, layers/effects.rs, layers/list.rs
+线性加深 (SAI) = Linear Burn (SAI)
+线性减淡 (SAI) = Linear Dodge (SAI)
+线性光 (SAI) = Linear Light (SAI)
+颜色加深 (SAI) = Color Burn (SAI)
+颜色减淡 (SAI) = Color Dodge (SAI)
+亮光 (SAI) = Vivid Light (SAI)
+混合模式 = Mode
+穿透 = Pass
+锁定 = Lock
+创建剪贴蒙版 = Clipping Group
+指定为选区样本 = Selection Source
+【无质感】 = [No Texture]
+【{name}】 = [{name}]
+应用到钢笔线 = Apply to Linework
+layer_effects|特殊效果 = Effect
+【无效果】 = [No Effect]
+水彩边界 = Water Fringe
+颜色二值化 = Binary Color
+宽度 = Width
+阈值 = Threshold
+（只保留） = (Preserved Only)
+{n}分割 = Divisions: {n}
+
+# layers/menu.rs
+取消(&X) = &Cancel
+取消标记为可见性目标 = Unmark Layer Folder for Visibility Change
+标记为可见性目标 = Mark Layer Folder for Visibility Change
+上移 = Bring Layer Forward
+下移 = Send Layer Backward
+组合 = Group
+解散图层组 = Ungroup Layer Folder
+图层蒙版 = Layer Mask
+新建（全部显示） = New (Reveal All)
+新建（全部隐藏） = New (Hide All)
+从选区新建 = New from Selection
+删除蒙版 = Delete Mask
+应用蒙版 = Apply Layer Mask
+停用蒙版 = Disable Mask
+启用蒙版 = Enable Mask
+改为编辑图层 = Edit Layer
+改为编辑蒙版 = Edit Mask
+
+# ui/color_assets.rs, ui/swatch.rs
+asset_manager|色板 = Swatches Sets
+便签薄 = Scratch Pads
+名称 = Name
+新建便签薄 = New Scratch Pad
+新建色板 = New Swatches Set
+便签薄名称已存在。 = A scratch pad with this name already exists.
+色板名称已存在。 = A swatch set with this name already exists.
+色板数量已达上限。 = The swatch set limit has been reached.
+导入色板… = Import Swatches…
+SAI 2 色板 = SAI 2 Swatches
+移动到分组 = Move to Group
+【未整理】 = [Unorganized]
+删除便签薄“{name}”？ = Delete scratch pad "{name}"?
+删除色板“{name}”？ = Delete swatch set "{name}"?
+确认删除 = Confirm Deletion
+分组名称 = Group Name
+新建分组 = New Group
+重命名分组 = Rename Group
+删除分组 = Delete Group
+删除分组并将组内素材移回【未整理】？ = Delete this group and move its assets back to [Unorganized]?
+确认删除分组 = Confirm Group Deletion
+便签薄：{name} = Scratch pad: {name}
+新建便签薄… = New Scratch Pad…
+管理便签薄… = Manage Scratch Pads…
+找不到便签薄。 = Scratch pad not found.
+请输入未使用的便签薄名称。 = Enter a name that no other scratch pad uses.
+便签薄数量已达上限。 = The scratch pad limit has been reached.
+便签薄编号已用尽。 = No scratch pad IDs are available.
+至少保留一本便签薄。 = At least one scratch pad must remain.
+已移除便签薄，无法删除图像文件：{error} = The scratch pad was removed, but its image file could not be deleted: {error}
+色板文件过大 = The swatch file is too large.
+无法读取此版本或格式的色板 = This swatch file version or format is unsupported.
+
+# app/color_panel/
+背景色 = Background Color
+前景色 = Foreground Color
+设置画布的背景颜色 = Canvas Background Color
+十六进制 = Hex
+hsl|亮度 = Lightness
+hsv|明度 = Value
+红 = Red
+绿 = Green
+蓝 = Blue
+请输入十六进制数字 = Enter a hexadecimal number.
+色轮 = Color Circle
+RGB 滑块 = RGB Slider
+HSV/HSL 滑块 = HSV/HSL Slider
+中间色条 = Color Mixer
+色板 = Swatches
+调色盘 = Scratch Pad
+撤销调色盘 = Undo on Scratch Pad
+重做调色盘 = Redo on Scratch Pad
+清除调色盘 = Clear Scratch Pad
+读取失败，单击以重试 = Load failed. Click to retry.
+新建色板… = New Swatches Set…
+管理色板… = Manage Swatches Sets…
+存入前景色 = Register Color
+颜色名称… = Change Color Name…
+删除颜色 = Delete Color
+颜色名称 = Rename Color
+
+# app/navigator.rs, app/scratchpad.rs
+缩放比例 = Scale
+显示角度 = Angle
+便签薄宽高不能超过 4096 像素。 = Scratch pad width and height are limited to 4096 pixels.
+便签薄读取失败：{error} = Could not load the scratch pad: {error}
+
+# 键里的“ = ”会和文件格式冲突，这几句的中文改用全角“＝”
+0＝双线性变形（默认），100＝透视 = 0 = bilinear warp (default), 100 = perspective
+与单击处颜色的最大差异（0＝完全相同） = Largest difference from the clicked color (0 = the same color only)
+以透明色绘制＝以当前笔刷擦除（-） = Painting with the transparent color erases with the current brush (-)
+相邻笔印的距离，占笔刷直径的比例。0＝自动 = Distance between neighboring dabs, as a share of the brush diameter. 0 = automatic
+便签薄{n} = Scratch Pad{n}
+色板{n} = Swatches{n}
+
+# == 素材管理器、继承 SAI 设置 ==
+
+# app/asset_manager.rs
+笔刷纹理 = Brush Textures
+笔刷形状(渗化) = Brush Form (Blotmap)
+鬃毛 = Bristle
+笔刷形状 = Brush Form
+未分组 = Ungrouped
+没有可写的素材文件夹，请先设置 SAI 素材文件夹。 = No asset folder is writable. Select a SAI asset folder first.
+ARGB 散布选项已确认，未生成素材文件 = ARGB scatter settings confirmed. No asset file was created.
+已保存素材：{path} = Asset saved: {path}
+新建图层纸张质感 = New Layer Paper Texture
+新建散布图像 = New Scattering Shape
+新建笔刷纹理 = New Brush Texture
+新建笔刷形状 = New Brush Form
+笔形 = Form
+渗化 = Blotmap
+63 × 63 像素，1 至 63 个黑色毛点 = Use a 63 × 63 pixel image with 1 to 63 black dots for the bristles.
+取样方式 = Sampling Method
+黑色背景上的白色 = White on Black BG
+白色背景上的黑色 = Black on White BG
+图层图像（仅 Alpha） = Layer Image (Alpha Only)
+图层图像（ARGB） = Layer Image (ARGB)
+请选择有效的 8 位 BMP 素材。 = Choose a valid 8-bit BMP asset.
+无效文件名 = Invalid file name
+同名素材已存在，请先重命名文件。 = An asset with this name already exists. Rename the file first.
+素材不存在 = Asset not found
+找不到素材所属文件夹 = Could not find the folder containing this asset.
+只能删除当前素材文件夹里的素材。 = You can only delete assets from the current asset folder.
+{error}；恢复素材失败：{undo} = {error}; could not restore the asset: {undo}
+素材/工具管理器 = Asset Manager
+打开文件夹 = Open Folder
+从图层制作… = Make Asset from Layer…
+添加… = Add…
+8 位 BMP = 8-Bit BMP
+已添加素材 = Asset added
+重新扫描 = Rescan
+将素材“{name}”移入 deleted 文件夹？ = Move the asset "{name}" to the deleted folder?
+已移至 {path} = Moved to {path}
+分组 = Group
+组名 = Group Name
+新建组 = New Group
+移至分组 = Move to Group
+此组没有素材 = This group contains no assets.
+完成 = Done
+普通图层 = Normal Layer
+Ver.1 = Ver.1
+钢笔图层 = Linework Layer
+形状图层 = Shape Layer
+重命名组 = Rename Group
+删除组 = Delete Group
+此组没有自定义工具 = This group contains no custom tools.
+asset_manager|工具 = Tools
+
+# app/assets.rs
+SAI 素材：{path}（形状 {shapes}，笔刷纹理 {textures}，纸张 {papers}） = SAI assets: {path} (shapes: {shapes}, brush textures: {textures}, paper textures: {papers})
+选择 SAI 工具文件夹（custool、nrm 或 ink） = Select a SAI Tool Folder (custool, nrm or ink)
+⚠ {path} 中没有可导入的 SAI 工具 = ⚠ No SAI tools to import in {path}
+已导入 {added} 个 SAI 工具（{groups} 组） = SAI tools imported: {added} (groups: {groups})
+已导入 {added} 个 SAI 工具（{groups} 组）；{unreadable} 个文件无法读取 = SAI tools imported: {added} (groups: {groups}); unreadable files: {unreadable}
+已导入 {added} 个 SAI 工具（{groups} 组）；已跳过 sumi 尚不支持的工具 {count} 个：{names} = SAI tools imported: {added} (groups: {groups}); unsupported tools skipped: {count} ({names})
+、 = ", "
+已导入 {added} 个 SAI 工具（{groups} 组）；已跳过 sumi 尚不支持的工具 {count} 个：{names}；{unreadable} 个文件无法读取 = SAI tools imported: {added} (groups: {groups}); unsupported tools skipped: {count} ({names}); unreadable files: {unreadable}
+选择 SAI 素材文件夹（SAIv2\settings） = Select a SAI Asset Folder (SAIv2\settings)
+
+# app/migrate.rs
+选择要继承的设置 = Select Settings to Import
+不继承设置 = Skip Settings Import
+继承 SAI Ver.1(Ver.1.0.2 或更新) 的设置 = Import SAI Ver.1 Settings (Ver.1.0.2 or Later)
+继承 SAI Ver.2 2015-04-24～2019-08-12 进度报告版的设置 = Import Settings from SAI Ver.2 Preview Builds (2015-04-24 to 2019-08-12)
+SAI Ver.1 安装目录 = SAI Ver.1 Installation Folder
+SAI Ver.2 设置目录 = SAI Ver.2 Settings Folder
+请选择包含旧设置的目录。只还原操作习惯时可留空并勾选下方选项。 = Select the folder containing your previous settings. To restore only the Ver.1 controls, leave the path blank and select the option below.
+旧版安装目录（素材，可选） = Previous Installation Folder (Assets, Optional)
+可从 settings2.ssd 读取工具和全局快捷键，也可读取独立工具文件和笔刷素材。 = sumi can read tools and global shortcuts from settings2.ssd, as well as individual tool files and brush assets.
+可继承支持的工具和笔刷素材。选择本机安装目录时也可继承输入设置，最小笔压支持 0～50%。 = You can import supported tools and brush assets. Select the local installation folder to also import input settings. Supported minimum pen pressure ranges from 0% to 50%.
+尽可能还原从Ver.1 升级到 Ver.2 后被改动的行为和操作 = Restore Ver.1 Behavior Where Possible
+设置目录　{path} = Settings Folder: {path}
+素材目录　{path} = Asset Folder: {path}
+确认后，工具会加入 sumi 的工具组，素材会复制到 sumi 的素材目录。源目录始终只读。 = When you confirm, sumi adds the tools to its tool groups and copies the assets to its asset folder. The source folder stays read-only.
+工具（{n}） = Tools ({n})
+快捷键（{n}） = Shortcut Keys ({n})
+素材（{n}） = Assets ({n})
+还原 Ver.1 操作 = Restore Ver.1 Controls
+启用选择工具的快捷键变换操作（250 毫秒）；组合键后抑制修饰键拖动 300 毫秒。 = Hold a tool shortcut for 250 ms to switch tools temporarily. Dragging ignores modifier keys for 300 ms after a key combination.
+启用反向滚轮缩放及 Ver.1 视图滚动范围。 = This reverses the mouse wheel zoom direction and restores the Ver.1 scrolling range.
+手抖修正为 1～15 时，画笔笔画的出入锋与 Ver.1 一致。 = Brush strokes use the Ver.1 taper at stabilizer levels 1–15.
+本机 SAI Ver.1 用户设置（优先使用已保存的值） = Local SAI Ver.1 User Settings (Saved Values Take Priority)
+选择工具的快捷键变换操作：开 = Spring-Loaded Tool Selection: On
+选择工具的快捷键变换操作：关 = Spring-Loaded Tool Selection: Off
+最短按键时间：{ms} 毫秒 = Minimum Hold Time: {ms} ms
+按住快捷键时拖动即临时切换：开 = Activate Spring-Loaded Shortcuts on Drag: On
+按住快捷键时拖动即临时切换：关 = Activate Spring-Loaded Shortcuts on Drag: Off
+最小笔压：{percent}% = Minimum Pressure: {percent}%
+组合键后抑制修饰键拖动：{ms} 毫秒 = Time to Ignore Drag Modifiers After a Shortcut: {ms} ms
+移动拖动生效距离：{px} px = Move Drag Threshold: {px} px
+缩放拖动生效距离：{px} px = Zoom Drag Threshold: {px} px
+Ctrl＋单击选择图层：开 = Select Layer with Ctrl+Click: On
+Ctrl＋单击选择图层：关 = Select Layer with Ctrl+Click: Off
+手抖修正：{level} = Stabilizer: {level}
+吸管启动时取样：拼合图像 = Color Picker Source on Startup: Merged Image
+吸管启动时取样：当前图层 = Color Picker Source on Startup: Current Layer
+选择目录… = Select Folder…
+继承旧版设置 = Import Previous Settings
+确认继承设置 = Confirm Settings Import
+确认导入 = Confirm Import
+重试保存 = Retry Save
+关闭 = Close
+设置尚未全部写入，将继续自动重试保存。 = Some settings still need to be saved. sumi will retry automatically.
+未找到设置目录。请选择目录后再预览。 = No settings folder found. Select a folder before previewing the import.
+已使用 sumi 默认设置 = Applied the default sumi settings
+已还原支持的 Ver.1 操作。已继承 Ver.1 输入设置 = Restored the supported Ver.1 controls and imported Ver.1 input settings.
+已还原支持的 Ver.1 操作 = Restored the supported Ver.1 controls
+已继承 Ver.1 输入设置 = Imported Ver.1 input settings
+无法保存 sumi 设置：{error} = Could not save sumi settings: {error}
+
+# app/migrate_import.rs
+{path}：{error} = {path}: {error}
+{path}：跳过文件系统链接 = {path}: skipped a file system link.
+{path}：工具超过 4096 个 = {path}: the tool count exceeds 4096.
+不是普通文件 = Not a regular file
+工具行数过多 = The tool file has too many lines.
+缺少 tidstr = Missing tidstr
+{path}：工具编号重复 = {path}: duplicate tool ID
+Ver.1 普通工具 = Ver.1 Normal Layer Tools
+Ver.1 钢笔工具 = Ver.1 Linework Tools
+Ver.2 普通工具 = Ver.2 Normal Layer Tools
+Ver.2 钢笔工具 = Ver.2 Linework Tools
+Ver.2 工具 = Ver.2 Tools
+/keycfg [{slot}]：sumi 无法映射命令 {name} = /keycfg [{slot}]: sumi has no matching command for {name}
+/keycfg [{slot}]：不支持的键位（{name}） = /keycfg [{slot}]: unsupported key combination ({name})
+{path}：sumi 无法读取此 BMP，已跳过 = {path}: sumi could not read this BMP and skipped it.
+{folder} / {name} 已存在，保留现有素材 = {folder} / {name} already exists. The existing asset was kept.
+{path} 已存在，保留现有参数 = {path} already exists. The existing settings were kept.
+{path}：请选择目录 = {path}: select a folder.
+{path}：请选择素材目录 = {path}: select an asset folder.
+{group} / {name}（{id}）：sumi 无法映射此工具 = {group} / {name} ({id}): sumi has no matching tool.
+{path}：找不到设置目录 = {path}: settings folder not found.
+{path}：sumi 的写入目标与 SAI 来源重叠，请选择独立的来源目录。 = {path}: the sumi destination overlaps the SAI source. Choose a separate source folder.
+{action}：跳过快捷键 {key}，空格键固定用于拖动平移、旋转和缩放视图 = {action}: skipped shortcut {key} because Space is reserved for panning, rotating, and zooming the view.
+{action}：跳过快捷键 {key}，带 Ctrl 的 Tab 组合固定用于切换画布 = {action}: skipped shortcut {key} because Ctrl+Tab combinations switch canvases.
+{action}：快捷键 {key} 已被占用，保留原绑定 = {action}: {key} is already assigned. Its current assignment was kept.
+{name}：不支持的工具热键 {vk} = {name}: unsupported tool hotkey {vk}
+{name}：跳过热键 {key}，空格键固定用于拖动平移、旋转和缩放视图 = {name}: skipped hotkey {key} because Space is reserved for panning, rotating, and zooming the view.
+{name}：跳过热键 {key}，带 Ctrl 的 Tab 组合固定用于切换画布 = {name}: skipped hotkey {key} because Ctrl+Tab combinations switch canvases.
+{name}：热键 {key} 已被占用，保留原绑定 = {name}: hotkey {key} is already assigned. Its current assignment was kept.
+此目录没有可新增的工具、素材或快捷键。 = There are no new tools, assets, or shortcuts to import from this folder.
+找不到素材来源 = Could not find the asset source.
+{path}：素材自预览后已改变，请重新预览 = {path}: the asset has changed since the preview. Preview the import again.
+{path}：复制时素材改变，请重新预览 = {path}: the asset changed while it was being copied. Preview the import again.
+{path}：回滚失败：{error} = {path}: could not roll back the import: {error}
+{error}；{message} = {error}; {message}
+{path}：不是目录 = {path}: expected a folder.
+合并后超出 4096 个自定义工具的上限。 = This import would exceed the limit of 4096 custom tools.
+快捷键自预览后已改变，请重新预览。 = Shortcut assignments have changed. Preview the import again.
+合并后超出 64 个素材目录的上限。 = This import would exceed the limit of 64 asset folders.
+合并后的界面设置超过 16 MiB。 = Importing these settings would make the interface settings exceed 16 MiB.
+未能导入：{names} = Could not import: {names}
+合并后超出 256 个自定义工具组的上限。 = This import would exceed the limit of 256 custom tool groups.
+合并后的工具设置超过 16 MiB。 = Importing these tools would make the tool settings exceed 16 MiB.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。 = Imported tools: {tools}, asset files: {files}, shortcut keys: {shortcuts}.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已还原支持的 Ver.1 操作 = Imported tools: {tools}, asset files: {files}, shortcut keys: {shortcuts}. Restored the supported Ver.1 controls.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已继承 Ver.1 输入设置 = Imported tools: {tools}, asset files: {files}, shortcut keys: {shortcuts}. Imported Ver.1 input settings.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已还原支持的 Ver.1 操作。已继承 Ver.1 输入设置 = Imported tools: {tools}, asset files: {files}, shortcut keys: {shortcuts}. Restored the supported Ver.1 controls and imported Ver.1 input settings.
+
+# app/migrate_v1.rs
+工具 INI 过大 = The tool INI file is too large.
+无法按当前 Windows 代码页解码工具 INI = Could not decode the tool INI file using the current Windows code page.
+无效的工具 INI 编码 = Invalid encoding in the tool INI file.
+此工具 INI 需要 Windows 本地代码页，请使用 UTF-8 或带 BOM 的 UTF-16LE 副本 = This tool INI file requires the local Windows code page. Use a copy saved as UTF-8 or as UTF-16LE with a byte order mark.
+UTF-16LE 工具 INI 长度无效 = The UTF-16LE tool INI file has an invalid byte length.
+无效的 UTF-16LE 工具 INI = Invalid UTF-16LE in the tool INI file.
+无效的 UTF-8 工具 INI = Invalid UTF-8 in the tool INI file.
+无效的工具 INI = Invalid tool INI file
+缺少有效的 [ToolParam] id = Missing or invalid [ToolParam] id
+未支持的 Ver.1 工具类型 {id} = Unsupported Ver.1 tool type {id}
+缺少对应 Ver.1 原厂工具 = No matching built-in Ver.1 tool was found.
+工具参数无效 = Invalid tool parameters
+
+# == 其余文件 ==
+
+# app.rs
+旋转视图 = Rotate View
+抓手 = Hand
+文字 = Text
+吸管 = Syringe
+
+# app/chrome.rs
+手抖修正 = Stabilizer
+磁盘使用量 = Drive Usage
+内存使用量 = Memory Usage
+停止 = Stop
+继续 = Continue
+直线模式  |  {status} = Straight Line Mode  |  {status}
+
+# app/floating.rs
+色 = Color
+工具首选项 = Tool Preferences
+锐化 = Sharpness
+浓度增幅 = Amplify Dens.
+禁用笔压浓度辅助 = Disable Density Control Assist
+禁用根据笔压调节浓度的辅助功能 = Turn off the assist that adjusts brush density based on pen pressure.
+降低扁平画笔的波纹 = Anti-Ripple for Flat Brushes
+笔压感应 = Pressure Sensitivity
+
+# app/frame.rs
+AI 正在作画，请先单击“停止”再关闭 = The AI is drawing. Click "Stop" before closing the window.
+
+# app/layout.rs
+⚠ 无法保存界面设置：{error} = ⚠ Could not save interface settings: {error}
+
+# app/mcp.rs
+已暂停，等待当前步骤完成 = Paused, waiting for the current step to finish
+已继续 = Resumed
+等待连接 = Waiting for a connection
+⚠ 无法允许 AI 连接：{error} = ⚠ Could not enable AI connections: {error}
+已关闭 = Turned off
+AI 正在作画：第 {step}/{total} 步 = AI drawing: step {step} of {total}
+AI 已暂停，可编辑画布 = AI paused. You can edit the canvas.
+AI 已连接 = AI connected
+{count} 个 AI 已连接 = {count} AIs connected
+AI 等待连接 = Waiting for an AI connection
+AI 未连接 = AI disconnected
+上次操作：{name} = Last action: {name}
+操作失败：{name} = Action failed: {name}
+
+# app/pen.rs
+添加／移动锚点 (Ctrl) = Move/Add CP (Ctrl)
+删除锚点／曲线 (Alt) = Delete CP/Curve (Alt)
+宏变形 (Shift) = Deform Path (Shift)
+切换变形支点 = Toggle Deform Anchor
+移动路径 = Move Path
+复制移动路径 = Duplicate Path
+删除路径 = Delete Path
+连接路径 = Connect Paths
+切换锐角点 = Toggle Corner Point
+移动图形 = Move Shape
+路径编辑|选择 = Select
+
+# app/pen/tools.rs
+已读取线条：大小 {size}，浓度 {density} = Sampled stroke: size {size}, density {density}
+
+# app/persgrid.rs
+三点透视网格 = 3VP Perspective Grid
+二点透视网格 = 2VP Perspective Grid
+绿轴分割数 = Green Axis Divisions
+蓝轴分割数 = Blue Axis Divisions
+红轴分割数 = Red Axis Divisions
+吸附 = Snap
+格线 = Grid Lines
+交点 = Grid Intersections
+检测消失点 = Detect Vanishing Point
+固定消失点 = Lock Vanishing Point
+暂停吸附 = Temporarily Disable Snapping
+当前面 = Current Face
+对面 = Opposite Face
+绿轴起始面 = Green Axis Start Face
+绿轴末端面 = Green Axis End Face
+蓝轴起始面 = Blue Axis Start Face
+蓝轴末端面 = Blue Axis End Face
+切换网格表面 = Change Grid Surface
+
+# app/persruler.rs
+一点透视尺 = 1VP Perspective Ruler
+二点透视尺 = 2VP Perspective Ruler
+三点透视尺 = 3VP Perspective Ruler
+
+# app/symmruler.rs
+对称尺 = Symmetric Ruler
+将对称尺中心对齐到像素中心 = Align Symmetric Ruler Center to Pixel Center
+将对称尺中心对齐到像素边界 = Align Symmetric Ruler Center to Pixel Boundary
+
+# app/text.rs
+大小 {size} px = Size {size} px
+粗体 = Bold
+斜体 = Italic
+竖排 = Vertical
+将轮廓对齐到像素边界 = Align Outlines to Pixel Boundaries
+
+# app/transforms.rs
+⚠ 文件夹不能直接移动或变换，请选择其中的图层 = ⚠ To move or transform content in a folder, select a layer inside it.
+⚠ 此图层含未解析的数据，无法移动或变换 = ⚠ This layer contains unrecognized data and cannot be moved or transformed.
+钢笔和形状图层可使用自由变换来平移、缩放和旋转 = Use Freeform to move, resize, or rotate linework and shape layers.
+所选控制点已失效，请重新选择 = The selected control points are no longer valid. Select them again.
+⚠ 图层上没有可变换的内容 = ⚠ This layer has nothing to transform.
+拖动边或角缩放，Shift 保持比例。Enter 应用，Esc 取消 = Drag an edge or corner to resize. Hold Shift to keep proportions. Press Enter to apply or Esc to cancel.
+拖动边、角或框外区域旋转。Enter 应用，Esc 取消 = Drag an edge, a corner, or anywhere outside the box to rotate. Press Enter to apply or Esc to cancel.
+拖动手柄缩放（Shift 保持比例），框外旋转，框内移动。Enter 应用，Esc 取消 = Drag a handle to resize (hold Shift to keep proportions), drag outside the box to rotate, or drag inside to move. Press Enter to apply or Esc to cancel.
+变换：拖动手柄缩放（Shift 保持比例），框外拖动旋转，框内拖动移动，Ctrl+角点自由变形；Enter／双击应用，Esc 取消 = Transform: drag a handle to resize (hold Shift to keep proportions), drag outside the box to rotate, or drag inside to move. Ctrl-drag a corner to deform. Press Enter or double-click to apply, or press Esc to cancel.
+缩放：Enter 应用，Esc 取消 = Resize: press Enter to apply or Esc to cancel.
+旋转：Enter 应用，Esc 取消 = Rotate: press Enter to apply or Esc to cancel.
+自由变换：Enter 应用，Esc 取消 = Freeform: press Enter to apply or Esc to cancel.
+变换已取消 = Transform canceled
+变换已应用 = Transform applied
+变换未改变图层 = The transform left the layer unchanged.
+
+# app/selection.rs
+⚠ 文件夹不含自身的像素，请选择普通图层 = ⚠ Folders have no pixels of their own. Select a normal layer.
+
+# app/strokes.rs
+⚠ 当前选中的是文件夹，无法直接在其上绘画 = ⚠ Select a layer to draw on. You cannot draw directly on a folder.
+⚠ 无法在对称尺上绘画，请选择普通或钢笔图层 = ⚠ To draw, select a normal or linework layer instead of the symmetric ruler.
+⚠ 无法在透视尺上绘画，请选择普通或钢笔图层 = ⚠ To draw, select a normal or linework layer instead of the perspective ruler.
+⚠ 无法在透视网格上绘画，请选择普通或钢笔图层 = ⚠ To draw, select a normal or linework layer instead of the perspective grid.
+⚠ sumi 尚无法编辑钢笔、形状、文字和尺子图层（将原样保存） = ⚠ sumi cannot edit these linework, shape, text, or ruler layers yet (they will be saved as they are).
+⚠ 当前图层已隐藏，无法在其上绘画 = ⚠ Show the current layer to draw on it.
+⚠ 当前图层已锁定，无法在其上绘画 = ⚠ Unlock the current layer to draw on it.
+
+# app/recovery.rs
+刚刚 = Just now
+{n} 分钟前 = {n} min ago
+{n} 小时前 = {n} h ago
+{n} 天前 = {n} d ago
+未知 = Unknown
+本地时间 = Local Time
+未命名画布 = Untitled Canvas
+未保存 = Unsaved
+已保存 = Saved
+保存位置无效 = Unlinked
+工作中 = Opened
+强制退出 = Crashed
+删除目标 = Eligible for Cleanup
+部分锁定 = Partly Protected
+画布：{name}\n创建日期：{created}\n修改日期：{updated}\n原文件路径：{file}\n恢复目录：{dir}\n记录条数：{entries} = Canvas: {name}\nCreated: {created}\nLast modified: {updated}\nOriginal file: {file}\nRecovery folder: {dir}\nRecords: {entries}
+关联 SAI2 文件的记录：前 {n} 条 = Records linked to the SAI2 file: first {n}
+状态：{state}　保护：{protection}（已保护，跳过自动清理） = Status: {state}  Protection: {protection} (protected from automatic cleanup)
+状态：{state}　保护：{protection} = Status: {state}  Protection: {protection}
+确认删除恢复数据 = Confirm Recovery Data Deletion
+删除“{name}”的恢复数据？\n恢复目录：{dir} = Delete recovery data for "{name}"?\nRecovery folder: {dir}
+恢复记录详情 = Recovery Record Details
+⚠ 撤销历史写盘失败，已保留在内存中：{error} = ⚠ Could not write undo history to disk. It is still in memory: {error}
+已清理 {removed} 个过期的恢复记录 = Expired recovery records removed: {removed}
+⚠ 无法记录恢复信息：{error} = ⚠ Could not start recording recovery data: {error}
+⚠ 写入恢复记录失败：{error} = ⚠ Could not write the recovery record: {error}
+已恢复。请尽快保存。 = Canvas recovered. Please save it as soon as possible.
+⚠ 恢复失败：{error} = ⚠ Recovery failed: {error}
+⚠ 无法删除恢复记录：{error} = ⚠ Could not delete the recovery record: {error}
+上次没有正常退出 = Unexpected Shutdown
+恢复文件 = Recover Work
+以下画布未正常关闭，可恢复到最后一次修改： = These canvases did not close normally. You can recover their last edits:
+最近的编辑记录（包括崩溃及关闭时未保存的画布）： = Recent editing sessions (including crashes and canvases closed without saving):
+没有可恢复的记录。 = No recovery records are available.
+{name}　{age}　{steps} 步　{state}　{protection} = {name}  {age}  Steps: {steps}  {state}  {protection}
+同时恢复全部撤销历史（从头重放，较慢） = Recover All Undo History (Slower Replay from the Start)
+保护记录（跳过自动清理） = Protect Record (Skip Automatic Cleanup)
+⚠ 无法更改恢复记录保护：{error} = ⚠ Could not change protection for the recovery record: {error}
+查看详情 = View Details
+删除记录 = Delete Record
+以后再说 = Later
+恢复 = Recover
+恢复记录保护|锁定 = Protected
+
+# app/reference_images.rs
+参考图 – {name} = Reference Image – {name}
+适合窗口 = Fit to Window
+水平翻转 (H) = Flip Horizontally (H)
+灰度 = Grayscale
+置顶 = Always on Top
+图像 (PNG / JPEG) = Image Files (PNG / JPEG)
+⚠ 无法打开参考图：{error} = ⚠ Could not open the reference image: {error}
+最多同时打开 16 张参考图 = You can open up to 16 reference images at a time.
+
+# app/reference_views.rs
+视图 – {name} = View – {name}
+视图 – {name}（非当前画布 · 只读） = View – {name} (inactive canvas · read-only)
+滚轮缩放 · 中键/空格拖动 · H 镜像 = Scroll to zoom · Middle-drag or hold Space and drag to pan · H to mirror
+当前工具请在主视图中编辑 = Use the main view to edit with the current tool.
+
+# environment.rs
+无法更改程序优先级：{error} = Could not change the process priority: {error}
+当前系统不支持更改程序优先级 = This system does not support changing the process priority.
+存储位置尚未更改，无法保存设置：{error} = The storage location has not changed because the settings could not be saved: {error}
+已切换到新的存储位置；部分旧副本无法清理：{error} = Switched to the new storage location. Some old copies could not be removed: {error}
+请选择本地磁盘上的文件夹，不能使用磁盘根目录 = Choose a folder below the root of a local drive.
+存储路径不能包含上级目录符号（..） = The storage path cannot contain a parent directory reference (..).
+恢复记录只支持本地磁盘路径 = Recovery records must be stored on a local drive.
+选择的存储位置不是文件夹 = The selected storage location is not a folder.
+历史记录存储位置尚未更改：{error} = Could not change the history storage location: {error}
+无法解析存储路径 = Could not resolve the storage path.
+新的存储位置不能包含原位置，也不能位于原位置内 = The new storage folder cannot contain the original folder or be inside it.
+目标存储位置仍有画布正在使用，请关闭其他 sumi 窗口后重试 = A canvas is still using the destination folder. Close other sumi windows and try again.
+存储位置包含链接，未移动任何数据 = The storage location contains a file system link. No data was moved.
+仍有画布正在使用历史记录，请关闭其他 sumi 窗口后重试 = A canvas is still using the history. Close other sumi windows and try again.
+目标位置包含链接 = The destination contains a file system link.
+历史记录包含链接 = The history contains a file system link.
+目标中已有不同内容：{path} = The destination already contains a different file: {path}
+无法设置系统菜单：{error} = Could not configure the system menu: {error}
+
+# gpu_display.rs
+GPU 已回退到 CPU：滤镜预览 = Switched from GPU to CPU rendering: a filter preview is active.
+GPU 已回退到 CPU：可见图块超出显示缓存预算 = Switched from GPU to CPU rendering: visible tiles exceed the display cache budget.
+GPU 已回退到 CPU：文件夹嵌套过深 = Switched from GPU to CPU rendering: layer folders are nested too deeply.
+GPU 已回退到 CPU：没有可用的 GPU 适配器 = Switched from GPU to CPU rendering: no GPU adapter is available.
+GPU 已回退到 CPU：图层超出 GPU 缓存或设备限制 = Switched from GPU to CPU rendering: the layer exceeds the GPU cache or device limits.
+GPU 已回退到 CPU：设备错误或设备已丢失（切换渲染设置可重试） = Switched from GPU to CPU rendering: GPU device error or device lost (change the rendering setting to retry).
+
+# tablet.rs
+WTInfoW 返回无效笔压范围 {min}..{max} = WTInfoW returned an invalid pen pressure range: {min}..{max}
+数位板：Windows Ink（WinTab 回退：{reason}） = Tablet: Windows Ink (WinTab fallback: {reason})
+数位板：WinTab Ver.1（独立输入窗口） = Tablet: WinTab Ver.1 (separate input window)
+数位板：WinTab（主窗口） = Tablet: WinTab (main window)
+数位板：Windows Ink = Tablet: Windows Ink
+此平台不支持 WinTab = This platform does not support WinTab.
+
+# tablet/legacy.rs
+无法创建 WinTab Ver.1 输入窗口 = Could not create the WinTab Ver.1 input window.
+WinTab Ver.1 输入队列溢出 = The WinTab Ver.1 input queue overflowed.
+无法取得相对模式的光标起点 = Could not get the initial cursor position for relative mode.
+无法取得虚拟桌面坐标范围 = Could not get the virtual desktop bounds.
+WinTab Ver.1 无法发送系统指针事件 = WinTab Ver.1 could not send a system pointer event.
+
+# tablet/wintab.rs
+WTGetW 返回空坐标范围 = WTGetW returned an empty coordinate range.
+无法加载 wintab32.dll：{error} = Could not load wintab32.dll: {error}
+wintab32.dll 缺少 {symbol} = wintab32.dll is missing {symbol}
+WTInfoW 无法读取数位板上下文 = WTInfoW could not read the tablet context.
+WinTab 设备编号无效 = The WinTab device ID is invalid.
+WTInfoW 无法读取笔压范围 = WTInfoW could not read the pen pressure range.
+WTGetW 无法确认数据包布局 = WTGetW could not verify the packet layout.
+无法取得主窗口 HWND：{error} = Could not get the main window handle (HWND): {error}
+主窗口不是 Win32 窗口 = The main window is not a Win32 window.
+WTOpenW 失败：驱动无法打开数位板上下文 = WTOpenW failed: the driver could not open the tablet context.
+无法取得主窗口坐标 = Could not get the main window coordinates.
+WTPacketsGet 返回无效数据包数量 = WTPacketsGet returned an invalid packet count.
+WTPacketsGet 队列持续溢出 = The WTPacketsGet queue keeps overflowing.
+WTEnable 失败 = WTEnable failed.
+WTOverlap 失败 = WTOverlap failed.
+
+# ui/config.rs
+{width} × {height} - {dpi}ppi = {width} × {height} - {dpi}ppi
+便签薄1 = Scratch Pad1
+色板1 = Swatches1
+设置文件无法读取或超过 16 MiB，未覆盖原文件 = The settings file could not be read or is larger than 16 MiB. The original file was preserved.
+设置集合超过数量限制，未覆盖原文件 = The settings contain too many entries. The original file was preserved.
+设置超过 16 MiB，未覆盖原文件 = The settings exceed 16 MiB. The original file was preserved.
+
+# xform/worker.rs
+变换范围过大，无法预览（确定时也将被拒绝），请选择较小的区域 = The transform area is too large to preview or apply. Select a smaller area.
+
+# == 工具格子的短名（格子最多 8 个半角字符；别处仍用全称） ==
+格子|喷枪 = AirBrush
+格子|水彩笔 = Water
+格子|选区笔 = SelPen
+格子|选区擦 = SelErs
+格子|渐变 = Gradient
+格子|特效笔 = Effect
+格子|二值笔 = BinPen
+格子|二值橡皮擦 = BinErs
+格子|二值描线笔 = BinPen
+格子|二值修正液 = BinErs
+格子|修改线 = Edit
+格子|改颜色 = Change
+格子|二值曲线 = BinCurve
+格子|二值折线 = BinLine
+格子|创建路径 = Create
+格子|编辑路径 = Edit
+格子|像素画 = PixelPen
+格子|铅笔 = Pencil
+格子|模糊 = Blur
+格子|马克笔 = Marker
+格子|油漆桶 = Bucket
+格子|散布 = Scatter
+标签页|基本 = Basic
+标签页|二值 = Binary
+标签页|画具风 = Artistic
+
+# == sumi-core / sumi-format 的问题和说明（i18n/notice.rs） ==
+内存不足。请缩小处理区域。 = Out of memory. Process a smaller area.
+内存不足。重采样后的图层或蒙版过大。 = Out of memory. The resampled layer or mask is too large.
+内存不足。预览超过 16777216 像素。 = Out of memory. The preview exceeds 16777216 pixels.
+内存不足。位图解码需要完整像素缓冲。 = Out of memory. Decoding the bitmap needs its whole pixel buffer.
+内存不足。图层实际展开的瓦片超过了解码像素上限。 = Out of memory. A layer's expanded tiles exceed the decoding limit.
+内存不足。合成预览超过了解码像素上限。 = Out of memory. The composite preview exceeds the decoding limit.
+画布宽度超出上限（{max} 像素）。 = The canvas is wider than the {max}-pixel limit.
+画布高度超出上限（{max} 像素）。 = The canvas is taller than the {max}-pixel limit.
+画布宽度和高度必须大于零。 = The canvas width and height must be greater than zero.
+图层数量将超出上限（{max} 个）。 = The number of layers would exceed the limit of {max}.
+每边调整量须在 ±{max} 像素内。 = Each edge can move by at most ±{max} pixels.
+{format} 格式的宽度及高度必须大于零。 = A {format} image's width and height must be greater than zero.
+{format} 格式的宽度及高度的上限是 {max} 像素。 = A {format} image can be at most {max} pixels wide and high.
+BMP 文件大小超过了 32 位长度字段的上限。 = The BMP file would exceed its 32-bit size field.
+图层记录总量超过 256 MiB。 = The layer records exceed 256 MiB in total.
+“{layer}”有画布外的像素，已保留 = "{layer}" has pixels outside the canvas; they were kept
+“{layer}”的{what}未导出 = "{layer}": {what} not exported
+“{layer}”按像素导出，重新打开后无法再编辑路径或文字 = "{layer}" was exported as pixels; its paths or text cannot be edited after opening
+“{layer}”为尺子或 sumi 无法绘制的图层，未导出 = "{layer}" is a ruler or a layer sumi cannot draw; not exported
+跳过 SAI Ver.1 虚拟文件 {path} = Skipped the SAI Ver.1 virtual file {path}
+无效的 SAI Ver.1 工程：{detail} = Not a valid SAI Ver.1 file: {detail}
+
+# == sumi-core / sumi-format 用 Notice::keyed 写的句子（英文和代码里的一致，测试会核对） ==
+跳过文件系统链接 = Skipped a file system link
+工具设置不是普通文件 = The tool settings are not a regular file
+请先设置素材文件夹。 = Set an asset folder first.
+找不到可用的素材文件夹。 = No usable asset folder was found.
+素材“{name}”已存在 = An asset named “{name}” already exists
+素材分组文件过大。 = The asset group file is too large.
+素材分组文件损坏：{path} = The asset group file is damaged: {path}
+请输入 1 至 31 个 UTF-16 字符的组名。 = Enter a group name of 1 to 31 UTF-16 characters.
+素材分组已满。 = There is no room for another asset group.
+无法修改素材分组：{error} = The asset groups cannot be changed: {error}
+素材分组文件已满。 = The asset group file is full.
+分组保存失败（{error}），无法恢复 {path}：{undo} = Saving the groups failed ({error}), and {path} cannot be restored: {undo}
+同名素材分组已存在。 = A group with this name already exists.
+找不到目标素材分组。 = The target asset group was not found.
+鬃毛素材的尺寸必须为 63 × 63 像素 = A bristle asset must be 63 × 63 pixels
+素材每边必须在 1 至 1024 像素之间，当前为 {width} × {height} = An asset must be 1 to 1024 pixels on each side; this one is {width} × {height}
+鬃毛素材需要 1 至 63 个完全不透明的黑色毛点，当前为 {hairs} 个 = A bristle asset needs 1 to 63 fully opaque black hair dots; it has {hairs}
+散布图案只支持 8 位覆盖率位图，不能使用 ARGB 图像 = Scatter patterns support only 8-bit coverage bitmaps. ARGB images cannot be used.
+鬃毛定义使用不透明的黑色毛点 = Bristle definitions use opaque black hair dots
+请选择带有绘画内容的图层 = Choose a layer with painting on it
+图层没有绘画内容 = The layer has no painting on it
+素材超出画布范围 = The asset lies outside the canvas
+取样范围内没有绘画内容 = There is no painting in the sampled area
+保留的图层像素矩形无效，未保存 = A kept layer's pixel rectangle is invalid; not saved
+图层“{layer}”的像素块与矩形不一致，未保存：{error} = Layer “{layer}”: its pixel blocks do not match its rectangle; not saved: {error}
+图层“{layer}”的蒙版过大，超出 sumi 可重新打开的上限，未保存 = Layer “{layer}”: the mask is too large for sumi to reopen; not saved
+图层“{layer}”的像素数据过大，超出 sumi 可重新打开的上限，未保存 = Layer “{layer}”: the pixels are too large for sumi to reopen; not saved
+文件目录项超出 sumi 可重新打开的上限，未保存 = The file has more directory entries than sumi can reopen; not saved
+图层 {id} 的记录超过 1 MiB，未保存 = Layer {id}'s record exceeds 1 MiB; not saved
+图层记录总量超过 256 MiB，未保存 = The layer records exceed 256 MiB in total; not saved
+图层数量超过 {max} 层，未保存 = There are more than {max} layers; not saved
+
+# Default asset names (built-in assets)
+素材名|图画纸 = Drawing Paper
+素材名|画布 = Canvas
+素材名|水彩1 = Watercolor 1
+素材名|水彩2 = Watercolor 2
+素材名|渗化 = Bleed
+素材名|渗化和杂色 = Bleed and Noise
+素材名|圆笔 = Round
+素材名|平笔 = Flat
+素材名|平面 = Flat Face
+素材名|水彩洇染 = Watercolor Blot
+素材名|星 = Star
+
+# About window
+关于 sumi(&B) ... = A&bout sumi ...
+关于 sumi = About sumi
+可读写 PaintTool SAI 2 文件的绘画软件。 = A painting program that opens and saves PaintTool SAI 2 files.
+sumi 是独立开发的开源软件，并非 SYSTEMAX 的产品，与 PaintTool SAI 官方无关。 = sumi is independent open-source software. It is not a SYSTEMAX product and is not affiliated with PaintTool SAI.
+以 MIT 许可证发布。以下为 sumi 及其所用第三方代码的许可证。 = Released under the MIT License. Below are sumi's license and the licenses of the third-party code it uses.
+Rust 库（{count} 个） = Rust crates ({count})
+sumi 的许可证 = sumi's license
+移植的代码 = Adapted code
+
+# Crash log
+sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path}，报告问题时可附上该文件。 = sumi closed unexpectedly last time. A crash log (with no personal information) was saved to {path}; you can attach it when reporting the problem.
+
+# Importing the same SAI tools again
+{path} 中的 SAI 工具已导入，未重复添加 = The SAI tools in {path} were already imported and were not added again
+
+# Saving a new name another program took meanwhile
+⚠ 保存期间 {path} 已被其他程序创建，未将其覆盖。请重新保存。 = ⚠ {path} was created by another program during the save and was not overwritten. Please save again.
+画布背景 = Canvas Background
+椭圆选区 = Elliptical Selection
+新建形状图层 = New Shape Layer
+绘制图形 = Draw Shape

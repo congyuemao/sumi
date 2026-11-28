@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["crates/sumi-core", "crates/sumi-format", "crates/sumi-mcp", "crates/sumi-app", "crates/sumi-bench", "crates/sumi-gpu"]
+
+[workspace.package]
+edition = "2024"
+version = "1.0.0"
+license = "MIT"
+rust-version = "1.88"
+
+[workspace.dependencies]
+sumi-core = { path = "crates/sumi-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = "1"
+png = "0.18"
+thiserror = "2"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

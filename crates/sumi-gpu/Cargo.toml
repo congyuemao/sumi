@@ -1,0 +1,17 @@
+[package]
+name = "sumi-gpu"
+description = "Headless, opt-in GPU compositing prototype with a CPU reference"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sumi-core.workspace = true
+wgpu = { version = "=30.0.2", default-features = false, features = ["std", "parking_lot", "dx12", "metal", "vulkan", "gles", "wgsl"] }
+bytemuck = "=1.25.2"
+pollster = "=1.0.1"
+thiserror.workspace = true
+
+[lints]
+workspace = true

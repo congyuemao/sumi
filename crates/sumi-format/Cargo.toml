@@ -1,0 +1,18 @@
+[package]
+name = "sumi-format"
+description = "PaintTool SAI 2 (.sai2) reading and writing for sumi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sumi-core.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# already in the build (png's dependency tree); pure-Rust backend
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+
+[lints]
+workspace = true

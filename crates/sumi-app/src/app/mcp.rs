@@ -1,0 +1,553 @@
+//! The worker owns the real editor. The UI only reads coalesced document
+//! snapshots until ownership returns, and journals every completed command.
+
+use super::*;
+use crate::i18n::{tr, trf};
+use rmcp::{
+    ServerHandler,
+    model::{CallToolResponse, ContentBlock},
+};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
+use sumi_core::command::{Author, Execution, Progress, RecordedEdit};
+use sumi_mcp::{
+    attach::{self, Host, Request},
+    window::{WindowChanges, WindowState},
+};
+
+pub(super) enum LastAction {
+    Paused,
+    Resumed,
+    Waiting,
+    Disabled,
+    Succeeded(String),
+    Failed(String),
+}
+
+impl LastAction {
+    fn text(&self) -> String {
+        match self {
+            Self::Paused => tr("已暂停，等待当前步骤完成").into(),
+            Self::Resumed => tr("已继续").into(),
+            Self::Waiting => tr("等待连接").into(),
+            Self::Disabled => tr("已关闭").into(),
+            Self::Succeeded(name) => trf("上次操作：{name}", &[("name", name)]),
+            Self::Failed(name) => trf("操作失败：{name}", &[("name", name)]),
+        }
+    }
+}
+
+pub(super) struct Completed {
+    request: Request,
+    batches: Vec<u64>,
+    result: attach::Reply,
+    editor: Editor,
+    displaced: Option<Editor>,
+    window: WindowChanges,
+    swatch_page: usize,
+    edits: Vec<RecordedEdit>,
+}
+
+#[derive(Default)]
+struct Live {
+    snapshot: Option<Document>,
+    progress: Progress,
+    edits: Vec<RecordedEdit>,
+    /// Agent batches this call made, credited to its client on completion.
+    batches: Vec<u64>,
+}
+
+impl Live {
+    fn record(&mut self, edits: impl IntoIterator<Item = RecordedEdit>) {
+        for edit in edits {
+            if let RecordedEdit::Apply {
+                author: Author::Agent,
+                batch,
+                ..
+            } = &edit
+                && self.batches.last() != Some(batch)
+            {
+                self.batches.push(*batch);
+            }
+            self.edits.push(edit);
+        }
+    }
+}
+
+pub(super) struct Job {
+    receive: mpsc::Receiver<Completed>,
+    cancel: Arc<AtomicBool>,
+    live: Arc<Mutex<Live>>,
+}
+
+type ClientBatches = std::collections::HashMap<u64, std::collections::HashSet<(u64, u64)>>;
+
+pub(super) fn forget_mcp_batches(clients: &mut ClientBatches, instance: u64) {
+    for batches in clients.values_mut() {
+        let previous = batches.len();
+        batches.retain(|&(editor, _)| editor != instance);
+        if batches.len() < previous {
+            batches.shrink_to_fit();
+        }
+    }
+}
+
+fn connected_owner(client: u64, live: &[u64]) -> Option<u64> {
+    live.contains(&client).then_some(client)
+}
+
+fn credit_batches(
+    clients: &mut ClientBatches,
+    owner: Option<u64>,
+    instance: u64,
+    batches: Vec<u64>,
+) {
+    if let Some(client) = owner {
+        clients
+            .entry(client)
+            .or_default()
+            .extend(batches.into_iter().map(|batch| (instance, batch)));
+    }
+}
+
+impl App {
+    pub(crate) fn mcp_namespace(&self) -> Option<String> {
+        std::env::var_os("SUMI_SELFTEST").map(|_| format!("selftest-{}", std::process::id()))
+    }
+
+    pub(crate) fn mcp_clients_connected(&self) -> usize {
+        self.mcp.as_ref().map_or(0, |h| h.clients().len())
+    }
+
+    pub(crate) fn mcp_running(&self) -> bool {
+        self.mcp_job.is_some()
+    }
+    pub(crate) fn mcp_input_idle(&self) -> bool {
+        self.stroke.is_none() && self.canvas_gesture.is_none()
+    }
+    pub(crate) fn mcp_progress(&self) -> Progress {
+        self.mcp_job
+            .as_ref()
+            .map(|j| j.live.lock().unwrap().progress)
+            .unwrap_or_default()
+    }
+    pub(crate) fn stop_mcp(&mut self) {
+        if let Some(job) = &self.mcp_job {
+            job.cancel.store(true, Ordering::Release);
+            self.mcp_paused = true;
+            self.mcp_last = Some(LastAction::Paused);
+        }
+    }
+    pub(crate) fn resume_mcp(&mut self) {
+        if !self.mcp_running() {
+            self.mcp_paused = false;
+            self.mcp_last = Some(LastAction::Resumed);
+        }
+    }
+
+    pub(crate) fn set_mcp_enabled(&mut self, enabled: bool, ctx: &egui::Context) {
+        self.stop_mcp();
+        self.mcp = None;
+        self.ui_cfg.mcp_enabled = false;
+        if enabled {
+            let wake = ctx.clone();
+            match Host::start(self.mcp_namespace().as_deref(), move || {
+                wake.request_repaint()
+            }) {
+                Ok(host) => {
+                    self.mcp = Some(host);
+                    self.ui_cfg.mcp_enabled = true;
+                    if !self.mcp_running() {
+                        self.mcp_paused = false;
+                    }
+                    self.mcp_last = Some(LastAction::Waiting);
+                }
+                Err(e) => {
+                    self.status = trf(
+                        "⚠ 无法允许 AI 连接：{error}",
+                        &[("error", &crate::i18n::error_text(&e))],
+                    );
+                }
+            }
+        } else {
+            self.mcp_last = Some(LastAction::Disabled);
+            if !self.mcp_running() {
+                self.mcp_paused = false;
+            }
+        }
+    }
+
+    pub(crate) fn mcp_status(&self) -> String {
+        if self.mcp_running() {
+            let p = self.mcp_progress();
+            return trf(
+                "AI 正在作画：第 {step}/{total} 步",
+                &[("step", &p.completed), ("total", &p.total)],
+            );
+        }
+        if self.mcp_paused && self.mcp.is_some() {
+            return tr("AI 已暂停，可编辑画布").into();
+        }
+        let clients = self.mcp_clients_connected();
+        let state: String = if clients > 1 {
+            trf("{count} 个 AI 已连接", &[("count", &clients)])
+        } else if clients == 1 {
+            tr("AI 已连接").into()
+        } else if self.mcp.is_some() {
+            tr("AI 等待连接").into()
+        } else {
+            tr("AI 未连接").into()
+        };
+        let last = self
+            .mcp_last
+            .as_ref()
+            .map(LastAction::text)
+            .unwrap_or_default();
+        format!("{state} · {last}")
+    }
+
+    fn journal_mcp(&mut self, edits: Vec<RecordedEdit>) {
+        for edit in edits {
+            self.journal(edit.into());
+        }
+    }
+
+    pub(super) fn poll_mcp(&mut self, ctx: &egui::Context) {
+        if let Some(job) = &self.mcp_job {
+            let (snapshot, edits) = {
+                let mut live = job.live.lock().unwrap();
+                (live.snapshot.take(), std::mem::take(&mut live.edits))
+            };
+            if let Some(doc) = snapshot {
+                self.editor = Editor::new(doc);
+                self.gpu_display.reset_document();
+                self.fix_active_layer();
+                self.mcp_snapshots += 1;
+            }
+            self.journal_mcp(edits);
+            if let Some(done) = self
+                .mcp_job
+                .as_ref()
+                .and_then(|j| j.receive.try_recv().ok())
+            {
+                self.mcp_job = None;
+                self.complete_mcp(done);
+            }
+        }
+        let live = self.mcp.as_ref().map(Host::clients).unwrap_or_default();
+        if self.mcp_clients.len() != live.len()
+            || !live.iter().all(|c| self.mcp_clients.contains_key(c))
+        {
+            // A disconnected client's steps and reference window become free.
+            self.mcp_clients.retain(|c, _| live.contains(c));
+            for c in &live {
+                self.mcp_clients.entry(*c).or_default();
+            }
+            self.orphan_ai_references(&live);
+        }
+        // Calls from several clients wait their turn instead of failing.
+        if self.mcp_running() {
+            return;
+        }
+        let Some(request) = self.mcp.as_mut().and_then(|h| h.requests.try_recv().ok()) else {
+            return;
+        };
+        ctx.request_repaint();
+        if request.reply.is_closed() || request.context.ct.is_cancelled() {
+            return;
+        }
+        if self.mcp_paused {
+            let _ = request.reply.send(attach::error("the user paused the AI; wait for the user's instructions and for them to click Continue (继续)")); // i18n: keep
+            return;
+        }
+        if self.busy()
+            || self.scratch_pad.input_active()
+            || self.modal_open()
+            || self.unsaved.is_some()
+            || self.transform.is_some()
+            || self.grad.is_some()
+        {
+            let _ = request.reply.send(attach::error("the user is drawing, another call is running, or a dialog/preview is open; retry after it finishes"));
+            return;
+        }
+        let name = request.params.name.as_ref();
+        let uses_pad = matches!(name, "scratch_paint" | "scratch_pick");
+        if uses_pad && let Some(error) = &self.scratch_pad.load_error {
+            let _ = request.reply.send(attach::error(error.clone()));
+            return;
+        }
+        self.cancel_shortcut_holds();
+        self.finish_text(true);
+        let snapshot = Editor::new(self.editor.document().clone());
+        let mut editor = std::mem::replace(&mut self.editor, snapshot);
+        let instance = editor.instance();
+        editor.start_recording();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let live = Arc::new(Mutex::new(Live {
+            progress: Progress {
+                completed: 0,
+                total: 1,
+            },
+            ..Default::default()
+        }));
+        let shared = live.clone();
+        let wake = ctx.clone();
+        let mut last = None::<Instant>;
+        editor.set_execution(Some(Execution::new(
+            cancel.clone(),
+            move |doc, progress, edits| {
+                let mut live = shared.lock().unwrap();
+                live.progress = progress;
+                live.record(edits);
+                // One latest snapshot, never a queue of obsolete frames.
+                if last.is_none_or(|t| t.elapsed() >= Duration::from_millis(34)) {
+                    live.snapshot = Some(doc.clone());
+                    last = Some(Instant::now());
+                    wake.request_repaint();
+                }
+            },
+        )));
+        self.mcp_tools.attach_editor(editor);
+        let mut tools = self.mcp_tools.clone();
+        self.ui_cfg.ensure_swatch_sets();
+        let swatch_page = self.ui_cfg.active_swatch_set;
+        let set = &self.ui_cfg.swatch_sets[swatch_page];
+        let selected_reference = (name == "set_reference")
+            .then(|| {
+                let id = request.params.arguments.as_ref()?.get("window")?.as_u64()?;
+                let image = self.reference_images.iter().find(|r| r.id() == id)?;
+                Some((id, image.shared_pixels()))
+            })
+            .flatten();
+        let window = WindowState {
+            foreground: self.color,
+            background: self.bg_color,
+            tools: if name == "window_state" || sumi_mcp::window::accepts_brush(name) {
+                let mut tools = self.window_tools();
+                // The fixed tools have localized panel labels, but MCP clients
+                // receive their original names, identified by the stable kind.
+                for tool in tools.iter_mut().filter(|t| t.panel == "fixed") {
+                    let kind = serde::de::value::StrDeserializer::<serde::de::value::Error>::new(
+                        &tool.kind,
+                    );
+                    if let Ok(canvas) = <CanvasTool as serde::Deserialize>::deserialize(kind) {
+                        tool.name = canvas.name_key().into();
+                    }
+                }
+                tools
+            } else {
+                Vec::new()
+            },
+            swatches: (0..set.slot_count())
+                .map(|i| set.cells.get(i).copied().flatten().map(Color))
+                .collect(),
+            references: self
+                .reference_images
+                .iter()
+                .enumerate()
+                .map(|(i, r)| r.info(i))
+                .collect(),
+            scratch_size: self.scratch_pad.size(),
+            selected_reference,
+            reference_budget: self.ai_reference_budget(request.client),
+            foreign_batches: {
+                self.mcp_clients
+                    .iter()
+                    .filter(|(c, _)| **c != request.client)
+                    .flat_map(|(_, b)| b.iter())
+                    .filter(|(i, _)| *i == instance)
+                    .map(|(_, b)| *b)
+                    .collect()
+            },
+        };
+        tools.attach_window(
+            window,
+            uses_pad.then(|| self.scratch_pad.document().clone()),
+        );
+        let (send, receive) = mpsc::channel();
+        self.mcp_job = Some(Job {
+            receive,
+            cancel: cancel.clone(),
+            live: live.clone(),
+        });
+        let wake = ctx.clone();
+        std::thread::spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("MCP worker runtime");
+                rt.block_on(tools.call_tool(request.params.clone(), request.context.clone()))
+            }))
+            .unwrap_or_else(|_| attach::error("MCP worker failed; completed commands were kept"));
+            let mut editor = tools.take_editor();
+            editor.set_execution(None);
+            editor.set_author(Author::User);
+            editor.invalidate();
+            let mut result = result;
+            let mut state = live.lock().unwrap();
+            state.record(editor.take_recording());
+            if cancel.load(Ordering::Acquire) {
+                let p = state.progress;
+                let message = format!(
+                    "stopped by the user after {} of {} commands; completed commands were kept. The user paused the AI. Wait for the user's instructions.",
+                    p.completed, p.total
+                );
+                if let Ok(CallToolResponse::Complete(r)) = &mut result {
+                    r.content.push(ContentBlock::text(message));
+                } else {
+                    result = attach::error(message);
+                }
+            }
+            // Carry pending journal entries with the editor so completion cannot
+            // race the UI's last snapshot/recording drain.
+            let edits = std::mem::take(&mut state.edits);
+            let batches = std::mem::take(&mut state.batches);
+            drop(state);
+            let _ = send.send(Completed {
+                request,
+                batches,
+                result,
+                editor,
+                displaced: tools.take_displaced(),
+                window: tools.take_window_changes(),
+                swatch_page,
+                edits,
+            });
+            wake.request_repaint();
+        });
+    }
+
+    fn complete_mcp(&mut self, done: Completed) {
+        let Completed {
+            request,
+            batches,
+            mut result,
+            window,
+            swatch_page,
+            mut editor,
+            displaced,
+            edits,
+        } = done;
+        let live = self.mcp.as_ref().map(Host::clients).unwrap_or_default();
+        let owner = connected_owner(request.client, &live);
+        self.journal_mcp(edits);
+        if let Some(doc) = window.scratch {
+            self.scratch_pad.commit_mcp(doc);
+        }
+        if let Some(color) = window.foreground {
+            self.color = color;
+            self.transparent_paint = false;
+        }
+        if let Some(color) = window.background {
+            self.bg_color = color;
+        }
+        let set = &mut self.ui_cfg.swatch_sets[swatch_page];
+        for cell in window.swatches {
+            match cell.color {
+                Some(c) => set.store(cell.index, c.0),
+                None => set.clear(cell.index),
+            }
+        }
+        if window.close_reference {
+            self.close_ai_reference(request.client);
+        }
+        if let Some((path, reference)) = window.open_reference {
+            self.orphan_ai_references(&live);
+            match self.open_ai_reference(owner.unwrap_or(0), &path, reference.image.clone()) {
+                Ok(()) => self.mcp_tools.commit_reference(reference),
+                Err(e) => result = attach::error(e),
+            }
+        }
+        let name = request.params.name.as_ref();
+        let success =
+            matches!(&result, Ok(CallToolResponse::Complete(r)) if r.is_error != Some(true));
+        let path = request
+            .params
+            .arguments
+            .as_ref()
+            .and_then(|a| a.get("path"))
+            .and_then(|p| p.as_str())
+            .map(std::path::PathBuf::from);
+        editor.set_author(Author::User);
+        if let Some(mut original) = displaced {
+            original.set_execution(None);
+            original.take_recording();
+            original.set_author(Author::User);
+            self.editor = original;
+            self.install(
+                editor,
+                if name == "open_file" {
+                    path.clone()
+                } else {
+                    None
+                },
+                None,
+            );
+            if name == "open_file" {
+                self.saved_state = self.editor.state_id();
+            }
+        } else {
+            self.editor = editor;
+            if name == "save_file"
+                && success
+                && let Some(path) = path
+            {
+                self.saved_state = self.editor.state_id();
+                self.journal_saved(&path);
+                self.file = Some(path);
+            }
+        }
+        credit_batches(
+            &mut self.mcp_clients,
+            owner,
+            self.editor.instance(),
+            batches,
+        );
+        self.editor.invalidate();
+        self.gpu_display.reset_document();
+        self.fix_active_layer();
+        self.visibility.alone = None;
+        if self.mcp.is_none() {
+            self.mcp_paused = false;
+        }
+        self.mcp_last = Some(if success {
+            LastAction::Succeeded(name.to_owned())
+        } else {
+            LastAction::Failed(name.to_owned())
+        });
+        let _ = request.reply.send(result);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closing_an_editor_removes_only_its_batches_for_all_clients() {
+        let mut clients =
+            ClientBatches::from([(1, [(10, 1), (20, 1)].into()), (2, [(10, 2)].into())]);
+        forget_mcp_batches(&mut clients, 10);
+        assert_eq!(clients[&1], [(20, 1)].into());
+        assert!(clients[&2].is_empty());
+    }
+
+    #[test]
+    fn reference_owner_follows_connections_at_completion() {
+        assert_eq!(connected_owner(1, &[1, 2]), Some(1));
+        assert_eq!(connected_owner(1, &[2]).unwrap_or(0), 0);
+    }
+
+    #[test]
+    fn first_batch_is_credited_even_before_client_sync() {
+        let mut clients = ClientBatches::from([(2, Default::default())]);
+        credit_batches(&mut clients, Some(1), 10, vec![3]);
+        assert!(clients[&1].contains(&(10, 3)));
+        credit_batches(&mut clients, None, 10, vec![4]);
+        assert_eq!(clients[&1].len(), 1);
+    }
+}

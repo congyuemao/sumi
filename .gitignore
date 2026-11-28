@@ -1,0 +1,10 @@
+/target
+*.png
+# pictures shown in the README
+!guide/images/*.png
+# standalone helper tools (not workspace members) build into their own target
+/tools/*/target
+
+# packaged builds
+/dist
+__pycache__/

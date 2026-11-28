@@ -1,0 +1,52 @@
+[package]
+name = "sumi-app"
+description = "sumi painting application (window, canvas, tools)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "sumi"
+path = "src/main.rs"
+
+[dependencies]
+# already in the build through egui-winit (same version and features)
+arboard = { version = "3.6", default-features = false, features = ["image-data"] }
+sumi-core.workspace = true
+sumi-mcp = { path = "../sumi-mcp" }
+rmcp = { version = "3.10", features = ["server", "client", "transport-io"] }
+tokio = { version = "1", features = ["rt", "sync", "time"] }
+sumi-gpu = { path = "../sumi-gpu" }
+sumi-format = { path = "../sumi-format" }
+# unpacks the embedded license texts (already in the build through sumi-format)
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+eframe = "0.37"
+rfd = "0.18"
+serde.workspace = true
+serde_json.workspace = true
+# the window handle for the DWM border colour (already in the build)
+raw-window-handle = "0.6"
+
+# memory / disk figures for the status bar (already in the build through winit)
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Kernel",
+    "Win32_Storage_FileSystem",
+    "Win32_System_LibraryLoader",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Input_Pointer",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+# switch off the undecorated-window shadow strip (already in the build
+# through eframe)
+winit = { version = "0.30", default-features = false }
+
+[lints]
+workspace = true

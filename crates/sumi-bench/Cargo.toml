@@ -1,0 +1,15 @@
+﻿[package]
+name = "sumi-bench"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sumi-core = { path = "../sumi-core" }
+sumi-format = { path = "../sumi-format" }
+sumi-gpu = { path = "../sumi-gpu" }
+
+[lints]
+workspace = true
+
+[dependencies.serde_json]
+workspace = true

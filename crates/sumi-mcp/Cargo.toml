@@ -1,0 +1,33 @@
+[package]
+name = "sumi-mcp"
+description = "MCP server that lets agents paint with sumi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "sumi-mcp"
+path = "src/main.rs"
+
+[dependencies]
+sumi-core.workspace = true
+sumi-format = { path = "../sumi-format" }
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+rmcp = { version = "3.10", features = ["server", "macros", "transport-io"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std", "sync", "net", "io-util", "time"] }
+base64 = "0.23"
+anyhow = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading"] }
+
+[dev-dependencies]
+png.workspace = true
+rmcp = { version = "3.10", features = ["client", "transport-io"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util"] }
+
+[lints]
+workspace = true

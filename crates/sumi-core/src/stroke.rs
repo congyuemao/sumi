@@ -1,0 +1,490 @@
+//! The stroke engine: a chain of brush dabs along the pen path, painted the
+//! way PaintTool SAI 2 paints them.
+//!
+//! Ported from GrazySAI (`crates/paint-core/src/stroke.rs`, with the stroke
+//! commit from `document.rs` / `layer.rs`, commit 0dece6f, MIT License,
+//! Copyright (c) 2026 grazyping); see THIRD-PARTY-NOTICES.md. Left out of
+//! this port: mirror/radial symmetry, scatter, bristle, grain/paper and
+//! image tips, binary and effect tools, linework layers
+//! and "preserve opacity".
+//!
+//! **Selections** limit the stroke as in GrazySAI / SAI: a pixel changes by
+//! its selected amount, `result = original + (new - original) * amount`.
+//! Plain tools apply it when the coverage goes onto the layer; mixing tools
+//! apply it to every dab (and to the watercolor blur share), so paint that
+//! cannot land outside the selection is never picked up again by later
+//! dabs either. Because the limit is part of the builder, the live preview
+//! still equals the committed stroke.
+//!
+//! **Plain tools** (pencil, airbrush, eraser). While the pen is down the
+//! stroke accumulates *coverage* in its own mask. Dabs land on it like
+//! translucent layers; each dab's opacity is solved so that along the
+//! stroke axis they add up to the brush density ([`crate::dab`]). There is
+//! no cap at the density: as in SAI 2 (2024-08-14), every dab is plain
+//! "over" compositing, `cov += (1 - cov) * a`. Going back and forth over the
+//! same spot within one stroke keeps darkening it, like lifting the pen and
+//! painting again. (GrazySAI capped each dab at its density; sumi did too
+//! until 2026-11-15.) The mask is composited onto the original layer tiles.
+//!
+//! **Mixing tools** (brush, watercolor, marker) paint batches of dabs
+//! straight onto a working copy of the layer tiles, with a paint color mixed
+//! from the brush color and the canvas under the batch ([`crate::mix`]).
+//!
+//! **Layer masks** ([`StrokeBuilder::on_mask`]): as in GrazySAI, every tool
+//! lays plain coverage, and each mask value moves towards a target (from
+//! the brush color's darkness; 0 for the eraser) by the coverage. The
+//! builder then yields replacement mask tiles instead of pixel tiles.
+//!
+//! Either way the builder's output is a set of replacement tiles for the
+//! layer ([`StrokeBuilder::tiles`]), which is both the live preview and —
+//! once [`StrokeBuilder::finish`] has run — exactly what committing the
+//! stroke writes. Points are processed one at a time with no dependence on
+//! when the caller looks at the result, so replaying the same points gives
+//! the same pixels.
+//!
+//! Layers store pixels on SAI's 15-bit grid ([`crate::tile`]); the
+//! engine computes in `f32` and keeps GrazySAI's integer grids where they
+//! matter for matching SAI: stroke coverage is accumulated in `u16` steps of
+//! 1/32768, and mixing tools round pixels to 1/32768 as they lay them.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use crate::brush::{Bristle, BrushParams, ShapeKind, StrokePoint, ToolKind};
+use crate::dab::{Dab, DabInput, step_factor};
+use crate::document::StrokePreview;
+use crate::error::{Error, Result};
+use crate::grain::{DabGrain, Grain};
+use crate::layer::{Layer, LayerId, Target};
+use crate::mix::{MixParams, Mixer, Sample, batch_dabs, box_blur, water_blur_level};
+use crate::scatter::{AngleControl, ScatterParams, Stamp};
+use crate::selection::{Mask, limit};
+use crate::symmetry::{Image, Symmetry};
+use crate::tile::{Px, TILE, TILE_I32, Tile, TileKey, expand, keep_alpha, quantize, tile_key};
+
+/// Full coverage in the stroke mask (and the pixel grid of mixing tools).
+const ONE: u32 = 1 << 15;
+
+#[inline]
+fn index_of(x: i32, y: i32) -> usize {
+    y.rem_euclid(TILE_I32) as usize * TILE + x.rem_euclid(TILE_I32) as usize
+}
+
+mod binary;
+mod bristle;
+mod effect;
+mod mask;
+mod mixing;
+mod placed;
+mod placement;
+mod render;
+mod scatter;
+mod shape;
+
+use bristle::{Hairs, hair_diameter};
+use mask::{
+    Area, MaskMap, add_to_hard_mask, coverage_into_mask, mask_into_tile, new_mask_tile,
+    refuse_mask_effect,
+};
+use mixing::{Canvas, lay_batch};
+use placed::Placed;
+use placement::{Chain, Pending};
+use shape::{Shape, StampDab};
+
+pub(crate) use mask::color_mask_value;
+pub use mask::mask_target;
+pub use render::{Rendered, render, render_limited, render_target};
+/// Builds a stroke point by point. The result is a set of replacement tiles
+/// for the layer the stroke is drawn on.
+pub struct StrokeBuilder {
+    brush: BrushParams,
+    mix: Option<MixParams>,
+    clip: (i32, i32),
+    /// Plain tools: stroke coverage, 0..=ONE.
+    mask: MaskMap,
+    /// Hardest step from 20 px: maximum of the dabs' "hard" shapes
+    /// (0..=16384).
+    hard_mask: MaskMap,
+    last: Option<StrokePoint>,
+    /// Distance travelled since the last dab.
+    carry: f32,
+    /// Plain tools: dabs not yet laid into the coverage.
+    queued: Vec<Placed>,
+    /// Mixing and effect tools: one chain per symmetry image.
+    chains: Vec<Chain>,
+    /// Every dab is repeated at the symmetry's images.
+    symmetry: Option<Symmetry>,
+    /// The brush shape and texture (looked up on the first point, which
+    /// brings the layer whose paper a texture may use).
+    grain: Option<Grain>,
+    grain_ready: bool,
+    /// Bristle shape: the tuft positions, and their state in this stroke.
+    bristle: Option<Arc<Vec<(f32, f32)>>>,
+    hairs: Option<Hairs>,
+    /// Binary tools: the last grid point a dab went to.
+    bin_prev: Option<(f64, f64)>,
+    /// Scatter: the picture, the stroke seed (from its first point), the
+    /// number of steps so far and the stroke direction.
+    stamp: Option<Arc<Stamp>>,
+    stamp_mips: Vec<Arc<Stamp>>,
+    scatter_seed: Option<u64>,
+    dab_count: u64,
+    heading: f32,
+    selection_base: Option<Arc<Mask>>,
+    /// Replacement tiles for the layer.
+    tiles: HashMap<TileKey, Tile>,
+    dirty: HashSet<TileKey>,
+    /// The selection that limits the stroke (`None` = no selection).
+    selection: Option<Arc<Mask>>,
+    /// A stroke on the layer mask: the mask value the stroke moves towards
+    /// (see [`mask_target`]).
+    mask_target: Option<f32>,
+    /// Replacement tiles for the layer mask (a stroke on the mask).
+    mask_tiles: HashMap<TileKey, Box<[f32]>>,
+    /// Drawing a 钢笔图层 line (see [`Self::linework`]).
+    linework: bool,
+    /// The density of the next dabs, instead of the brush's by pressure
+    /// (a pen line's second pressure value, see [`Self::set_density`]).
+    density_override: Option<f32>,
+}
+
+impl StrokeBuilder {
+    pub fn new(brush: BrushParams, width: u32, height: u32) -> Result<Self> {
+        brush.validate()?;
+        Ok(StrokeBuilder {
+            mix: brush.mix(),
+            brush,
+            clip: (width as i32, height as i32),
+            mask: MaskMap::default(),
+            hard_mask: MaskMap::default(),
+            last: None,
+            carry: 0.0,
+            queued: Vec::new(),
+            chains: vec![Chain::default()],
+            symmetry: None,
+            grain: None,
+            grain_ready: false,
+            bristle: None,
+            hairs: None,
+            bin_prev: None,
+            stamp: None,
+            stamp_mips: Vec::new(),
+            scatter_seed: None,
+            dab_count: 0,
+            heading: 0.0,
+            selection_base: None,
+            tiles: HashMap::new(),
+            dirty: HashSet::new(),
+            selection: None,
+            mask_target: None,
+            mask_tiles: HashMap::new(),
+            linework: false,
+            density_override: None,
+        })
+    }
+
+    /// Repeat every dab at the images of a symmetry ruler, as one stroke:
+    /// plain tools lay all images into the same coverage (where images
+    /// overlap they composite like a stroke crossing itself), mixing tools
+    /// mix each image on its own.
+    pub fn with_symmetry(mut self, symmetry: Option<Symmetry>) -> Self {
+        self.symmetry = symmetry.map(Symmetry::normalized);
+        self
+    }
+
+    /// Limit the stroke to a selection (an empty mask means no selection).
+    pub fn with_selection(mut self, selection: Arc<Mask>) -> Self {
+        self.selection = (!selection.tiles.is_empty()).then_some(selection);
+        self
+    }
+
+    /// A builder for a stroke on `doc`: its canvas size and its current
+    /// selection. Use this so the preview matches what
+    /// [`crate::Command::Stroke`] commits.
+    pub fn for_document(brush: BrushParams, doc: &crate::Document) -> Result<Self> {
+        Ok(Self::new(brush, doc.width, doc.height)?.with_selection(doc.selection_arc()))
+    }
+
+    /// [`Self::for_document`] for a stroke on the layer's pixels or on its
+    /// mask (see [`Self::on_mask`]).
+    pub fn for_target(brush: BrushParams, doc: &crate::Document, target: Target) -> Result<Self> {
+        let b = Self::for_document(brush, doc)?;
+        Ok(match target {
+            Target::Pixels => b,
+            Target::Mask => {
+                refuse_mask_effect(&b.brush)?;
+                b.on_mask()
+            }
+            Target::Selection => b.on_selection(doc.selection_arc()),
+        })
+    }
+
+    /// Paint on the layer's mask instead of its pixels, as GrazySAI does:
+    /// every tool lays plain coverage (no paint mixing), and the mask value
+    /// moves towards [`mask_target`] by the coverage — dark colors hide,
+    /// light colors reveal, the eraser reveals.
+    pub fn on_mask(mut self) -> Self {
+        self.mix = None;
+        self.mask_target = Some(mask_target(&self.brush));
+        self
+    }
+
+    /// Paint coverage into the selection; mixing and effect kinds act as
+    /// plain paint here. Layer pixels, locks and brush color are ignored.
+    pub fn on_selection(mut self, selection: Arc<Mask>) -> Self {
+        self.mix = None;
+        self.mask_target = Some(if self.brush.erases() { 0.0 } else { 1.0 });
+        self.selection = None;
+        self.selection_base = Some(selection);
+        self
+    }
+
+    pub fn brush(&self) -> &BrushParams {
+        &self.brush
+    }
+
+    /// A line of a 钢笔图层: the hardest step keeps its anti-aliased edge
+    /// (GrazySAI: SAI's linework renderer has no flat dabs).
+    pub fn linework(mut self) -> Self {
+        self.linework = true;
+        self
+    }
+
+    /// Paint the next points with this density (0..=1) whatever the
+    /// pressure; `None` goes back to the brush's own. Pen lines carry a
+    /// density pressure apart from the width pressure.
+    pub fn set_density(&mut self, density: Option<f32>) {
+        self.density_override = density.map(|d| d.clamp(0.0, 1.0));
+    }
+
+    /// The stroke's version of every pixel tile it changed so far. Tiles may
+    /// be fully transparent (erased); committing drops those. Empty for a
+    /// stroke on the mask.
+    pub fn tiles(&self) -> &HashMap<TileKey, Tile> {
+        &self.tiles
+    }
+
+    pub fn into_tiles(self) -> HashMap<TileKey, Tile> {
+        self.tiles
+    }
+
+    /// A stroke on the mask: its version of every mask tile it changed so
+    /// far (empty for a stroke on the pixels).
+    pub fn mask_tiles(&self) -> &HashMap<TileKey, Box<[f32]>> {
+        &self.mask_tiles
+    }
+
+    /// The stroke so far, to show on `layer` without changing the document.
+    pub fn preview(&self, layer: LayerId) -> StrokePreview<'_> {
+        StrokePreview {
+            layer,
+            tiles: &self.tiles,
+            mask: &self.mask_tiles,
+        }
+    }
+
+    /// Tiles whose content changed since the last call.
+    pub fn take_dirty(&mut self) -> HashSet<TileKey> {
+        std::mem::take(&mut self.dirty)
+    }
+
+    /// Extend the stroke to `p`. `layer` is the layer being painted, as it
+    /// was before the stroke (it must not change during the stroke).
+    pub fn push(&mut self, layer: &Layer, p: StrokePoint) -> Result<()> {
+        if !(p.x.is_finite()
+            && p.y.is_finite()
+            && p.pressure.is_finite()
+            && p.tip_angle.is_none_or(f32::is_finite))
+        {
+            return Err(Error::Invalid(
+                "stroke points must be finite numbers".into(),
+            ));
+        }
+        let p = StrokePoint {
+            pressure: p.pressure.clamp(0.0, 1.0),
+            ..p
+        };
+        if !self.grain_ready {
+            self.grain = Grain::new(&self.brush, layer);
+            self.bristle = self
+                .brush
+                .shape
+                .as_ref()
+                .filter(|s| s.kind == ShapeKind::Bristle && !self.brush.tool.binary())
+                .and_then(|s| crate::texture::bristle(&s.name));
+            self.stamp = self
+                .brush
+                .scatter
+                .as_ref()
+                .and_then(|sc| {
+                    let kind = if self.brush.tool == ToolKind::Scatter {
+                        crate::texture::Kind::Scatter
+                    } else if self.brush.details.image_shape {
+                        crate::texture::Kind::BrushShape
+                    } else {
+                        return None;
+                    };
+                    crate::texture::texture(kind, &sc.shape)
+                })
+                .map(|t| Arc::new(Stamp::from_texture(&t)));
+            if self
+                .brush
+                .scatter
+                .as_ref()
+                .is_some_and(|sc| sc.high_quality)
+                && let Some(mut level) = self.stamp.clone()
+            {
+                while level.width.max(level.height) > 2 {
+                    level = Arc::new(level.half());
+                    self.stamp_mips.push(Arc::clone(&level));
+                }
+            }
+            self.grain_ready = true;
+        }
+        let binary = self.brush.tool.binary();
+        let mut last = p;
+        match self.last {
+            None => self.dab(p),
+            Some(prev) => {
+                let (dx, dy) = (p.x - prev.x, p.y - prev.y);
+                let len = (dx * dx + dy * dy).sqrt();
+                if len > 0.0 {
+                    self.heading = dy.atan2(dx);
+                }
+                // Binary tools, as SAI (checked live by GrazySAI): the path
+                // is walked up to 1 px before the current point and the rest
+                // goes with the next segment, so the pixel where the pen
+                // lifts is not painted.
+                let end = if binary { len - 1.0 } else { len };
+                // A pen standing still makes no dabs, but its new pressure is
+                // remembered.
+                if end > 0.0 {
+                    let mut pos = 0.0;
+                    let mut pressure = prev.pressure;
+                    loop {
+                        // the step may have shrunk (pressure dropped) — then
+                        // the next dab comes right away
+                        let need = (self.step_at(pressure) - self.carry).max(0.0);
+                        if pos + need > end {
+                            self.carry += end - pos;
+                            break;
+                        }
+                        pos += need;
+                        let t = pos / len;
+                        pressure = prev.pressure + (p.pressure - prev.pressure) * t;
+                        self.dab(StrokePoint {
+                            x: prev.x + dx * t,
+                            y: prev.y + dy * t,
+                            pressure,
+                            tip_angle: prev.tip_angle_at(p, t),
+                        });
+                        self.carry = 0.0;
+                    }
+                    if end < len {
+                        let t = end / len;
+                        last = StrokePoint {
+                            x: prev.x + dx * t,
+                            y: prev.y + dy * t,
+                            pressure: prev.pressure + (p.pressure - prev.pressure) * t,
+                            tip_angle: prev.tip_angle_at(p, t),
+                        };
+                    }
+                } else if binary {
+                    // not even 1 px yet: keep the previous point
+                    last = StrokePoint {
+                        pressure: p.pressure,
+                        tip_angle: p.tip_angle,
+                        ..prev
+                    };
+                }
+            }
+        }
+        self.last = Some(last);
+        self.paint(layer, false);
+        Ok(())
+    }
+
+    /// The pen lifted: paint what mixing tools still hold back (the last,
+    /// incomplete batch). After this, [`Self::tiles`] is the final stroke.
+    pub fn finish(&mut self, layer: &Layer) {
+        self.paint(layer, true);
+    }
+
+    fn paint(&mut self, layer: &Layer, finish: bool) {
+        if self.is_effect() {
+            self.paint_effect(layer);
+        } else if self.is_scatter() {
+            self.paint_scatter(layer);
+        } else if self.mix.is_some() {
+            self.paint_mixed(layer, finish);
+        } else {
+            // Each output pixel is a function of the untouched layer pixel and
+            // the stroke coverage, so only the area the new dabs reached is
+            // computed again; the rest of the replacement tile is current.
+            let touched = self.flush_dabs();
+            for (key, area) in touched {
+                let sel = self.selection.as_deref().and_then(|s| s.limit_tile(key));
+                if sel.is_some_and(|s| s.iter().all(|&v| v == 0.0)) {
+                    continue; // nothing selected in this tile
+                }
+                let Some(cover) = self.mask.tiles.get(&key) else {
+                    continue;
+                };
+                if let Some(target) = self.mask_target {
+                    let base = if let Some(selection) = &self.selection_base {
+                        selection.tile(key)
+                    } else {
+                        layer.mask.as_ref().and_then(|m| m.hide.tile(key))
+                    };
+                    let tile = self.mask_tiles.entry(key).or_insert_with(|| {
+                        base.map_or_else(|| vec![0.0; TILE * TILE].into_boxed_slice(), Box::from)
+                    });
+                    coverage_into_mask(tile, base, cover, target, sel, area);
+                    self.dirty.insert(key);
+                    continue;
+                }
+                let base = layer.tiles.get(&key);
+                let tile = self
+                    .tiles
+                    .entry(key)
+                    .or_insert_with(|| base.cloned().unwrap_or_else(Tile::transparent));
+                mask_into_tile(
+                    tile,
+                    base,
+                    cover,
+                    &self.brush,
+                    layer.props.locks.alpha,
+                    sel,
+                    area,
+                );
+                self.dirty.insert(key);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    pub(super) fn pt(x: f32, y: f32) -> StrokePoint {
+        StrokePoint {
+            x,
+            y,
+            pressure: 1.0,
+            tip_angle: None,
+        }
+    }
+
+    pub(super) fn paint(
+        layer: &mut Layer,
+        brush: &BrushParams,
+        pts: &[StrokePoint],
+        w: u32,
+        h: u32,
+    ) {
+        for (k, t) in render(layer, brush, pts, w, h).unwrap() {
+            layer.tiles.insert(k, t);
+        }
+        layer.prune();
+    }
+}

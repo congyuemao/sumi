@@ -1,0 +1,149 @@
+//! sumi: the painting application.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod canvas;
+mod display_bench;
+mod environment;
+mod gpu_display;
+mod i18n;
+mod keymap;
+mod layers;
+mod panels;
+mod selecting;
+mod selftest;
+mod startup_timing;
+mod tablet;
+mod ui;
+mod xform;
+
+fn main() -> eframe::Result {
+    startup_timing::start();
+    sumi_core::crashlog::install("sumi");
+    #[cfg(windows)]
+    log_unhandled_exceptions();
+    // `SUMI_WINDOW=1400x900` opens an exact, non-maximized window size
+    // (used by the self-test so results don't depend on the screen).
+    let fixed_size = std::env::var("SUMI_WINDOW").ok().and_then(|s| {
+        let (w, h) = s.split_once('x')?;
+        Some([w.trim().parse::<f32>().ok()?, h.trim().parse::<f32>().ok()?])
+    });
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_title("sumi")
+            // sumi draws its own title bar, as SAI does
+            .with_decorations(false)
+            .with_inner_size(fixed_size.unwrap_or([1400.0, 900.0]))
+            .with_min_inner_size([480.0, 400.0])
+            .with_maximized(fixed_size.is_none()),
+        wgpu_options: wgpu_options(),
+        ..Default::default()
+    };
+    // Files given on the command line: a double-click in Explorer, "Open
+    // with", or files dropped onto sumi.exe. They open like dropped files.
+    let files = files_from_args(std::env::args_os().skip(1));
+    eframe::run_native(
+        "sumi",
+        options,
+        Box::new(move |cc| {
+            let mut app = app::App::new(cc);
+            if !files.is_empty() {
+                app.open_paths(files);
+            }
+            Ok(Box::new(app))
+        }),
+    )
+}
+
+/// The documents named on a command line: every argument that is not an
+/// option (`-x`, `--x`, `/x`), made absolute against the working folder.
+fn files_from_args(args: impl Iterator<Item = std::ffi::OsString>) -> Vec<std::path::PathBuf> {
+    args.filter(|a| {
+        let s = a.to_string_lossy();
+        !s.is_empty() && !s.starts_with('-') && !(s.starts_with('/') && !s.starts_with("//"))
+    })
+    .map(|a| {
+        let path = std::path::PathBuf::from(a);
+        std::path::absolute(&path).unwrap_or(path)
+    })
+    .collect()
+}
+
+/// Crashes that are not Rust panics (an access violation in a graphics
+/// driver, say) also leave a crash log: the exception code and address.
+/// Windows Error Reporting still runs afterwards.
+#[cfg(windows)]
+fn log_unhandled_exceptions() {
+    use windows_sys::Win32::System::Diagnostics::Debug::{
+        EXCEPTION_POINTERS, SetUnhandledExceptionFilter,
+    };
+    unsafe extern "system" fn filter(info: *const EXCEPTION_POINTERS) -> i32 {
+        // SAFETY: Windows passes valid exception pointers to the filter.
+        let (code, address) = unsafe {
+            info.as_ref()
+                .and_then(|i| i.ExceptionRecord.as_ref())
+                .map_or((0, 0), |r| {
+                    (r.ExceptionCode as u32, r.ExceptionAddress as usize)
+                })
+        };
+        let message = format!("unhandled exception 0x{code:08X} at 0x{address:X}");
+        let current = std::thread::current();
+        let report = sumi_core::crashlog::Report {
+            program: "sumi",
+            thread: current.name().unwrap_or("(unnamed)"),
+            message: &message,
+            location: "",
+            backtrace: &std::backtrace::Backtrace::force_capture().to_string(),
+        };
+        let _ = sumi_core::crashlog::write(
+            &sumi_core::crashlog::log_dir(),
+            &report,
+            std::time::SystemTime::now(),
+        );
+        0 // EXCEPTION_CONTINUE_SEARCH
+    }
+    // SAFETY: installs a process-wide filter function with the expected signature.
+    unsafe {
+        SetUnhandledExceptionFilter(Some(filter));
+    }
+}
+
+/// On Windows, use Direct3D 12 (falling back to OpenGL) instead of letting
+/// wgpu try Vulkan first: some Vulkan drivers crash during start-up
+/// (seen as 0xC0000005 before the window appears). `WGPU_BACKEND` still
+/// overrides this.
+fn wgpu_options() -> eframe::WgpuConfiguration {
+    #[allow(unused_mut, reason = "only modified on Windows")]
+    let mut config = eframe::WgpuConfiguration::default();
+    #[cfg(windows)]
+    if std::env::var_os("WGPU_BACKEND").is_none()
+        && let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut config.wgpu_setup
+    {
+        create.instance_descriptor.backends =
+            eframe::wgpu::Backends::DX12 | eframe::wgpu::Backends::GL;
+    }
+    config
+}
+
+#[cfg(test)]
+mod tests {
+    use super::files_from_args;
+
+    #[test]
+    fn command_line_files_skip_options_and_become_absolute() {
+        let args = [
+            "--attach",
+            "-v",
+            "/safe",
+            r"C:\pictures\cat.sai2",
+            "relative.psd",
+            "",
+        ]
+        .map(std::ffi::OsString::from);
+        let files = files_from_args(args.into_iter());
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0], std::path::PathBuf::from(r"C:\pictures\cat.sai2"));
+        assert!(files[1].is_absolute() && files[1].ends_with("relative.psd"));
+    }
+}

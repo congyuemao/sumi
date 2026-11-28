@@ -1,0 +1,163 @@
+# Changelog
+
+[简体中文](CHANGELOG.zh-CN.md)
+
+Versions before 1.0.0 were the author's own test builds and were not published.
+
+## 1.0.0 (2026-11-29)
+
+- **Interface languages**: Simplified Chinese, Traditional Chinese (Taiwan), English, Japanese, Korean, Russian, Ukrainian, German, French, Spanish and Portuguese (Brazil). The default follows the system; change it in Others → Options → Preferences.
+- **Bundled materials**: an original set of paper textures, brush textures, brush shapes and scatter patterns. Every brush feature works on a computer without PaintTool SAI.
+- **First run**: when PaintTool SAI's settings are found, you can import its tools and materials; otherwise sumi starts with its bundled materials and asks nothing.
+- **About window** (Others → About sumi): version, license, and the full license texts of all third-party components.
+- **Crash logs**: a crash writes where it happened to `%LOCALAPPDATA%\sumi\logs`, and the next start tells you where the file is, so it can go into a bug report. User name, computer name and user folder are replaced in the log; sumi never goes online.
+- **SAI Ver.1 pen layers**: opening a `.sai` file converts its pen layers into editable pen layers (they used to be skipped).
+- **Views**: views in the main window can be "restored" into child windows you can move and resize; clicking the current view's tab hides it; tabs can be dragged to reorder and closed from a right-click menu; dragging a layer onto another view's tab copies it into that document. Floating views are listed in the view bar too.
+- **File viewer**: hold Ctrl or Shift to open several files at once; `.sai`, `.psd` and `.psb` files show thumbnails.
+- **AI connections**: up to 4 AI clients can connect to one window at the same time; one client's undo never steps past another client's work.
+- **Speed**: layer compositing works in row strips, so opening, toggling visibility, undoing, and moving or rotating layers on large canvases is much faster. Brushes are 2–20 times faster, most of all at large sizes (blur, smudge, binary and pixel pens, pencil, airbrush, eraser, watercolor, bristle). Saving is about 3.5 times faster and opening about 1.4 times; pen layers redraw over 10 times faster; magic wand, grow/shrink selection, transform, canvas resampling and 90° rotation are 3–13 times faster. Start-up no longer reads all system fonts. Results are unchanged pixel for pixel.
+- **GPU display**: "Auto" now compares what a whole frame costs (uploading CPU tiles to the screen included) instead of the compositing alone, and no longer lets a slow first GPU frame decide; on computers with a fast graphics card it now uses the GPU where that is faster. Switching to the GPU uploads the layers over several frames while the CPU picture stays on screen, instead of pausing on one frame (about 140 ms for a 16-layer painting). CPU tiles are updated in place rather than replaced every frame.
+- **Fixes**
+  - Files given on the command line open: double-clicking a `.sai2` set to open with sumi, "Open with", or dropping files onto `sumi.exe` used to start with an empty canvas.
+  - When two windows "save as" the same new file name at the same time, the second save no longer overwrites the first.
+  - After a rename in the file viewer, recovery records still find the renamed file.
+  - Tools from the same source are no longer imported twice.
+  - Opening several already-open, modified files at once asks about reloading each in turn instead of one prompt replacing the other.
+  - On Windows, folder paths that differ only in letter case count as the same folder.
+  - Perspective rulers snap in the right direction when a vanishing point is at infinity.
+- Some icons were redrawn and some help texts rewritten.
+
+## 0.7.2 (2026-11-23)
+
+Fixes only.
+
+- Saving: several cases where sumi wrote a file it could not open again (too many layers, very long layer names, a very large single layer, "save as" of files with special layers) are now caught before saving, and the original file is kept. Saving no longer fails for file names close to 255 characters.
+- PSD: the part of a folder mask outside the canvas is kept; canvas and resolution units are saved and read back.
+- Recovery records: cleanup no longer deletes sessions linked to a saved file.
+- File viewer: Ctrl+S after renaming or deleting an open picture no longer writes to the old path; holding Enter no longer confirms overwrites repeatedly; fixes for switching folders and jumping from the location bar.
+- Shortcut settings: holding a key no longer confirms taking it from another action; "show conflicts only" no longer edits hidden rows.
+- Fixes for tools, view tools, text font fallback, scatter brushes with symmetry rulers, dropped tablet packets, and AI connections.
+
+## 0.7.1 (2026-11-23)
+
+- Shortcut settings detect conflicts: a key that is already taken is marked first and only replaced on confirmation; you can show only conflicting entries; one action can have several keys.
+- The tool panel's "Rotate view" and "Hand" work; right-click resets the angle or the position. The zoom tool's right-click returns to the original view.
+- File → Close closes every view of the document.
+- Shrink selection can apply at the canvas border. Scatter brushes without a picture have a hardness setting. Vectorizing can remove line tails.
+- The CPU allocation setting applies to all parallel work; background work runs at lower priority.
+- Importing settings can read `settings2.ssd`.
+
+## 0.7.0 (2026-11-23)
+
+- View → New View: several views of one document in the main window, each with its own zoom, rotation and flip.
+- Built-in file viewer: folder tree, favorites, thumbnails, detail list, sorting and filtering, new folder, rename, delete to the Recycle Bin. The system dialogs remain available.
+- Opens SAI Ver.1 `.sai` files (read only; save as `.sai2`).
+- PSD/PSB: folder masks, locks, paper background, resolution and more blend modes are saved and read back.
+- Canvases up to 100000 pixels per side.
+- Brushes: "keep opacity" for mixing brushes, "sharp bleed" for blot tips, stabilizer modes, Ver.1-style tapering; bristle, picture tips and scatter can follow the pen's rotation.
+- Tablets: legacy WinTab interface, pen/mouse mode, movement speed.
+- Custom tools on shape layers. Text outlines can snap to pixels. Recovery records have three protection levels. Selectable CPU allocation.
+- The first start can import PaintTool SAI's tools and materials.
+- An AI connected to the window shares the scratch pad, reference images, tool panel, foreground color and swatches with you.
+
+## 0.6.0 (2026-11-23)
+
+- While painting, moving, transforming, drawing gradients, previewing filters or changing opacity, the layers that do not change are composited once and cached.
+- Transform (Ctrl+T) is computed in the background, so dragging and releasing never stall the window; dragging is smoother when zoomed out.
+- GPU display supports folders, masks, clipping, every blend mode, layer effects and paper; "Auto" compares CPU and GPU while you work.
+- 30 fixes, including transforms of widely spread layers that could fill memory, several cases where the canvas did not refresh, and leftover gradients.
+
+## 0.5.1 (2026-11-20)
+
+- Symmetry ruler layers: 1–20 divisions, mirror axis, Ctrl-drag to move the center, Alt-drag to rotate, temporary disable; symmetric copies on pen and shape layers can be turned into separate lines.
+- Pen layers: the pressure tool edits width and density separately and single pressure points; copy, join and macro-deform paths; transform pen and shape layers with the transform box; select anchors with a selection.
+- Canvas size can extend or crop each side; editable size presets for new canvases; layer effect colors; cursor coordinates.
+- Opens BMP and TGA; JPEG saving previews compression and offers chroma subsampling choices.
+- Brushes: curve interpolation; the pixel tool can pick colors with their alpha.
+- Create materials from the current layer; material groups; recovery records can be protected and inspected.
+- MCP: verify after save, symmetry rulers, materials from layers, canvas extension and more.
+- 26 fixes.
+
+## 0.5.0 (2026-11-19)
+
+- Full perspective grid editing: red axis and depth, rotation, moving and scaling by cells, switching surfaces, fixed vanishing points.
+- Perspective ruler layers (one, two and three point), saved in `.sai2`.
+- Complete brush settings: picture tips and scatter, bristles, texture inversion, dry brush, smudge coloring, a test stroke preview; tool preferences (sharpening, density boost, separate pressure response for each property).
+- Color panel: hex input, V-HSV, several swatch sets, color names, scratch pad, canvas background color.
+- Custom tool shortcuts, per-tool stabilizer, tool links; anti-aliasing for the magic wand and bucket; square and from-center selection boxes.
+- Crop the canvas to the selection; image and canvas size in physical units with print DPI.
+- Gaussian blur radius up to 1000 with background preview. Export JPEG, BMP and TGA. Vertical punctuation uses vertical glyphs.
+- MCP: the standalone server records every step to disk and can recover after a crash, undo history included; new export and perspective ruler tools.
+
+## 0.4.7 (2026-11-19)
+
+- MCP: larger side-by-side comparisons; clearer messages for opening files and test strokes.
+
+## 0.4.6 (2026-11-18)
+
+- Selection → Feather Selection (sumi): a soft selection edge, so later fills, blurs and color changes fade out at the edge.
+
+## 0.4.5 (2026-11-18)
+
+- Canvases with text or perspective grid layers can be flipped, rotated, resized and resampled; single text and grid layers can be flipped and rotated.
+- Text: mixed fonts and sizes edit correctly; style changes apply to the selected characters; vertical text; the font's own bold and italic faces.
+- Perspective grids start as a square in the middle of the view; only one grid is active at a time.
+- Elliptical selection box; Gaussian blur can sample outside the selection; "recall" on a tool that was never recorded restores its factory settings.
+
+## 0.4.4 (2026-11-18)
+
+- Type text directly on the canvas: arrow keys, selection, copy and paste, line breaks; one edit is one undo step.
+- Two- and three-point perspective grids that strokes snap to.
+- Record and recall tool settings.
+- With a selection, Gaussian blur uses only the selected pixels.
+
+## 0.4.3 (2026-11-17)
+
+- Paint in floating views. Large brushes are faster.
+- WinTab tablet input and GPU display as options.
+- An AI can connect to the running window and paint while you watch; you can stop it at any time and undo a whole batch.
+- Unusual files are checked for size and counts before reading, instead of using unbounded memory.
+
+## 0.4.2 (2026-11-16)
+
+- Scratch pad: try strokes, mix and pick colors with the current tool.
+- Floating reference image window: zoom, flip, grayscale, stay on top, pick colors.
+- Opens and accepts dropped JPEG files.
+- MCP: preview images, batch undo, checkpoints, reference comparisons, test stroke cards and brush presets.
+
+## 0.4.1 (2026-11-16)
+
+- The bucket and magic wand can sample pen, shape and text layers. Bristle brushes with mixing no longer leave bead-like marks. Some brushes are faster.
+
+## 0.4.0 (2026-11-16)
+
+- Several canvases at once in tabs; recent files; floating reference views.
+- Text tool; shape tools (rectangle, ellipse, triangle) and shape layers.
+- Pen layers support Bézier curves and symmetry.
+- Ver.1 and art-media tool sets; imported tools include selection pen and eraser, bucket and gradient.
+- Solo a layer, mark layer groups; material and tool manager; settings window.
+
+## 0.3.0 (2026-11-16)
+
+- Going back and forth within one stroke builds up color.
+- New brush types: binary pen, pixel, binary eraser, scatter, effect pen, bristles. Brush shapes, textures and layer paper textures.
+- Pen layers: editable vector lines with pen, correction fluid, line edit, recolor, path edit, pressure, curve and polyline tools.
+- Rulers and symmetry; layer effects (paper texture, watercolor edge, color binarization); outline, luminance to opacity, rasterize.
+- Shortcut settings; tool set management; PSD/PSB import and export.
+- Smoother painting with many layers.
+
+## 0.2.1 (2026-11-15)
+
+- MCP: canvas views can show a region and a grid.
+
+## 0.2.0 (2026-11-15)
+
+First usable version.
+
+- Pencil, airbrush, brush, watercolor, marker, eraser, blur and smudge (pressure, stabilizer, color mixing), color picker, bucket, gradient.
+- Layers, folders, clipping, layer masks, locks, 32 blend modes, merging.
+- Selection tools; move, transform, free transform, mesh warp.
+- Hue/saturation, brightness/contrast, Gaussian blur.
+- Flip, rotate and resize the canvas; zoom, rotate and mirror the view.
+- Open and save `.sai2`, export PNG; recovery after a crash.
+- Built-in MCP server so an AI can paint in sumi.

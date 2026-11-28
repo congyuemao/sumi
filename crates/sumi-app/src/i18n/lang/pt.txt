@@ -1,0 +1,1815 @@
+# sumi — Português (Brasil). Tradução com auxílio de IA. Requer revisão por falantes nativos.
+
+# == 通用 ==
+跟随系统 = Padrão do sistema
+（无） = (Nenhum)
+正常 = Normal
+自动(&A) = &Automático
+大(&L) = &Grande
+中(&M) = &Médio
+小(&S) = &Pequeno
+白 = Branco
+黑 = Preto
+模糊 = Desfoque
+
+# == 菜单栏（app/menus/） ==
+
+# 文件
+文件(&F) = &Arquivo
+新建(&N) ... = &Novo…
+打开(&O) ... = &Abrir…
+从剪贴板创建画布(&B) = Criar tela da área de trans&ferência
+最近使用的文件(&T) = Arquivos recen&tes
+清除列表(&C) = &Limpar lista
+保存(&S) ... = &Salvar…
+另存为(&A) ... = Salvar &como…
+导出(&E) = &Exportar
+总是使用文件查看器(&V) = Sempre usar o &visualizador de arquivos
+在文件查看器中打开(&F) ... = Abrir n&o visualizador de arquivos…
+在文件查看器中保存(&L) ... = Sa&lvar no visualizador de arquivos…
+恢复文件(&R) ... = &Recuperar trabalho…
+关闭(&C) = Fec&har
+退出(&X) = Sa&ir
+新建画布{n} = NovaTela{n}
+⚠ 文件不存在：{path} = ⚠ Arquivo não encontrado: {path}
+⚠ PSD 最大 {max} 像素，请导出为 .psb = ⚠ O limite do PSD é de {max} pixels. Exporte como .psb.
+已导出 {path} = Exportado: {path}
+已导出 {path}（{notes}） = Exportado: {path} ({notes})
+⚠ 导出失败：{error} = ⚠ Falha ao exportar: {error}
+； = "; "
+
+# 编辑
+编辑(&E) = &Editar
+还原(&U) = &Desfazer
+撤销整批 = Desfazer lote
+重做整批 = Refazer lote
+重做(&R) = &Refazer
+剪切(&T) = Recor&tar
+拷贝(&C) = &Copiar
+粘贴(&P) = C&olar
+拷贝选区(&S) = Copiar pelos limites da &seleção
+粘贴(不取消选区)(&W) = Colar sem des&marcar
+全选(&A) = Selecionar t&udo
+
+# 图像
+图像(&C) = &Imagem
+图像大小(&R) ... = &Redimensionar imagem…
+画布大小(&S) ... = Tamanho da &tela…
+裁剪(&T) = Recortar tela pela &seleção
+水平翻转画布(&H) = Virar tela na &horizontal
+垂直翻转画布(&V) = Virar tela na &vertical
+逆时针旋转画布 90 度(&W) = Girar tela 90° no sentido &anti-horário
+顺时针旋转画布 90 度(&G) = &Girar tela 90° no sentido horário
+画布背景(&B) = &Fundo da tela
+指定色 = Cor personalizada
+透明(明亮格子) = Transparência (xadrez claro)
+透明(深色格子) = Transparência (xadrez escuro)
+透明(白) = Transparência (branco)
+透明(黑) = Transparência (preto)
+透明(指定色) = Transparência (cor personalizada)
+指定背景色 ... = Definir cor de fundo…
+特殊效果的显色(&E) = Cor dos &efeitos de camada
+鲜艳 = Vívido
+深沉 = Intenso
+正片叠底 = Multiplicação
+Ver.1风格 = Estilo da Ver.1
+
+# 图层
+图层(&L) = &Camada
+新建彩色图层(&N) = &Nova camada de pintura
+新建钢笔图层(&I) = Nova camada de &traço
+新建图层组(&F) = Novo gr&upo de camadas
+新建一点透视尺 = Nova régua de perspectiva de 1 ponto
+新建二点透视尺 = Nova régua de perspectiva de 2 pontos
+新建三点透视尺 = Nova régua de perspectiva de 3 pontos
+新建二点透视网格 = Nova grade de perspectiva de 2 pontos
+新建三点透视网格 = Nova grade de perspectiva de 3 pontos
+新建对称尺 = Nova régua de simetria
+复制图层(&C) = &Duplicar camada
+删除图层(&D) = E&xcluir camada
+清除图层(&E) = &Limpar camada
+向下转写(&R) = Transferir pintura para a camada a&baixo
+合并图层(&M) = &Mesclar camadas
+合并可见图层(&V) = Mesclar camadas &visíveis
+拼合图像(&A) = &Achatar imagem
+填充(&L) = Pr&eencher
+描边(&U) ... = &Contornar…
+亮度转换到不透明度(&O) = Converter luminância em &opacidade
+栅格化(&Z) = Rasteri&zar
+对称实像转换为实体图形(&Y) = Converter formas simétricas em formas &regulares
+自由变换(&T) = Trans&formação livre
+水平翻转图层(&H) = Virar camada na &horizontal
+垂直翻转图层(&B) = Virar camada na vert&ical
+逆时针旋转图层 90 度(&W) = Girar camada 90° no &sentido anti-horário
+顺时针旋转图层 90 度(&G) = &Girar camada 90° no sentido horário
+图层属性(&P) ... = &Propriedades da camada…
+
+# 选择
+选择(&S) = &Seleção
+取消选择(&D) = &Desmarcar
+反选(&I) = &Inverter seleção
+显示选区边缘(&H) = Mostrar &borda da seleção
+扩展选区(&L) ... = &Expandir seleção…
+收缩选区(&O) ... = &Contrair seleção…
+扩展选区 1 像素(&X) = Exp&andir seleção em 1 pixel
+收缩选区 1 像素(&R) = Cont&rair seleção em 1 pixel
+羽化选区（sumi）(&F) ... = Sua&vizar borda da seleção (sumi)…
+选择选区内的锚点(&P) = Selecionar &pontos de controle na seleção
+选择与选区重叠的笔画(&T) = Selecionar &traços que se sobrepõem à seleção
+取消选择所有锚点(&E) = Desmarcar t&odos os pontos de controle
+
+# 尺子
+尺子(&R) = &Régua
+显示尺子(&H) = &Mostrar régua
+直线(&S) = Re&ta
+椭圆(&E) = &Elipse
+平行线(&P) = Linhas &paralelas
+同心圆(&C) = Elipses &concêntricas
+集中线(&V) = Ponto de &fuga
+暂时禁用尺子(&D) = &Desativar régua temporariamente
+固定旋转轴(&L) = Fixar pi&vô
+重置尺子(&R) = &Redefinir régua
+移动透视网格 = Mover grade de perspectiva
+沿着绿轴后移透视网格 = Recuar grade de perspectiva no eixo verde
+沿着绿轴前移透视网格 = Avançar grade de perspectiva no eixo verde
+沿着蓝轴后移透视网格 = Recuar grade de perspectiva no eixo azul
+沿着蓝轴前移透视网格 = Avançar grade de perspectiva no eixo azul
+沿着红轴后移透视网格 = Recuar grade de perspectiva no eixo vermelho
+沿着红轴前移透视网格 = Avançar grade de perspectiva no eixo vermelho
+不吸附网格 = Desativar ajuste à grade
+吸附到网格的格线 = Ajustar às linhas da grade
+吸附到网格的交点 = Ajustar às interseções da grade
+暂时禁用对称尺 = Desativar régua de simetria temporariamente
+
+# 滤镜
+滤镜(&T) = &Filtro
+色调调整 = Ajustes de cor
+色相/饱和度 ... = Matiz/saturação…
+亮度/对比度 ... = Brilho/contraste…
+高斯模糊 ... = Desfoque gaussiano…
+
+# 视图
+视图(&V) = E&xibir
+新建视图(&N) = &Nova vista
+新建浮动视图(&L) = Nova vista f&lutuante
+关闭视图(&C) = &Fechar vista
+关闭所有视图(&A) = Fechar &todas as vistas
+放大(&I) = &Ampliar
+缩小(&O) = Red&uzir
+逆时针旋转(&W) = Girar no sentido ant&i-horário
+顺时针旋转(&R) = &Girar no sentido horário
+水平翻转(&V) = Virar na &horizontal
+&100% 大小 = &100%
+按窗口大小缩放视图(&F) = A&justar à janela
+重置视图的显示位置(&H) = Redefinir &posição da vista
+重置视图的显示角度(&G) = Redefinir ângul&o da vista
+关闭当前视图 = Fechar vista atual
+关闭所有视图 = Fechar todas as vistas
+
+# 窗口
+窗口(&W) = &Janela
+打开参考图… = Abrir imagem de referência…
+显示操作面板(&S) = Mostrar &painéis
+显示导航器操作面板(&N) = Mostrar painel do &navegador
+显示图层操作面板(&L) = Mostrar painel de ca&madas
+显示颜色操作面板(&C) = Mostrar painel de &cores
+显示工具操作面板(&T) = Mostrar painel de &ferramentas
+显示快捷栏(&Q) = Mostrar &barra de acesso rápido
+显示视图选择栏(&I) = Mostrar seletor de v&istas
+显示状态栏(&U) = Mostrar barra de &status
+显示视图滚动条(&V) = Mostrar barras de rolagem da &vista
+显示色轮(&O) = Mostrar círcul&o cromático
+显示 &RGB 滑块 = Mostrar controles &RGB
+显示 &HSV/HSL 滑块 = Mostrar controles &HSV/HSL
+显示中间色条(&G) = Mostrar misturador de cor&es
+显示色板(&P) = Mostrar &amostras
+显示调色盘(&S) = Mostrar pa&leta de mistura
+显示光标位置信息 = Mostrar posição do cursor
+显示画笔预览(&B) = Mostrar prévia do &pincel
+分离操作面板(&P) = &Separar painéis
+分离导航器操作面板(&N) = Separar painel do &navegador
+分离图层操作面板(&L) = Separar painel de ca&madas
+分离颜色操作面板(&C) = Separar painel de &cores
+分离工具操作面板(&T) = Separar painel de &ferramentas
+用户界面缩放(&A) = Esc&ala da interface
+画笔工具显示画笔大小圆形(&Z) = Mostrar círculo do &tamanho do pincel
+画笔工具使用圆点光标(&D) = Usar cursor em forma &de ponto nos pincéis
+只用数值显示画笔大小列表的项目(&N) = Mostrar apenas &números na lista de tamanhos do pincel
+在上面显示画笔大小列表(&U) = Mostrar lista de tamanhos do pincel na parte s&uperior
+显示所有的操作面板(&E) = Mostrar todos os pa&inéis
+全屏模式(&F) = Tela c&heia
+靠右显示导航器和图层的操作面板(&L) = Mostrar na&vegador e camadas à direita
+靠右显示颜色和工具的面板(&T) = Mostrar &cores e ferramentas à direita
+HSV/HSL 模式(&M) = &Modo HSV/HSL
+色板项目大小(&W) = Tamanho das am&ostras
+
+# 其他
+其他(&O) = &Outros
+允许 AI 连接（MCP） = Permitir conexões de AI (MCP)
+素材/工具管理器(&A) ... = Gerenciar m&ateriais e ferramentas…
+从当前图层制作素材 = Criar material a partir da camada atual
+图层纸张质感… = Textura de papel da camada…
+笔刷形状… = Forma do pincel…
+散布图像… = Imagem de dispersão…
+笔刷纹理… = Textura do pincel…
+SAI 素材文件夹(&F) ... = &Pastas de materiais do SAI…
+导入 SAI 工具(&I) ... = &Importar ferramentas do SAI…
+快捷键设置(&K) ... = &Teclas de atalho…
+设置(&O) ... = &Configurações…
+系统 ID(&S) ... = ID do &sistema…
+
+# == 工具名、重采样、撤销步骤（app/labels.rs） ==
+
+# 工具
+铅笔 = Lápis
+喷枪 = Aerógrafo
+笔 = Pincel
+水彩笔 = Aquarela
+马克笔 = Marcador
+橡皮擦 = Borracha
+涂抹 = Borrar
+二值笔 = Caneta binária
+像素画 = Caneta de pixel art
+二值橡皮擦 = Borracha binária
+散布 = Dispersão
+特效笔 = Caneta de efeitos
+
+# 重采样
+最近邻 = Vizinho mais próximo
+双线性 = Bilinear
+双三次 = Bicúbico
+
+# 撤销步骤
+添加文字 = Adicionar texto
+修改文字 = Editar texto
+新建图层组 = Novo grupo de camadas
+新建钢笔图层 = Nova camada de traço
+修改对称尺 = Editar régua de simetria
+对称实像转换为实体图形 = Converter formas simétricas em formas regulares
+新建透视尺 = Nova régua de perspectiva
+修改透视尺 = Editar régua de perspectiva
+新建透视网格 = Nova grade de perspectiva
+修改透视网格 = Editar grade de perspectiva
+钢笔线条 = Traço de caneta
+删除钢笔线条 = Excluir traços
+修改线条 = Editar estilo do traço
+编辑路径 = Editar caminho
+修改笔压 = Editar pressão
+移动线条 = Mover traços
+栅格化 = Rasterizar
+新建图层 = Nova camada
+添加图层蒙版 = Adicionar máscara de camada
+应用图层蒙版 = Aplicar máscara de camada
+亮度/对比度 = Brilho/contraste
+油漆桶 = Balde
+特殊效果的显色 = Cor dos efeitos de camada
+更改尺寸与打印设置 = Alterar tamanho e configurações de impressão
+裁剪 = Recortar tela
+更改图像大小 = Redimensionar imagem
+更改画布大小 = Alterar tamanho da tela
+清除图层 = Limpar camada
+清除蒙版 = Limpar máscara
+删除图层 = Excluir camada
+删除图层蒙版 = Excluir máscara de camada
+取消选择 = Desmarcar
+复制图层 = Duplicar camada
+从其他画布复制图层 = Copiar camada de outra tela
+填充蒙版 = Preencher máscara
+填充 = Preencher
+拼合图像 = Achatar imagem
+翻转画布 = Virar tela
+翻转图层 = Virar camada
+高斯模糊 = Desfoque gaussiano
+渐变 = Degradê
+图层编组 = Agrupar camadas
+扩展选区 = Expandir seleção
+羽化选区 = Suavizar borda da seleção
+色相/饱和度 = Matiz/saturação
+反转蒙版 = Inverter máscara
+反选 = Inverter seleção
+图层属性 = Propriedades da camada
+纸张质感 = Textura de papel
+特殊效果 = Efeitos de camada
+描边 = Contorno
+亮度转换到不透明度 = Converter luminância em opacidade
+蒙版开关 = Ativar/desativar máscara
+蒙版绘画 = Pintar na máscara
+合并图层 = Mesclar camadas
+合并剪贴蒙版 = Mesclar grupo de recorte
+合并图层组 = Mesclar grupo de camadas
+合并可见图层 = Mesclar camadas visíveis
+移动图层 = Mover camada
+移动 = Mover
+粘贴 = Colar
+旋转画布 = Girar tela
+旋转图层 = Girar camada
+全选 = Selecionar tudo
+按不透明度选择 = Selecionar por opacidade
+套索 = Laço
+选择框 = Seleção retangular
+收缩选区 = Contrair seleção
+绘画 = Pintar
+变换 = Transformar
+解除编组 = Desagrupar
+
+# == 工具格子（app/tool_panel/cells.rs） ==
+画笔 = Pincel
+选区擦 = Borracha de seleção
+钢笔 = Caneta
+二值描线笔 = Caneta binária de traço
+修正液 = Borracha
+二值修正液 = Borracha binária de traço
+修改线 = Editar traço
+改颜色 = Alterar cor
+笔压 = Pressão
+曲线 = Curva
+二值曲线 = Curva binária
+折线 = Polilinha
+二值折线 = Polilinha binária
+自由线 = À mão livre
+创建路径 = Criar caminho
+画布＋丙烯 = Acrílica sobre tela
+图画纸＋丙烯 = Acrílica sobre papel
+蜡笔 = Giz de cera
+水彩 = Aquarela
+油画 = Tinta a óleo
+水粉 = Guache
+粉笔 = Giz
+
+# == 工具面板（app/tool_panel*、tools.rs、sai_tools.rs） ==
+基本 = Básico
+二值 = Binário
+画具风 = Artístico
+更改前景色 = Alterar cor de primeiro plano
+更改背景色 = Alterar cor de fundo
+复制(&C) = &Duplicar
+创建链接到工具组 = Criar vínculo no grupo de ferramentas
+删除(&D) = &Excluir
+初始化设置(&I) = &Restaurar configurações padrão
+属性(&R) = &Propriedades
+新建工具 = Nova ferramenta
+更改形状 = Alterar forma
+新建组(&N) = &Novo grupo
+删除组(&D) = &Excluir grupo
+组{n} = Grupo {n}
+工具组属性 = Propriedades do grupo de ferramentas
+组名： = Nome do grupo:
+固定工具 = Ferramentas fixas
+已记录工具的当前设置 = Configurações atuais da ferramenta registradas
+此工具尚未记录设置 = Esta ferramenta ainda não tem configurações registradas
+已还原记录的工具设置（再次单击可取消） = Configurações registradas restauradas (clique novamente para desfazer)
+已取消还原，恢复为还原前的工具设置 = Restauração desfeita. As configurações anteriores estão ativas.
+{name}（{id}） = {name} ({id})
+{name}（钢笔工具组已满） = {name} (o grupo de ferramentas de traço está cheio)
+
+# == 工具首选项区（app/tool_panel/brush_area.rs、detail_rows.rs、vectorize.rs） ==
+不透明度 = Opacidade
+保持不透明度 = Manter opacidade
+吸管方式 = Modo do conta-gotas
+图层 ARGB = ARGB da camada
+强度 = Força
+浓度 = Densidade
+画笔大小 = Tamanho do pincel
+最小大小 = Tamanho mín.
+画笔浓度 = Densidade
+最小浓度 = Densidade mín.
+混色 = Mistura
+水分量 = Diluição
+色延伸 = Persistência
+模糊笔压 = Pressão de desfoque
+硬度 {h}% = Dureza {h}%
+形状： = "Forma: "
+鬃毛： = "Cerdas: "
+形状：{name} = Forma: {name}
+鬃毛：{name} = Cerdas: {name}
+散布：{name} = Dispersão: {name}
+【常规的圆形】 = [Círculo normal]
+【无纹理】 = [Sem textura]
+【图层纸张】 = [Papel da camada]
+显示或隐藏工具首选项 = Mostrar ou ocultar preferências da ferramenta
+记录工具的当前设置。 = Registrar as configurações atuais da ferramenta.
+还原已记录的工具设置。\n按钮图标显示为红色时，再次单击可撤销还原。 = Restaurar as configurações registradas.\nEnquanto o ícone do botão estiver vermelho, clique novamente para desfazer.
+无 = Nenhum
+自动 = Automático
+笔尖方向 = Direção da ponta
+随机 = Aleatório
+角度控制 = Controle de ângulo
+角度 = Ângulo
+角度抖动 = Variação de ângulo
+比例 = Escala
+大小抖动 = Variação de tamanho
+间距 = Espaçamento
+长宽比 = Proporção
+WH抖动 = Variação da proporção (WH)
+数量 = Quantidade
+数抖动 = Variação de quantidade
+往全方向散布 = Dispersar em todas as direções
+高斯分布 = Distribuição gaussiana
+绝对大小 = Tamanho absoluto
+整数坐标 = Coordenadas inteiras
+高品质缩小 = Redução de alta qualidade
+前景色到背景色抖动 = Variação entre as cores de primeiro plano e de fundo
+色相抖动 = Variação de matiz
+饱和度抖动 = Variação de saturação
+明度抖动 = Variação de brilho
+飞白笔压 = Efeito seco por pressão
+翻转浓淡 = Inverter intensidade
+透明色时翻转浓淡 = Inverter intensidade ao pintar com transparência
+应用到每一个形状 = Aplicar a cada forma
+笔毛 = Espessura das cerdas
+最小笔毛 = Espessura mín. das cerdas
+离散 = Irregularidade
+方向 = Direção
+检测折回 = Detectar inversão do traço
+清晰洇染 = Manchas nítidas
+模糊宽度 = Largura do desfoque
+笔压控制模糊宽度 = Controlar largura do desfoque pela pressão
+着色 = Aplicar cor
+着色量 = Quantidade de cor
+非着色笔压 = Limiar de pressão sem cor
+擦除目标 = Alvo da borracha
+当前图层 = Camada atual
+同组图层 = Camadas do mesmo grupo
+所有图层 = Todas as camadas
+扩大擦除 = Estender apagamento
+到交点 = Até as interseções
+整条线 = Traço inteiro
+交点取样来源 = Detectar interseções em
+纸张质感影响 = Efeito da textura do papel
+矢量化 = Vetorização
+普通 = Normal
+贝塞尔曲线 = Curva de Bézier
+Ver.1 兼容 = Compatível com a Ver.1
+曲线的方式 = Tipo de curva
+容差 = Tolerância
+生成笔压控制点 = Gerar pontos de controle de pressão
+画面上的容差 = Tolerância na tela
+消除线尾 = Remover ganchos no fim do traço
+
+# == 工具选项（app/tool_options.rs） ==
+更改线宽的笔压 = Pressão para variar a largura
+更改浓度的笔压 = Pressão para variar a densidade
+矩形 = Retângulo
+椭圆 = Elipse
+三角形 = Triângulo
+形状 = Forma
+选择方法: = Método de seleção:
+手绘 = À mão livre
+多边形 = Poligonal
+多边形＋手绘 = Poligonal + à mão livre
+消除锯齿 = Suavizar serrilhado
+忽略已选择的区域 = Ignorar seleção existente
+忽略已填充的区域 = Ignorar áreas preenchidas
+取样目标: = Obter amostra de:
+取样|拼合图像 = Imagem mesclada
+变换方式|自由变换 = Livre
+拖动时也拾色 = Capturar cor ao arrastar
+Ctrl+左键单击选择图层 = Selecionar camada com Ctrl + clique esquerdo
+剪切和移动无需按修饰键 = Recortar e mover sem tecla modificadora
+选择图层无需按修饰键 = Selecionar camada sem tecla modificadora
+拖动生效距离: = Distância para iniciar o arrasto:
+拖动生效距离 = Distância para iniciar o arrasto
+选择并移动 = Selecionar e mover
+单击时的操作: = Ao clicar:
+放大 = Ampliar
+缩小 = Reduzir
+拖动时的操作: = Ao arrastar:
+框选放大 = Ampliar área retangular
+向左右拖动缩放 = Arrastar na horizontal para ajustar o zoom
+放大模式时启用 = Ativar no modo de ampliação
+缩小模式时启用 = Ativar no modo de redução
+以拖动的开始位置为中心 = Centralizar o zoom no início do arrasto
+改为向上下拖动进行缩放 = Arrastar na vertical para ajustar o zoom
+缩放 = Redimensionar
+扭曲 = Distorcer
+旋转 = Girar
+透视 = Perspectiva
+确定 = OK
+中止 = Cancelar
+水平翻转 = Virar na horizontal
+垂直翻转 = Virar na vertical
+逆时针旋转 90 度 = Girar 90° no sentido anti-horário
+顺时针旋转 90 度 = Girar 90° no sentido horário
+重新取样: = Reamostragem:
+拖动时 = Ao arrastar
+预览 = Prévia
+确定时 = Ao confirmar
+保持形状图层的线宽 = Manter largura do traço nas camadas de formas
+网格变形（sumi） = Deformação por grade (sumi)
+列 = Colunas
+行 = Linhas
+曲线方式 = Tipo de curva
+形状: = Forma:
+直线 = Reta
+圆形 = Círculo
+颜色: = Cor:
+前景色到背景色 = Do primeiro plano ao fundo
+前景色到透明色 = Do primeiro plano à transparência
+翻转 = Inverter
+S字曲线变化颜色 = Variar a cor com curva em S
+选区取样模式: = Modo de amostragem da seleção:
+被线条包围的透明区域 = Área transparente delimitada por linhas
+色差范围内的区域 = Área de cores semelhantes
+色差范围内的全部像素 = Todos os pixels de cores semelhantes
+透明容差范围: = Tolerância de transparência:
+色差范围: = Tolerância de cor:
+防止溢出范围: = Fechamento de lacunas:
+取样来源: = Obter amostra de:
+指定为选区样本的图层 = Camada de referência da seleção
+扩展 = Expandir
+
+# == 工具属性对话框（app/dialogs/tool.rs）、工具保存（app/tools_store.rs） ==
+确认操作 = Confirmar
+是否记录当前工具设置？ = Registrar as configurações atuais da ferramenta?
+是 = Sim
+否 = Não
+属性 - {name} = Propriedades – {name}
+， = ", "
+工具名： = Nome da ferramenta:
+（不超过 8 个半角字符或 4 个全角字符） = (até 8 caracteres de meia largura ou 4 de largura inteira)
+其他： = Observação:
+(显示在工具名下方) = (exibida abaixo do nome da ferramenta)
+快捷键： = Atalho:
+手抖修正方式： = Modo de estabilização:
+正常方式 = Normal
+Ver.1方式 = Ver.1
+手抖修正强度： = Estabilização:
+继承 = Herdar
+曲线插值 = Interpolação de curvas
+笔刷细节（sumi） = Detalhes do pincel (sumi)
+间距： = Espaçamento:
+锐利度： = Nitidez:
+浓度增强： = Reforço de densidade:
+旧版笔压（浓度） = Pressão da versão anterior (densidade)
+⚠ 无法保存工具设置：{error} = ⚠ Não foi possível salvar as configurações da ferramenta: {error}
+工具编号重复，旧链接保留原编号，请核对链接目标。 = Há ferramentas com o mesmo ID. Os vínculos antigos mantêm o ID original. Confira os destinos.
+工具设置无法读取或超过 16 MiB，未覆盖原文件 = Não foi possível ler as configurações das ferramentas ou o arquivo excede 16 MiB. O arquivo original foi preservado.
+工具集合超过数量限制，未覆盖原文件 = O conjunto excede o limite de ferramentas. O arquivo original foi preservado.
+
+# == 设置、快捷键 ==
+
+# app/settings.rs
+路径以“C:\文件夹\文件.sai2”的形式显示，而非“本地磁盘(C:) / 文件夹 / 文件.sai2”的形式。 = Exibir caminhos no formato “C:\Pasta\Arquivo.sai2” em vez de “Disco local (C:) / Pasta / Arquivo.sai2”.
+数位板控制 API = API da mesa digitalizadora
+请选择数位板的控制 API。确定后立即生效。当前使用的 API 和回退原因显示在状态栏。 = Escolha a API da mesa digitalizadora e clique em OK para aplicá-la. A barra de status indica a API em uso e o motivo de uma eventual troca.
+使用 WinTab API = Usar a API WinTab
+主窗口使用 WinTab 数据包中的坐标、笔压和笔尖方位。驱动不可用时自动切换到 Windows Ink。 = A janela principal lê a posição, a pressão e a orientação da caneta nos pacotes do WinTab. Se o driver estiver indisponível, o sumi passa a usar o Windows Ink.
+使用和 Ver.1 一样方式的 WinTab API = Usar a API WinTab no modo da Ver.1
+坐标控制模式 (WACOM 数位板主用) = Modo de coordenadas (principalmente para mesas WACOM)
+Ver.1 方式下，手写笔模式按板面位置定位，鼠标模式从当前光标位置开始相对移动。 = No modo da Ver.1, o modo caneta associa cada posição da mesa a uma posição na tela. No modo mouse, o cursor se move a partir da posição atual.
+使用 Windows API (Windows Vista 或更高版本) = Usar a API do Windows (Windows Vista ou posterior)
+默认使用 Windows Ink（WM_POINTER）笔压。 = Por padrão, a pressão da caneta é obtida do Windows Ink (WM_POINTER).
+绘制的最小笔压 = Pressão mínima da caneta para desenhar
+最小笔压： = Pressão mínima:
+笔压过于灵敏时，适当调高此值可降低灵敏度。低于此笔压时不绘制，高于此笔压的部分拉伸至完整范围。 = Se a caneta estiver sensível demais, aumente um pouco este valor. Abaixo do limite, a caneta não deixa marcas. A pressão acima do limite é redistribuída por toda a faixa disponível.
+笔尾（sumi） = Borracha da caneta (sumi)
+使用笔尾时临时切换到橡皮擦 = Usar a borracha temporariamente ao virar a caneta
+笔尖再次接触数位板时换回原来的工具。 = A ferramenta anterior volta a ficar ativa quando a ponta da caneta toca a mesa novamente.
+画布修饰键（sumi） = Teclas modificadoras da tela (sumi)
+按住 Space 拖动画布；Alt + Space 旋转 = Segurar Space para arrastar a tela ou Alt + Space para girá-la
+按住 Alt 临时拾取颜色 = Segurar Alt para capturar uma cor temporariamente
+工具和功能的快捷键变换操作 = Atalhos temporários de ferramentas e funções
+按住工具或功能的快捷键期间，临时切换至该工具或功能；松开后恢复原先的状态。 = Mantenha o atalho pressionado para selecionar uma ferramenta ou ativar uma função temporariamente. Solte a tecla para voltar ao estado anterior.
+启用选择工具的快捷键变换操作 = Permitir seleção temporária de ferramentas por atalho
+启用选择工具分组的快捷键变换操作 = Permitir seleção temporária de grupos de ferramentas por atalho
+启用替换绘图色的快捷键变换操作 = Permitir troca temporária da cor de pintura por atalho
+启用部分功能的快捷键变换操作 = Permitir atalhos temporários para algumas funções
+水平翻转视图、禁用尺子模式及绘制直线时均使用此设置。 = Aplica-se a virar a vista na horizontal, desativar a régua e traçar linhas retas.
+按住快捷键时开始拖动即判定为变换操作 = Ativar o atalho temporário ao iniciar o arrasto
+判断为变换操作的最短按键时间： = Tempo mínimo para ativar o atalho temporário:
+毫秒 = ms
+工具及工具分组快捷键的切换操作 = Alternância de ferramentas e grupos por atalho
+重复按相同的快捷键可返回到原来的工具 = Pressionar o mesmo atalho de novo para voltar à ferramenta anterior
+再次按下同一快捷键时返回先前的工具分组 = Pressionar o mesmo atalho de novo para voltar ao grupo de ferramentas anterior
+移动： = Mover:
+选择并移动： = Selecionar e mover:
+放大视图： = Zoom:
+抑制工具的意外操作 = Evitar ações acidentais com ferramentas
+快捷键按下后忽略拖动修饰键的时长： = Tempo para ignorar modificadores de arrasto após um atalho:
+使用 Ctrl + Z 撤销后，若在 Ctrl 键尚未松开时开始绘画，该操作可能被判定为移动图层。此延迟用于防止此类误操作。 = Ao desenhar logo após desfazer com Ctrl + Z, a tecla Ctrl ainda pode estar pressionada. Esse intervalo evita que o traço mova a camada por engano.
+历史记录和恢复 = Histórico e recuperação
+撤销步数上限： = Limite de ações para desfazer:
+步 = ações
+确定后立即应用；降低上限会移除最旧的撤销和重做记录。 = O limite é aplicado ao clicar em OK. Reduzi-lo descarta os registros mais antigos de ações a desfazer e refazer.
+历史记录内存预算： = Limite de memória do histórico:
+内存预算和磁盘搬迁在下次新建或打开画布时生效；SUMI_HISTORY_MEMORY_MB 环境变量优先。 = O limite de memória e a transferência para o disco passam a valer na próxima vez que uma tela for criada ou aberta. A variável de ambiente SUMI_HISTORY_MEMORY_MB tem prioridade sobre o limite de memória.
+为未保存的画布保留恢复点和历史记录 = Manter pontos de recuperação e histórico das telas ainda sem arquivo
+自下次新建或打开画布时起生效。 = Entra em vigor na próxima vez que uma tela for criada ou aberta.
+已关联文件的历史记录保留期限： = Prazo de retenção do histórico de telas com arquivo:
+天 = dias
+将历史记录转存至本地磁盘以节省内存 = Transferir histórico para o disco local para economizar memória
+此项更改自下次新建或打开画布时起生效。 = As alterações entram em vigor na próxima vez que uma tela for criada ou aberta.
+保留未到期的恢复点与历史记录，供程序异常退出后恢复 = Manter pontos de recuperação e histórico até o fim do prazo para recuperar o trabalho após um encerramento forçado
+重新打开 SAI2 文件时恢复保存时保留的历史记录 = Restaurar o histórico salvo ao reabrir um arquivo SAI2
+打开 sumi 保存的 SAI2 文件时生效。 = Aplica-se a arquivos SAI2 salvos pelo sumi.
+未关联 SAI2 文件的恢复点与历史记录保留期限： = Prazo de retenção de pontos de recuperação e histórico sem arquivo SAI2 associado:
+启动和退出时清理过期记录（活动画布除外）；0 表示永不清理。 = Os registros vencidos são removidos ao iniciar e ao sair, exceto os de telas ativas. Use 0 para mantê-los por tempo indeterminado.
+渲染 = Renderização
+仅 CPU = Somente CPU
+省电（核显） = Economia de energia (GPU integrada)
+高性能（独显） = Alto desempenho (GPU dedicada)
+GPU 渲染为实验功能，确定后立即生效。实时笔迹使用 CPU；可选的显卡以系统中可用的设备为准。“自动”模式在软件使用过程中同步测试 CPU 与 GPU 的速度，并采用较快者。 = A renderização por GPU é experimental. Clique em OK para aplicar. Os traços em tempo real usam a CPU. A escolha da GPU depende dos dispositivos disponíveis no sistema. No modo automático, o sumi mede o desempenho da CPU e da GPU durante o uso e escolhe a mais rápida.
+用户界面缩放 = Escala da interface
+程序响应速度缓慢时的应对 = Desempenho e tempo de resposta
+若出现响应缓慢、笔迹延迟等情况，可尝试更改以下设置。sumi 为每次图像任务创建工作线程，“CPU 分配方式”在确定后从下一次任务起生效。 = Se os traços aparecerem com atraso ou a interface estiver lenta, ajuste estas opções. O sumi cria threads para cada tarefa de imagem. Ao clicar em OK, a nova distribuição de CPU passa a valer na tarefa seguinte.
+CPU 分配方式： = Distribuição de CPU:
+系统空闲时将拥有最快的响应速度 (默认) = Priorizar a resposta com o sistema ocioso (padrão)
+系统高负载时也不会降低响应速度 = Manter o tempo de resposta mesmo sob carga alta
+由系统分配处理器，避开高负载的核心 = Deixar o sistema distribuir o trabalho para evitar núcleos ocupados
+所用 CPU 核心数： = Núcleos de CPU a usar:
+核 = núcleos
+程序的优先级： = Prioridade do processo:
+正常 (默认) = Normal (padrão)
+高于正常 = Acima do normal
+高 = Alta
+确定后立即生效；核心数限制 CPU 图像处理任务，不影响 GPU 渲染。 = As alterações entram em vigor ao clicar em OK. O limite de núcleos se aplica somente às tarefas de imagem na CPU. A renderização por GPU é independente.
+历史记录、恢复数据与缩略图的存储文件夹 = Local do histórico, dos dados de recuperação e das miniaturas de imagens
+请选择本地磁盘上的文件夹。新位置将于下次启动时启用，现有数据将一并迁移至该位置。 = Escolha uma pasta em um disco local. Na próxima inicialização, o sumi moverá os dados existentes para essa pasta e passará a usá-la.
+当前存储位置： = Local atual:
+新的存储位置： = Novo local:
+留空可取消待迁移路径。文件查看器的缩略图缓存在内存中。 = Deixe o novo local em branco para cancelar a transferência. O visualizador de arquivos mantém as miniaturas na memória.
+语言 = Idioma
+确定后立即生效。新建图层等的默认名称使用新建时的语言。 = O idioma muda ao clicar em OK. Novas camadas e outros itens recebem o nome padrão no idioma ativo no momento da criação.
+常规 = Geral
+按 Alt + Space 显示系统菜单 = Mostrar menu do sistema com Alt + Space
+启用后 Alt + Space 不再用于旋转画布。 = Com esta opção ativa, Alt + Space deixa de girar a tela.
+禁用通过双击项目打开属性的操作 = Desativar o clique duplo para abrir propriedades
+显示文件系统路径而非外壳命名空间路径 = Mostrar caminhos do sistema de arquivos em vez de caminhos do namespace do shell
+在关闭“显示所有的操作面板”时仍继续显示分离出去的面板 = Manter painéis separados visíveis ao desativar “Mostrar todos os painéis”
+文件查看器 = Visualizador de arquivos
+总是使用文件查看器 = Sempre usar o visualizador de arquivos
+总是在“打开”里打开最后选择的文件夹 = Lembrar a última pasta na janela Abrir
+总是在“导出”里打开最后选择的文件夹 = Lembrar a última pasta na janela Exportar
+图层 = Camada
+图层混合模式采用通用名称，而非 SAI 的特有名称 = Usar nomes padrão para os modos de mesclagem do SAI
+仅更改名称；SAI 变体保留标记以区分额外模式。 = Apenas os nomes mudam. As variantes do SAI mantêm a identificação que as distingue dos modos extras.
+增加相当于启用了透明形状图层的“八个特别的图层混合模式” = Adicionar oito modos especiais de mesclagem da opção “A transparência molda a camada”
+新增八种图层混合模式：线性加深、线性减淡、线性光、颜色加深、颜色减淡、亮光、实色混合、差值，其效果接近 Photoshop 中启用“透明形状图层”时的对应模式。 = Inclui oito modos semelhantes aos do Photoshop com a opção “A transparência molda a camada” ativa: Superexposição linear, Subexposição linear, Luz linear, Superexposição de cores, Subexposição de cores, Luz brilhante, Mistura sólida e Diferença.
+sumi 提供 26 个基础模式和 6 个额外模式（共 32 个）；已使用的额外模式始终可见。 = O sumi oferece 26 modos básicos e 6 extras (32 ao todo). Os modos extras em uso permanecem visíveis.
+允许调整不可见的图层 = Permitir ajustes em camadas ocultas
+剪切、移动、变换、栅格化及色调调整均使用此设置。 = Aplica-se a recorte, movimentação, transformação, rasterização e ajustes de cor.
+将剪贴图层向下合并，但不合并剪贴蒙版 = Mesclar camadas recortadas com a camada abaixo sem mesclar a máscara de recorte
+视图 = Vista
+重置视图的显示位置时按窗口大小缩放 = Ajustar vista à janela ao redefinir sua posição
+切换鼠标滚轮放大和缩小的方向 = Inverter o sentido do zoom com a roda do mouse
+将视图的中心作为鼠标滚轮的缩放中心 = Centralizar o zoom da roda do mouse no centro da vista
+使用和 Ver.1 一样的视图滚动范围 = Usar os limites de rolagem da Ver.1
+按窗口大小缩放视图时的页边距最小值： = Margem mínima ao ajustar a vista à janela:
+导航器 = Navegador
+分离时的最大尺寸 = Tamanho máximo do painel separado
+最大宽度： = Largura máxima:
+最大高度： = Altura máxima:
+取值范围为 512～4096。实际显示的像素尺寸随“用户界面缩放”与“屏幕 DPI”而变化。 = Insira um valor de 512 a 4096. O tamanho em pixels depende da escala da interface e do DPI da tela.
+不操作导航器时隐藏画布位置的参考线 = Ocultar a guia de posição da tela quando o navegador estiver inativo
+画笔工具 = Ferramentas de pincel
+手抖修正为 1～15 时，画笔笔画的出入锋与 Ver.1 一致 = Usar o afilamento da Ver.1 nas pontas dos traços com estabilização de 1 a 15
+数位板使用“Windows API”模式时，在视图窗口外抬笔将立即结束笔画。各画笔工具在“其他”中设定的“修正方式”仍然有效。 = Com a API do Windows, levantar a caneta fora da vista encerra o traço de imediato. Cada pincel mantém o modo de estabilização definido em “Outros”.
+在手抖修正后的位置显示画笔圆形 = Mostrar o círculo do pincel na posição estabilizada
+绘画时用实际大小显示画笔的圆形 = Mostrar o círculo do pincel em tamanho real ao desenhar
+以相对大小用“Ctrl + Alt + 拖动”更改画笔大小 = Ajustar o pincel em relação ao tamanho atual com Ctrl + Alt + arrasto
+关闭时从拖动的两端确定直径；开启时沿当前圆形调整半径。 = Com a opção desativada, as extremidades do arrasto definem o diâmetro. Com a opção ativa, o arrasto ajusta o raio do círculo atual.
+设置 = Configurações
+数位板 = Mesa digitalizadora
+键盘操作 = Teclado
+环境 = Ambiente
+首选项 = Preferências
+继承旧版设置… = Importar configurações anteriores…
+手写笔模式 = Modo caneta
+鼠标模式 = Modo mouse
+移动速度： = Velocidade do movimento:
+选择历史记录存储位置 = Escolher local de armazenamento do histórico
+
+# keymap.rs
+显示所有的操作面板 = Mostrar todos os painéis
+以光标位置为中心放大 = Ampliar na posição do cursor
+以光标位置为中心缩小 = Reduzir na posição do cursor
+重置视图的显示位置 = Redefinir posição da vista
+向左滚动视图 = Rolar vista para a esquerda
+向上滚动视图 = Rolar vista para cima
+向右滚动视图 = Rolar vista para a direita
+向下滚动视图 = Rolar vista para baixo
+将画笔浓度更改为 100 = Definir densidade do pincel em 100
+将画笔浓度更改为 10 = Definir densidade do pincel em 10
+将画笔浓度更改为 20 = Definir densidade do pincel em 20
+将画笔浓度更改为 30 = Definir densidade do pincel em 30
+将画笔浓度更改为 40 = Definir densidade do pincel em 40
+将画笔浓度更改为 50 = Definir densidade do pincel em 50
+将画笔浓度更改为 60 = Definir densidade do pincel em 60
+将画笔浓度更改为 70 = Definir densidade do pincel em 70
+将画笔浓度更改为 80 = Definir densidade do pincel em 80
+将画笔浓度更改为 90 = Definir densidade do pincel em 90
+向下转写 = Transferir pintura para a camada abaixo
+交换前景色和背景色 = Trocar cores de primeiro plano e de fundo
+全屏模式 = Tela cheia
+切换前景色和透明色 = Alternar entre primeiro plano e transparência
+选择小一号的画笔大小 = Selecionar o tamanho de pincel anterior
+选择大一号的画笔大小 = Selecionar o tamanho de pincel seguinte
+逆时针旋转 = Girar no sentido anti-horário
+顺时针旋转 = Girar no sentido horário
+重置视图的显示角度 = Redefinir ângulo da vista
+选择下一个视图 = Selecionar próxima vista
+剪切图像并向左移动 = Recortar e mover para a esquerda
+剪切图像并向上移动 = Recortar e mover para cima
+剪切图像并向右移动 = Recortar e mover para a direita
+剪切图像并向下移动 = Recortar e mover para baixo
+按窗口大小缩放视图 = Ajustar à janela
+从剪贴板创建画布 = Criar tela da área de transferência
+拷贝 = Copiar
+显示选区边缘 = Mostrar borda da seleção
+新建 ... = Novo…
+打开 ... = Abrir…
+显示尺子 = Mostrar régua
+保存 ... = Salvar…
+自由变换 = Transformação livre
+关闭视图 = Fechar vista
+剪切 = Recortar
+重做 = Refazer
+还原 = Desfazer
+将图层的堆栈顺序前移一层 = Subir camada uma posição
+将图层的堆栈顺序后移一层 = Descer camada uma posição
+选择上一个视图 = Selecionar vista anterior
+另存为 ... = Salvar como…
+将图层的堆栈顺序置为顶层 = Mover camada para o topo
+将图层的堆栈顺序置为底层 = Mover camada para a base
+向左移动图层 = Mover camada para a esquerda
+向上移动图层 = Mover camada para cima
+向右移动图层 = Mover camada para a direita
+向下移动图层 = Mover camada para baixo
+切换到上一个图层 = Selecionar camada acima
+展开/折叠图层组 = Expandir/recolher grupo de camadas
+切换到下一个图层 = Selecionar camada abaixo
+100% 大小 = 100%
+选区笔 = Caneta de seleção
+选区橡皮 = Borracha de seleção
+效果笔 = Caneta de efeitos
+更改图层的可见性 = Alterar visibilidade da camada
+单独显示图层 = Mostrar apenas esta camada
+将图层组标记为更改可见性的目标 = Marcar grupo de camadas para alterar sua visibilidade
+更改已标记的上级图层组的可见性 = Alterar visibilidade do grupo superior marcado
+单独显示已标记的上级图层组 = Mostrar apenas o grupo superior marcado
+新建视图 = Nova vista
+新建浮动视图 = Nova vista flutuante
+打开参考图 = Abrir imagem de referência
+魔棒 = Varinha mágica
+放大视图 = Zoom
+工具分组：基本 = Grupo de ferramentas: Básico
+工具分组：二值 = Grupo de ferramentas: Binário
+工具分组：Ver.1 = Grupo de ferramentas: Ver.1
+工具分组：画具风 = Grupo de ferramentas: Artístico
+上一个工具分组 = Grupo de ferramentas anterior
+下一个工具分组 = Próximo grupo de ferramentas
+暂时禁用尺子 = Desativar régua temporariamente
+选择选区内的锚点 = Selecionar pontos de controle na seleção
+选择与选区重叠的笔画 = Selecionar traços que se sobrepõem à seleção
+取消选择所有锚点 = Desmarcar todos os pontos de controle
+重置透视尺 = Redefinir régua de perspectiva
+将旋转轴对准透视尺的绿消失点 = Alinhar pivô ao ponto de fuga verde
+将旋转轴对准透视尺的蓝消失点 = Alinhar pivô ao ponto de fuga azul
+将旋转轴对准透视尺的红消失点 = Alinhar pivô ao ponto de fuga vermelho
+放置到透视尺的绿红轴平面 = Posicionar no plano dos eixos verde e vermelho
+放置到透视尺的蓝红轴平面 = Posicionar no plano dos eixos azul e vermelho
+放置到透视尺的绿蓝轴平面 = Posicionar no plano dos eixos verde e azul
+切换为直线绘图模式 = Ativar modo de linha reta
+
+# app/keys_dialog.rs
+文件 = Arquivo
+窗口 = Janela
+编辑 = Editar
+工具 = Ferramentas
+工具组 = Grupo de ferramentas
+颜色 = Cor
+选择 = Seleção
+滤镜 = Filtro
+尺子 = Régua
+自定义工具 = Ferramentas personalizadas
+按键查看分配，或单击动作后按键更改（Esc 取消） = Pressione uma tecla para ver suas atribuições ou clique em uma ação e pressione a nova tecla (Esc para cancelar).
+空格键固定用于拖动平移、旋转和缩放视图 = Space é reservada para arrastar, girar e ajustar o zoom da vista
+带 Ctrl 的 Tab 组合固定用于切换画布 = As combinações de Ctrl e Tab são reservadas para alternar entre telas
+，{key} = , {key}
+“{name}” = “{name}”
+、“{name}” = , “{name}”
+{binding}（已从{owners}移至此处） = {binding} (transferido de {owners})
+{key} 无法分配：空格键固定用于拖动平移、旋转和缩放视图。请选择其他键（Esc 取消） = Não é possível atribuir {key}: Space é reservada para arrastar, girar e ajustar o zoom. Escolha outra tecla (Esc para cancelar).
+{key} 无法分配：带 Ctrl 的 Tab 组合固定用于切换画布。请选择其他键（Esc 取消） = Não é possível atribuir {key}: as combinações de Ctrl e Tab alternam entre telas. Escolha outra tecla (Esc para cancelar).
+{key} 已分配给{owners}。再次按下 {key}、按 Enter 或单击“替换”可移至此处；按其他键可另选，按 Esc 取消 = {key} já está em uso por {owners}. Pressione {key} novamente, pressione Enter ou clique em “Substituir” para reatribuir. Pressione outra tecla para escolhê-la ou Esc para cancelar.
+栅格 · 第{set}组 第{cell}格 · {name} = Raster · Grupo {set}, célula {cell} · {name}
+线稿 · 第{set}组 第{cell}格 · {name} = Traço · Grupo {set}, célula {cell} · {name}
+形状 · 第{set}组 第{cell}格 · {name} = Forma · Grupo {set}, célula {cell} · {name}
+已取消 = Cancelado
+已选择 {key}，单击动作可更改绑定 = Tecla selecionada: {key}. Clique em uma ação para alterar o atalho.
+快捷键设置 = Teclas de atalho
+按下“{name}”的新快捷键（Esc 取消） = Pressione o novo atalho para “{name}” (Esc para cancelar).
+{key}（冲突） = {key} (conflito)
+（请按要追加的键） = (Pressione a tecla a adicionar)
+（请按键） = (Pressione uma tecla)
+已保存快捷键设置 = Teclas de atalho salvas.
+⚠ 无法保存快捷键设置：{error} = ⚠ Não foi possível salvar as teclas de atalho: {error}
+追加按键 = Adicionar tecla
+按下要追加给“{name}”的键（Esc 取消） = Pressione a tecla a adicionar a “{name}” (Esc para cancelar).
+清除 = Limpar
+“{name}”已无快捷键 = “{name}” ficou sem atalho.
+恢复默认 = Restaurar padrões
+“{name}”恢复为默认 = Atalhos padrão de “{name}” restaurados.
+全部恢复默认 = Restaurar tudo
+全部恢复为 SAI 的默认快捷键 = Todos os atalhos padrão do SAI foram restaurados.
+选择按键时折叠未分配的层级 = Recolher seções sem atribuição ao selecionar uma tecla
+只显示冲突 = Mostrar apenas conflitos
+替换 = Substituir
+{note}（{count} 个按键冲突） = {note} (teclas em conflito: {count})
+
+# == 文件查看器、对话框 ==
+
+# app/file_viewer.rs
+新建文件夹 = Nova pasta
+新建收藏夹目录 = Nova pasta de favoritos
+所有支持的文件 = Todos os arquivos compatíveis
+所有文件 = Todos os arquivos
+打开画布 = Abrir tela
+保存画布 = Salvar tela
+另存画布 = Salvar tela como
+导出 = Exportar
+目录读取线程已停止 = A leitura de pastas foi interrompida
+无法打开 {path}：{error} = Não foi possível abrir {path}: {error}
+无法列出 {path}：{error} = Não foi possível listar o conteúdo de {path}: {error}
+请选择文件或输入文件名 = Selecione um arquivo ou insira um nome de arquivo
+当前格式要求 .{ext} 扩展名 = Este formato exige a extensão .{ext}
+找不到文件：{path} = Arquivo não encontrado: {path}
+
+# app/file_viewer/bookmarks.rs
+找不到收藏夹目录 = Pasta de favoritos não encontrada
+请输入名称 = Insira um nome
+
+# app/file_viewer/controls.rs
+重命名 = Renomear
+删除 = Excluir
+添加到收藏夹 = Adicionar aos favoritos
+刷新缩略图 = Atualizar miniatura
+刷新全部缩略图 = Atualizar todas as miniaturas
+file_viewer|位置： = Caminho:
+转到 = Ir
+向上 = Subir
+文件夹 = Pastas
+收藏夹 = Favoritos
+缩略图 = Miniaturas
+详细 = Detalhes
+排序 = Ordenar
+文件名 = Nome do arquivo
+扩展名 = Extensão
+修改日期 = Data de modificação
+扩展名和修改日期 = Extensão e data de modificação
+新建 = Novo
+改名 = Renomear
+收藏 = Favoritar
+刷新 = Atualizar
+全刷 = Atualizar tudo
+保存透明度（32 位） = Salvar transparência (32 bits)
+质量 = Qualidade
+水平抽样 = Amostragem horiz.
+垂直抽样 = Amostragem vert.
+文件名： = Nome do arquivo:
+保存格式： = Formato:
+筛选： = Filtro:
+打开 = Abrir
+保存 = Salvar
+取消 = Cancelar
+正在读取目录… = Lendo pasta…
+像素 = Pixels
+大小 = Tamanho
+重命名文件夹 = Renomear pasta
+重命名文件 = Renomear arquivo
+将此项目移到回收站？\n{path} = Mover este item para a Lixeira?\n{path}
+确认覆盖 = Confirmar substituição
+替换已有文件？\n{path} = Substituir o arquivo existente?\n{path}
+目标：{path} = Destino: {path}
+重命名收藏夹目录 = Renomear pasta de favoritos
+重命名收藏夹 = Renomear favorito
+删除收藏夹 = Excluir favorito
+从收藏夹中移除“{name}”？ = Remover “{name}” dos favoritos?
+
+# app/file_viewer/filesystem.rs
+请输入有效的单个文件名或文件夹名 = Insira um único nome válido de arquivo ou pasta
+无法将项目移到回收站 = Não foi possível mover o item para a Lixeira
+
+# app/file_viewer/filesystem/shell.rs
+外壳未返回项目 = O shell do Windows não retornou nenhum item
+Windows 外壳操作失败（0x{status}） = Falha na operação do shell do Windows (0x{status})
+外壳未返回名称 = O shell do Windows não retornou nenhum nome
+
+# app/file_viewer/jpeg.rs
+JPEG 预览 = Prévia JPEG
+原始图像 = Imagem original
+JPEG 图像 = Imagem JPEG
+返回 = Voltar
+
+# app/file_viewer/sidebar.rs
+找不到收藏夹目标：{path} = Destino do favorito não encontrado: {path}
+
+# app/dialogs.rs
+两次线性 = Bilinear
+两次立方 = Bicúbico
+
+# app/dialogs/export.rs
+导出 {format} = Exportar {format}
+JPEG 保存 = Salvar JPEG
+(1～100) = (1–100)
+色度抽样 = Subamostragem de croma
+水平方向 = Horizontal
+垂直方向 = Vertical
+图像 = Imagem
+
+# app/dialogs/layer_selection.rs
+羽化选区（sumi） = Suavizar borda da seleção (sumi)
+半径： = Raio:
+宽度： = Largura:
+应用到画布边界线 = Aplicar também às bordas da tela
+调整滑块时更新预览 = Atualizar prévia ao mover o controle deslizante
+图层名称： = Nome da camada:
+分割数： = Divisões:
+轴对称 = Simetria axial
+
+# app/dialogs/new_canvas.rs
+新画布 {width}×{height} = Nova tela {width}×{height}
+新建画布 = Nova tela
+预设尺寸： = Tamanho predefinido:
+（自定义） = (Personalizado)
+编辑预设尺寸 = Editar tamanho predefinido
+登记新的预设尺寸 = Registrar novo tamanho predefinido
+高度： = Altura:
+打印分辨率： = Resolução de impressão:
+背景： = Fundo:
+透明 = Transparente
+像素大小： = Dimensões em pixels:
+打印尺寸： = Tamanho de impressão:
+确定后将删除所选预设。 = Clique em OK para excluir a predefinição selecionada.
+预设尺寸名： = Nome da predefinição:
+宽度（像素）： = Largura (px):
+高度（像素）： = Altura (px):
+分辨率： = Resolução:
+像素/英寸 = pixels/pol.
+撤销删除 = Desfazer exclusão
+删除预设 = Excluir predefinição
+
+# app/dialogs/resize.rs
+英寸 = pol.
+厘米 = cm
+毫米 = mm
+像素/厘米 = pixels/cm
+更改前 = Tamanho atual
+更改后 = Novo tamanho
+
+# app/dialogs/resize/canvas.rs
+画布大小 = Tamanho da tela
+尺寸 = Tamanho
+请输入各边的扩展量，负值表示裁剪。 = Insira quanto acrescentar de cada lado. Use valores negativos para recortar.
+左 = Esquerda
+上 = Superior
+右 = Direita
+下 = Inferior
+每边调整量须在 ±999999 像素内，结果宽高须在 1 至 {max} 像素内。 = O ajuste de cada borda deve ficar entre −999999 e +999999 px. A largura e a altura finais devem ficar entre 1 e {max} px.
+定位： = Âncora:
+
+# app/dialogs/resize/image.rs
+图像大小 = Tamanho da imagem
+重新取样： = Reamostragem:
+约束长宽比 = Manter proporções
+锁定图像像素 = Fixar dimensões em pixels
+宽高显示单位： = Unidade de largura e altura:
+打印分辨率显示单位： = Unidade de resolução de impressão:
+
+# app/docs.rs
+“{name}” 有未保存的更改。\n要在重新打开文件前保存吗？ = “{name}” tem alterações não salvas.\nSalvar antes de reabrir o arquivo?
+“{name}” 有未保存的更改。\n要在关闭前保存吗？ = “{name}” tem alterações não salvas.\nSalvar antes de fechar?
+不保存 = Não salvar
+
+# app/documents.rs
+图像 (PNG / JPEG / BMP / TGA) = Arquivos de imagem (PNG / JPEG / BMP / TGA)
+已打开 {path} = Arquivo aberto: {path}
+⚠ 打开失败：{error} = ⚠ Falha ao abrir: {error}
+已打开 {path}（已恢复编辑历史，可撤销） = Arquivo aberto: {path} (histórico restaurado, ações disponíveis para desfazer)
+⚠ SAI Ver.1 工程为只读，请另存为 .sai2 = ⚠ Projetos do SAI Ver.1 são somente leitura. Use “Salvar como” para salvar em .sai2.
+已保存 {path} = Arquivo salvo: {path}
+⚠ 保存失败：{error} = ⚠ Falha ao salvar: {error}
+
+# app/extra.rs
+取色：透明 = Cor capturada: transparente
+⚠ 油漆桶暂不支持透明色（可先用魔棒选取再按 Delete） = ⚠ O balde de tinta ainda não preenche com transparência. Selecione a área com a varinha mágica e pressione Delete.
+⚠ 油漆桶需要普通图层 = ⚠ O balde de tinta requer uma camada de pintura
+⚠ 请先合并此图层的剪贴蒙版，或启用无需合并剪贴蒙版 = ⚠ Mescle primeiro o grupo de recorte desta camada ou ative a opção de mesclar sem unir a máscara de recorte.
+⚠ 下一图层是剪贴蒙版，请先合并该组或启用无需合并剪贴蒙版 = ⚠ A camada abaixo usa uma máscara de recorte. Mescle o grupo primeiro ou ative a opção de mesclar sem unir a máscara de recorte.
+⚠ 没有可复制的内容（文件夹和空图层不能复制） = ⚠ Nada para copiar (não é possível copiar grupos de camadas ou camadas vazias)
+已复制 {width}×{height} = Área copiada: {width}×{height}
+已复制到 sumi 内部（系统剪贴板不可用：{error}） = Cópia armazenada no sumi (área de transferência do sistema indisponível: {error})
+⚠ 剪贴板中没有图像 = ⚠ A área de transferência não contém imagem
+⚠ 读取 PNG 失败：{error} = ⚠ Falha ao ler o PNG: {error}
+已从剪贴板新建画布 = Tela criada a partir da área de transferência
+确认重新打开画布 = Confirmar reabertura da tela
+{path}\n该文件已打开。是否放弃当前修改并重新打开？ = {path}\nEste arquivo já está aberto. Descartar as alterações atuais e reabri-lo?
+
+# app/editing.rs
+⚠ 图层或其父文件夹已隐藏，请先显示或启用允许调整不可见图层 = ⚠ A camada ou um grupo superior está oculto. Torne-o visível ou permita ajustes em camadas ocultas.
+⚠ 图层或其父文件夹已隐藏 = ⚠ A camada ou um grupo superior está oculto
+⚠ 没有当前图层 = ⚠ Nenhuma camada ativa
+⚠ 图层或其父文件夹已锁定此操作 = ⚠ Um bloqueio na camada ou em um grupo superior impede esta operação
+⚠ 当前图层已锁定不透明度，不能剪切 = ⚠ A opacidade da camada atual está bloqueada. Não é possível recortar.
+⚠ 剪贴蒙版的基础图层已隐藏 = ⚠ A camada base do grupo de recorte está oculta
+撤销：{label}（AI） = Desfazer: {label} (AI)
+撤销：{label}（用户） = Desfazer: {label} (usuário)
+重做：{label}（AI） = Refazer: {label} (AI)
+重做：{label}（用户） = Refazer: {label} (usuário)
+
+# app/filters.rs
+位置： = Posição:
+内侧 = Interna
+居中 = Centro
+外侧 = Externa
+x0.1 (0.1～40.0) = ×0,1 (0,1–40,0)
+x0.5 (0.5～200.0) = ×0,5 (0,5–200,0)
+x5.0 (5.0～1000.0) = ×5,0 (5,0–1000,0)
+采样选区外 = Obter amostras fora da seleção
+色相： = Matiz:
+饱和度： = Saturação:
+明度： = Luminosidade:
+亮度： = Brilho:
+对比度： = Contraste:
+颜色浓度： = Intensidade da cor:
+({min}～{max}) = ({min} a {max})
+色相饱和度|着色 = Colorir
+⚠ 预览失败：{error} = ⚠ Falha na prévia: {error}
+⚠ 无法启动预览线程：{error} = ⚠ Não foi possível iniciar a thread de prévia: {error}
+计算线程异常退出 = A thread de cálculo terminou inesperadamente
+计算线程已退出 = A thread de cálculo foi encerrada
+
+# == 面板、图层、颜色 ==
+
+# panels.rs
+滤色 = Divisão
+叠加 = Sobrepor
+阴影 = Sombra
+发光 = Brilho
+明暗 = Sombra/brilho
+加深 = Superexposição
+减淡 = Subexposição
+加深/减淡 = Superexposição/subexposição
+变暗 = Escurecer
+颜色加深 = Superexposição de cores
+线性加深 = Superexposição linear
+深色 = Cor mais escura
+变亮 = Clarear
+颜色减淡 = Subexposição de cores
+线性减淡（添加） = Subexposição linear (Adicionar)
+浅色 = Cor mais clara
+柔光 = Luz indireta
+强光 = Luz direta
+亮光 = Luz brilhante
+线性光 = Luz linear
+点光 = Luz do pino
+实色混合 = Mistura sólida
+[TS] 实色混合 = [TS] Mistura sólida
+[TS] 差值 = [TS] Diferença
+差值 = Diferença
+排除 = Exclusão
+减去 = Subtrair
+划分 = Dividir
+色相 = Matiz
+饱和度 = Saturação
+明度 = Luminosidade
+快捷键 {key} = Atalho: {key}
+任何工具下 Ctrl+拖动也可移动 = Ctrl + arrasto move a camada com qualquer ferramenta.
+使用笔刷工具时，Alt+单击或右键也可取色 = Com um pincel ativo, use Alt + clique ou o botão direito para capturar uma cor.
+没有默认快捷键 = Sem atalho padrão
+快捷键 无（X 用于交换颜色） = Sem atalho (X troca as cores)
+拖动旋转视图 = Arraste para girar a vista.
+拖动平移视图 = Arraste para deslocar a vista.
+拖动以绘制渐变线，按 Enter 确定，按 Esc 中止 = Arraste para traçar a linha do degradê. Pressione Enter para aplicar ou Esc para cancelar.
+单击以填充颜色相近的连续区域（有选区时仅填充选区内部） = Clique para preencher uma área contínua de cor semelhante. Se houver seleção, o preenchimento fica dentro dela.
+单击或拖动以取色；使用任意笔刷工具时，Alt+单击或右键也可取色 = Clique ou arraste para capturar uma cor. Com qualquer pincel, use também Alt + clique ou o botão direito.
+color_picker|拼合图像 = Imagem mesclada
+重采样 = Reamostragem
+网格 = Grade
+方式 = Modo
+格子 = Grade reta
+grid_warp|曲线 = Malha curva
+应用 (Enter) = Aplicar (Enter)
+取消 (Esc) = Cancelar (Esc)
+拖动手柄缩放（Shift 保持比例），框外拖动旋转，框内拖动移动；Ctrl+拖动角点：自由变形；双击应用 = Arraste uma alça para redimensionar (Shift mantém as proporções). Arraste fora da caixa para girar ou dentro dela para mover. Use Ctrl + arrasto em um canto para deformar livremente. Clique duas vezes para aplicar.
+拖动：移动选中部分（无选区时移动整个图层） = Arraste para mover a parte selecionada. Sem seleção, toda a camada se move.
+顺时针 90° = Girar 90° no sentido horário
+逆时针 90° = Girar 90° no sentido anti-horário
+变换 (Ctrl+T) = Transformar (Ctrl+T)
+自由变形 = Deformação livre
+网格变形 = Deformação por grade
+拖动选择矩形；单击取消选择 = Arraste para selecionar um retângulo. Clique para desmarcar.
+拖动以圈选，或逐点单击；双击、按 Enter 或单击起点闭合，按 Esc 放弃 = Arraste para contornar a seleção ou clique para marcar os pontos. Para fechar, clique duas vezes, pressione Enter ou clique no primeiro ponto. Esc cancela.
+单击选择颜色相近的连续区域 = Clique para selecionar uma área contínua de cor semelhante.
+Shift 添加　Alt 减去　Shift+Alt 交集 = Shift adiciona, Alt subtrai e Shift+Alt faz a interseção.
+色差 = Tolerância de cor
+闭合间隙 = Fechar lacunas
+将线条上小于此值 2 倍的缺口视为封闭 = Lacunas menores que o dobro deste valor são tratadas como fechadas.
+选区向线条下方扩展 = Estender a seleção por baixo dos traços.
+取样 = Amostra de
+合成图像 = Imagem mesclada
+减少遗漏 = Incluir pixels da borda
+同时选中区域边缘的半透明小点（线条末端） = Incluir pequenos pontos semitransparentes nas bordas da área, como extremidades de traços.
+前景 = Primeiro plano
+交换前景色和背景色（X） = Trocar as cores de primeiro plano e de fundo (X).
+背景 = Fundo
+透明色 = Cor transparente
+（正在用透明色画） = (Pintando com transparência)
+输入十六进制颜色 = Insira uma cor em hexadecimal.
+填充向线条下方扩展 = Estender o preenchimento por baixo dos traços.
+笔压影响大小 = Controlar o tamanho do pincel pela pressão da caneta.
+笔压为 0 时的大小 = Tamanho do pincel com pressão zero.
+笔压影响浓度 = Controlar a densidade do pincel pela pressão da caneta.
+笔压为 0 时的浓度 = Densidade do pincel com pressão zero.
+硬度 = Dureza
+硬度 {percent}% = Dureza {percent}%
+画布颜色混入颜料的比例 = Proporção da cor da tela que se mistura à tinta do pincel.
+颜料吸收画布透明度的程度 = Quanta transparência da tela o pincel absorve.
+吸起的颜色沿笔画拖多远 = Distância que o pincel arrasta a cor absorvida.
+笔压→混色 = Pressão na mistura
+笔压低于阈值时仅晕开，不添加笔刷颜色 = Abaixo desse limiar de pressão, o pincel só mistura a tinta existente, sem adicionar cor.
+阈值（模糊笔压） = Limiar de pressão para desfocar.
+高级 = Avançado
+锐利度 = Nitidez
+细笔的边缘更锐利 = Tornar mais nítidas as bordas dos traços finos.
+浓度增强 = Reforço de densidade
+旧版笔压 = Pressão da versão anterior
+SAI Ver1 Prs Spec.：笔压按旧版规则影响浓度 = SAI Ver1 Prs Spec.: a pressão afeta a densidade como na versão anterior.
+防抖 = Estabilizador
+0 不平滑；1–15 取最近 N 个点的平均；S-1～S-7 更强的两级平滑 = 0 desativa a suavização. Os níveis de 1 a 15 usam a média dos últimos N pontos. De S-1 a S-7, a suavização é mais forte e ocorre em duas etapas.
+打开文件时的提示 = Avisos ao abrir o arquivo
+sumi 尚不支持以下内容，已作近似处理或跳过： = O sumi ainda não oferece suporte aos recursos abaixo. Eles foram aproximados ou ignorados:
+
+# layers.rs, layers/effects.rs, layers/list.rs
+线性加深 (SAI) = Superexposição linear (SAI)
+线性减淡 (SAI) = Subexposição linear (SAI)
+线性光 (SAI) = Luz linear (SAI)
+颜色加深 (SAI) = Superexposição de cores (SAI)
+颜色减淡 (SAI) = Subexposição de cores (SAI)
+亮光 (SAI) = Luz brilhante (SAI)
+混合模式 = Mesclagem
+穿透 = Passagem
+锁定 = Bloquear
+创建剪贴蒙版 = Criar máscara de recorte
+指定为选区样本 = Referência da seleção
+【无质感】 = [Sem textura]
+【{name}】 = [{name}]
+应用到钢笔线 = Aplicar aos traços de caneta
+layer_effects|特殊效果 = Efeito
+【无效果】 = [Sem efeito]
+水彩边界 = Borda de aquarela
+颜色二值化 = Binarização de cor
+宽度 = Largura
+阈值 = Limiar
+（只保留） = (Apenas preservado)
+{n}分割 = Divisões: {n}
+
+# layers/menu.rs
+取消(&X) = &Cancelar
+取消标记为可见性目标 = Desmarcar grupo como alvo de visibilidade
+标记为可见性目标 = Marcar grupo como alvo de visibilidade
+上移 = Subir
+下移 = Descer
+组合 = Agrupar
+解散图层组 = Desagrupar camadas
+图层蒙版 = Máscara de camada
+新建（全部显示） = Nova (revelar tudo)
+新建（全部隐藏） = Nova (ocultar tudo)
+从选区新建 = Nova a partir da seleção
+删除蒙版 = Excluir máscara
+应用蒙版 = Aplicar máscara
+停用蒙版 = Desativar máscara
+启用蒙版 = Ativar máscara
+改为编辑图层 = Editar camada
+改为编辑蒙版 = Editar máscara
+
+# ui/color_assets.rs, ui/swatch.rs
+asset_manager|色板 = Conjuntos de amostras
+便签薄 = Paletas de mistura
+名称 = Nome
+新建便签薄 = Nova paleta de mistura
+新建色板 = Novo conjunto de amostras
+便签薄名称已存在。 = Já existe uma paleta de mistura com este nome.
+色板名称已存在。 = Já existe um conjunto de amostras com este nome.
+色板数量已达上限。 = O limite de conjuntos de amostras foi atingido.
+导入色板… = Importar amostras…
+SAI 2 色板 = Amostras do SAI 2
+移动到分组 = Mover para o grupo
+【未整理】 = [Sem grupo]
+删除便签薄“{name}”？ = Excluir a paleta de mistura “{name}”?
+删除色板“{name}”？ = Excluir o conjunto de amostras “{name}”?
+确认删除 = Confirmar exclusão
+分组名称 = Nome do grupo
+新建分组 = Novo grupo
+重命名分组 = Renomear grupo
+删除分组 = Excluir grupo
+删除分组并将组内素材移回【未整理】？ = Excluir o grupo e devolver seus materiais a [Sem grupo]?
+确认删除分组 = Confirmar exclusão do grupo
+便签薄：{name} = Paleta de mistura: {name}
+新建便签薄… = Nova paleta de mistura…
+管理便签薄… = Gerenciar paletas de mistura…
+找不到便签薄。 = Paleta de mistura não encontrada.
+请输入未使用的便签薄名称。 = Insira um nome que nenhuma outra paleta de mistura use.
+便签薄数量已达上限。 = O limite de paletas de mistura foi atingido.
+便签薄编号已用尽。 = Não há mais IDs disponíveis para paletas de mistura.
+至少保留一本便签薄。 = É preciso manter pelo menos uma paleta de mistura.
+已移除便签薄，无法删除图像文件：{error} = Paleta de mistura removida. Não foi possível excluir o arquivo de imagem: {error}
+色板文件过大 = O arquivo de amostras é grande demais.
+无法读取此版本或格式的色板 = Esta versão ou formato de arquivo de amostras é incompatível.
+
+# app/color_panel/
+背景色 = Cor de fundo
+前景色 = Cor de primeiro plano
+设置画布的背景颜色 = Definir cor de fundo da tela
+十六进制 = Hexadecimal
+hsl|亮度 = Luminosidade
+hsv|明度 = Valor
+红 = Vermelho
+绿 = Verde
+蓝 = Azul
+请输入十六进制数字 = Insira um número hexadecimal.
+色轮 = Círculo cromático
+RGB 滑块 = Controles RGB
+HSV/HSL 滑块 = Controles HSV/HSL
+中间色条 = Misturador de cores
+色板 = Amostras
+调色盘 = Paleta de mistura
+撤销调色盘 = Desfazer na paleta de mistura
+重做调色盘 = Refazer na paleta de mistura
+清除调色盘 = Limpar paleta de mistura
+读取失败，单击以重试 = Falha ao carregar. Clique para tentar novamente.
+新建色板… = Novo conjunto de amostras…
+管理色板… = Gerenciar conjuntos de amostras…
+存入前景色 = Adicionar cor de primeiro plano
+颜色名称… = Renomear cor…
+删除颜色 = Excluir cor
+颜色名称 = Nome da cor
+
+# app/navigator.rs, app/scratchpad.rs
+缩放比例 = Zoom
+显示角度 = Ângulo da vista
+便签薄宽高不能超过 4096 像素。 = A largura e a altura da paleta de mistura não podem exceder 4096 pixels.
+便签薄读取失败：{error} = Falha ao carregar a paleta de mistura: {error}
+
+# 键里的“ = ”会和文件格式冲突，这几句的中文改用全角“＝”
+0＝双线性变形（默认），100＝透视 = 0 = deformação bilinear (padrão), 100 = perspectiva
+与单击处颜色的最大差异（0＝完全相同） = Diferença máxima em relação à cor do ponto clicado (0 = somente a mesma cor)
+以透明色绘制＝以当前笔刷擦除（-） = Pintar com a cor transparente apaga com o pincel atual (-)
+相邻笔印的距离，占笔刷直径的比例。0＝自动 = Distância entre marcas consecutivas, em relação ao diâmetro do pincel. 0 = automático.
+便签薄{n} = Paleta de mistura {n}
+色板{n} = Amostras {n}
+
+# == 素材管理器、继承 SAI 设置 ==
+
+# app/asset_manager.rs
+笔刷纹理 = Texturas de pincel
+笔刷形状(渗化) = Forma do pincel (mancha)
+鬃毛 = Cerdas
+笔刷形状 = Forma do pincel
+未分组 = Sem grupo
+没有可写的素材文件夹，请先设置 SAI 素材文件夹。 = Nenhuma pasta de materiais permite gravação. Defina primeiro uma pasta de materiais do SAI.
+ARGB 散布选项已确认，未生成素材文件 = Opções de dispersão ARGB confirmadas. Nenhum arquivo de material foi criado.
+已保存素材：{path} = Material salvo: {path}
+新建图层纸张质感 = Nova textura de papel da camada
+新建散布图像 = Nova imagem de dispersão
+新建笔刷纹理 = Nova textura de pincel
+新建笔刷形状 = Nova forma de pincel
+笔形 = Forma da ponta
+渗化 = Mapa de manchas
+63 × 63 像素，1 至 63 个黑色毛点 = Use uma imagem de 63 × 63 pixels com 1 a 63 pontos pretos para as cerdas.
+取样方式 = Método de amostragem
+黑色背景上的白色 = Branco sobre fundo preto
+白色背景上的黑色 = Preto sobre fundo branco
+图层图像（仅 Alpha） = Imagem da camada (só alfa)
+图层图像（ARGB） = Imagem da camada (ARGB)
+请选择有效的 8 位 BMP 素材。 = Selecione um material BMP válido de 8 bits.
+无效文件名 = Nome de arquivo inválido
+同名素材已存在，请先重命名文件。 = Já existe um material com este nome. Renomeie o arquivo primeiro.
+素材不存在 = Material não encontrado
+找不到素材所属文件夹 = Pasta do material não encontrada
+只能删除当前素材文件夹里的素材。 = Só é possível excluir materiais da pasta de materiais atual.
+{error}；恢复素材失败：{undo} = {error}. Falha ao restaurar o material: {undo}
+素材/工具管理器 = Gerenciador de materiais e ferramentas
+打开文件夹 = Abrir pasta
+从图层制作… = Criar material a partir da camada…
+添加… = Adicionar…
+8 位 BMP = BMP de 8 bits
+已添加素材 = Material adicionado
+重新扫描 = Verificar novamente
+将素材“{name}”移入 deleted 文件夹？ = Mover o material “{name}” para a pasta deleted?
+已移至 {path} = Movido para {path}
+分组 = Grupo
+组名 = Nome do grupo
+新建组 = Novo grupo
+移至分组 = Mover para o grupo
+此组没有素材 = Este grupo não contém materiais
+完成 = Concluir
+普通图层 = Camada de pintura
+Ver.1 = Ver.1
+钢笔图层 = Camada de traço
+形状图层 = Camada de formas
+重命名组 = Renomear grupo
+删除组 = Excluir grupo
+此组没有自定义工具 = Este grupo não contém ferramentas personalizadas
+asset_manager|工具 = Ferramentas
+
+# app/assets.rs
+SAI 素材：{path}（形状 {shapes}，笔刷纹理 {textures}，纸张 {papers}） = Materiais do SAI: {path} (formas: {shapes}, texturas de pincel: {textures}, texturas de papel: {papers})
+选择 SAI 工具文件夹（custool、nrm 或 ink） = Selecionar pasta de ferramentas do SAI (custool, nrm ou ink)
+⚠ {path} 中没有可导入的 SAI 工具 = ⚠ Nenhuma ferramenta do SAI para importar em {path}
+已导入 {added} 个 SAI 工具（{groups} 组） = Ferramentas do SAI importadas: {added} (grupos: {groups})
+已导入 {added} 个 SAI 工具（{groups} 组）；{unreadable} 个文件无法读取 = Ferramentas do SAI importadas: {added} (grupos: {groups}). Arquivos ilegíveis: {unreadable}
+已导入 {added} 个 SAI 工具（{groups} 组）；已跳过 sumi 尚不支持的工具 {count} 个：{names} = Ferramentas do SAI importadas: {added} (grupos: {groups}). Ferramentas ignoradas por falta de suporte no sumi: {count} ({names})
+、 = ", "
+已导入 {added} 个 SAI 工具（{groups} 组）；已跳过 sumi 尚不支持的工具 {count} 个：{names}；{unreadable} 个文件无法读取 = Ferramentas do SAI importadas: {added} (grupos: {groups}). Ferramentas ignoradas por falta de suporte no sumi: {count} ({names}). Arquivos ilegíveis: {unreadable}
+选择 SAI 素材文件夹（SAIv2\settings） = Selecionar pasta de materiais do SAI (SAIv2\settings)
+
+# app/migrate.rs
+选择要继承的设置 = Selecionar configurações a importar
+不继承设置 = Pular importação de configurações
+继承 SAI Ver.1(Ver.1.0.2 或更新) 的设置 = Importar configurações do SAI Ver.1 (Ver.1.0.2 ou posterior)
+继承 SAI Ver.2 2015-04-24～2019-08-12 进度报告版的设置 = Importar configurações das versões de teste do SAI Ver.2 (24/04/2015 a 12/08/2019)
+SAI Ver.1 安装目录 = Pasta de instalação do SAI Ver.1
+SAI Ver.2 设置目录 = Pasta de configurações do SAI Ver.2
+请选择包含旧设置的目录。只还原操作习惯时可留空并勾选下方选项。 = Selecione a pasta das configurações anteriores. Para restaurar apenas os controles da Ver.1, deixe o caminho em branco e marque a opção abaixo.
+旧版安装目录（素材，可选） = Pasta de instalação anterior (materiais, opcional)
+可从 settings2.ssd 读取工具和全局快捷键，也可读取独立工具文件和笔刷素材。 = O sumi pode ler ferramentas e atalhos globais de settings2.ssd, além de arquivos individuais de ferramentas e materiais de pincel.
+可继承支持的工具和笔刷素材。选择本机安装目录时也可继承输入设置，最小笔压支持 0～50%。 = É possível importar as ferramentas e os materiais de pincel compatíveis. Selecione a pasta de instalação local para importar também as configurações de entrada. A pressão mínima aceita vai de 0 a 50%.
+尽可能还原从Ver.1 升级到 Ver.2 后被改动的行为和操作 = Restaurar, quando possível, os controles e comportamentos da Ver.1 que mudaram na Ver.2
+设置目录　{path} = Pasta de configurações: {path}
+素材目录　{path} = Pasta de materiais: {path}
+确认后，工具会加入 sumi 的工具组，素材会复制到 sumi 的素材目录。源目录始终只读。 = Ao confirmar, o sumi adicionará as ferramentas aos grupos e copiará os materiais para a pasta de materiais do sumi. A pasta de origem permanece somente leitura.
+工具（{n}） = Ferramentas ({n})
+快捷键（{n}） = Atalhos ({n})
+素材（{n}） = Materiais ({n})
+还原 Ver.1 操作 = Restaurar controles da Ver.1
+启用选择工具的快捷键变换操作（250 毫秒）；组合键后抑制修饰键拖动 300 毫秒。 = Segure o atalho de uma ferramenta por 250 ms para ativá-la temporariamente. Após uma combinação de teclas, o arrasto ignora os modificadores por 300 ms.
+启用反向滚轮缩放及 Ver.1 视图滚动范围。 = Inverte o sentido do zoom da roda do mouse e restaura os limites de rolagem da Ver.1.
+手抖修正为 1～15 时，画笔笔画的出入锋与 Ver.1 一致。 = Nos níveis de estabilização de 1 a 15, o início e o fim dos traços usam o afilamento da Ver.1.
+本机 SAI Ver.1 用户设置（优先使用已保存的值） = Configurações locais do SAI Ver.1 (prioridade aos valores salvos)
+选择工具的快捷键变换操作：开 = Seleção temporária de ferramenta por atalho: ativada
+选择工具的快捷键变换操作：关 = Seleção temporária de ferramenta por atalho: desativada
+最短按键时间：{ms} 毫秒 = Tempo mínimo de pressão da tecla: {ms} ms
+按住快捷键时拖动即临时切换：开 = Ativar atalho temporário ao arrastar: sim
+按住快捷键时拖动即临时切换：关 = Ativar atalho temporário ao arrastar: não
+最小笔压：{percent}% = Pressão mínima: {percent}%
+组合键后抑制修饰键拖动：{ms} 毫秒 = Tempo para ignorar modificadores de arrasto após um atalho: {ms} ms
+移动拖动生效距离：{px} px = Distância para iniciar o movimento: {px} px
+缩放拖动生效距离：{px} px = Distância para iniciar o zoom: {px} px
+Ctrl＋单击选择图层：开 = Selecionar camada com Ctrl + clique: sim
+Ctrl＋单击选择图层：关 = Selecionar camada com Ctrl + clique: não
+手抖修正：{level} = Estabilização: {level}
+吸管启动时取样：拼合图像 = Amostra inicial do conta-gotas: imagem mesclada
+吸管启动时取样：当前图层 = Amostra inicial do conta-gotas: camada atual
+选择目录… = Selecionar pasta…
+继承旧版设置 = Importar configurações anteriores
+确认继承设置 = Confirmar importação de configurações
+确认导入 = Confirmar importação
+重试保存 = Tentar salvar novamente
+关闭 = Fechar
+设置尚未全部写入，将继续自动重试保存。 = Algumas configurações ainda precisam ser salvas. O sumi tentará novamente de forma automática.
+未找到设置目录。请选择目录后再预览。 = Pasta de configurações não encontrada. Selecione uma pasta para ver a prévia da importação.
+已使用 sumi 默认设置 = Configurações padrão do sumi aplicadas
+已还原支持的 Ver.1 操作。已继承 Ver.1 输入设置 = Controles compatíveis da Ver.1 restaurados e configurações de entrada da Ver.1 importadas
+已还原支持的 Ver.1 操作 = Controles compatíveis da Ver.1 restaurados
+已继承 Ver.1 输入设置 = Configurações de entrada da Ver.1 importadas
+无法保存 sumi 设置：{error} = Não foi possível salvar as configurações do sumi: {error}
+
+# app/migrate_import.rs
+{path}：{error} = {path}: {error}
+{path}：跳过文件系统链接 = {path}: vínculo do sistema de arquivos ignorado
+{path}：工具超过 4096 个 = {path}: o número de ferramentas excede 4096
+不是普通文件 = Não é um arquivo comum
+工具行数过多 = O arquivo de ferramenta tem linhas demais
+缺少 tidstr = Falta tidstr
+{path}：工具编号重复 = {path}: ID de ferramenta duplicado
+Ver.1 普通工具 = Ferramentas de pintura da Ver.1
+Ver.1 钢笔工具 = Ferramentas de traço da Ver.1
+Ver.2 普通工具 = Ferramentas de pintura da Ver.2
+Ver.2 钢笔工具 = Ferramentas de traço da Ver.2
+Ver.2 工具 = Ferramentas da Ver.2
+/keycfg [{slot}]：sumi 无法映射命令 {name} = /keycfg [{slot}]: o sumi não tem um comando correspondente a {name}
+/keycfg [{slot}]：不支持的键位（{name}） = /keycfg [{slot}]: combinação de teclas incompatível ({name})
+{path}：sumi 无法读取此 BMP，已跳过 = {path}: o sumi não conseguiu ler o BMP e o ignorou
+{folder} / {name} 已存在，保留现有素材 = {folder} / {name} já existe. O material atual foi preservado.
+{path} 已存在，保留现有参数 = {path} já existe. Os parâmetros atuais foram preservados.
+{path}：请选择目录 = {path}: selecione uma pasta
+{path}：请选择素材目录 = {path}: selecione uma pasta de materiais
+{group} / {name}（{id}）：sumi 无法映射此工具 = {group} / {name} ({id}): o sumi não tem uma ferramenta correspondente
+{path}：找不到设置目录 = {path}: pasta de configurações não encontrada
+{path}：sumi 的写入目标与 SAI 来源重叠，请选择独立的来源目录。 = {path}: o destino de gravação do sumi se sobrepõe à origem do SAI. Escolha uma pasta de origem separada.
+{action}：跳过快捷键 {key}，空格键固定用于拖动平移、旋转和缩放视图 = {action}: atalho {key} ignorado. Space é reservada para arrastar, girar e ajustar o zoom da vista.
+{action}：跳过快捷键 {key}，带 Ctrl 的 Tab 组合固定用于切换画布 = {action}: atalho {key} ignorado. As combinações de Ctrl e Tab são reservadas para alternar entre telas.
+{action}：快捷键 {key} 已被占用，保留原绑定 = {action}: o atalho {key} já está em uso. A atribuição atual foi preservada.
+{name}：不支持的工具热键 {vk} = {name}: tecla de atalho incompatível com a ferramenta: {vk}
+{name}：跳过热键 {key}，空格键固定用于拖动平移、旋转和缩放视图 = {name}: atalho {key} ignorado. Space é reservada para arrastar, girar e ajustar o zoom da vista.
+{name}：跳过热键 {key}，带 Ctrl 的 Tab 组合固定用于切换画布 = {name}: atalho {key} ignorado. As combinações de Ctrl e Tab são reservadas para alternar entre telas.
+{name}：热键 {key} 已被占用，保留原绑定 = {name}: o atalho {key} já está em uso. A atribuição atual foi preservada.
+此目录没有可新增的工具、素材或快捷键。 = Esta pasta não contém novas ferramentas, materiais ou atalhos para importar.
+找不到素材来源 = Origem do material não encontrada
+{path}：素材自预览后已改变，请重新预览 = {path}: o material mudou desde a prévia. Confira a prévia novamente.
+{path}：复制时素材改变，请重新预览 = {path}: o material mudou durante a cópia. Confira a prévia novamente.
+{path}：回滚失败：{error} = {path}: falha ao reverter a importação: {error}
+{error}；{message} = {error}. {message}
+{path}：不是目录 = {path}: o caminho não é uma pasta
+合并后超出 4096 个自定义工具的上限。 = A importação excederia o limite de 4096 ferramentas personalizadas.
+快捷键自预览后已改变，请重新预览。 = Os atalhos mudaram desde a prévia. Confira a prévia novamente.
+合并后超出 64 个素材目录的上限。 = A importação excederia o limite de 64 pastas de materiais.
+合并后的界面设置超过 16 MiB。 = As configurações da interface excederiam 16 MiB após a importação.
+未能导入：{names} = Não foi possível importar: {names}
+合并后超出 256 个自定义工具组的上限。 = A importação excederia o limite de 256 grupos de ferramentas personalizados.
+合并后的工具设置超过 16 MiB。 = As configurações de ferramentas excederiam 16 MiB após a importação.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。 = Ferramentas importadas: {tools}. Arquivos de materiais: {files}. Atalhos: {shortcuts}.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已还原支持的 Ver.1 操作 = Ferramentas importadas: {tools}. Arquivos de materiais: {files}. Atalhos: {shortcuts}. Controles compatíveis da Ver.1 restaurados.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已继承 Ver.1 输入设置 = Ferramentas importadas: {tools}. Arquivos de materiais: {files}. Atalhos: {shortcuts}. Configurações de entrada da Ver.1 importadas.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已还原支持的 Ver.1 操作。已继承 Ver.1 输入设置 = Ferramentas importadas: {tools}. Arquivos de materiais: {files}. Atalhos: {shortcuts}. Controles compatíveis da Ver.1 restaurados. Configurações de entrada da Ver.1 importadas.
+
+# app/migrate_v1.rs
+工具 INI 过大 = O arquivo INI da ferramenta é grande demais
+无法按当前 Windows 代码页解码工具 INI = Não foi possível decodificar o INI da ferramenta com a página de código atual do Windows
+无效的工具 INI 编码 = Codificação inválida no INI da ferramenta
+此工具 INI 需要 Windows 本地代码页，请使用 UTF-8 或带 BOM 的 UTF-16LE 副本 = O INI da ferramenta exige a página de código local do Windows. Use uma cópia em UTF-8 ou UTF-16LE com BOM.
+UTF-16LE 工具 INI 长度无效 = O tamanho em bytes do INI da ferramenta em UTF-16LE é inválido
+无效的 UTF-16LE 工具 INI = UTF-16LE inválido no INI da ferramenta
+无效的 UTF-8 工具 INI = UTF-8 inválido no INI da ferramenta
+无效的工具 INI = INI da ferramenta inválido
+缺少有效的 [ToolParam] id = O id de [ToolParam] está ausente ou é inválido
+未支持的 Ver.1 工具类型 {id} = Tipo de ferramenta da Ver.1 incompatível: {id}
+缺少对应 Ver.1 原厂工具 = Ferramenta original correspondente da Ver.1 não encontrada
+工具参数无效 = Parâmetros de ferramenta inválidos
+
+# == 其余文件 ==
+
+# app.rs
+旋转视图 = Girar vista
+抓手 = Mão
+文字 = Texto
+吸管 = Conta-gotas
+
+# app/chrome.rs
+手抖修正 = Estabilização
+磁盘使用量 = Uso do disco
+内存使用量 = Uso de memória
+停止 = Parar
+继续 = Continuar
+直线模式  |  {status} = Modo de linha reta  |  {status}
+
+# app/floating.rs
+色 = Cor
+工具首选项 = Preferências da ferramenta
+锐化 = Nitidez
+浓度增幅 = Reforço de densidade
+禁用笔压浓度辅助 = Desativar assistência de densidade por pressão
+禁用根据笔压调节浓度的辅助功能 = Desativar a assistência que ajusta a densidade do pincel pela pressão da caneta.
+降低扁平画笔的波纹 = Reduzir ondulações em pincéis chatos
+笔压感应 = Sensibilidade à pressão
+
+# app/frame.rs
+AI 正在作画，请先单击“停止”再关闭 = A AI está desenhando. Clique em “Parar” antes de fechar a janela.
+
+# app/layout.rs
+⚠ 无法保存界面设置：{error} = ⚠ Não foi possível salvar as configurações da interface: {error}
+
+# app/mcp.rs
+已暂停，等待当前步骤完成 = Em pausa, aguardando a conclusão da etapa atual
+已继续 = Operação retomada
+等待连接 = Aguardando conexão
+⚠ 无法允许 AI 连接：{error} = ⚠ Não foi possível permitir conexões de AI: {error}
+已关闭 = Desativado
+AI 正在作画：第 {step}/{total} 步 = AI desenhando: etapa {step} de {total}
+AI 已暂停，可编辑画布 = AI em pausa. A tela está disponível para edição.
+AI 已连接 = AI conectada
+{count} 个 AI 已连接 = {count} AI conectadas
+AI 等待连接 = Aguardando conexão da AI
+AI 未连接 = AI desconectada
+上次操作：{name} = Última ação: {name}
+操作失败：{name} = Falha na ação: {name}
+
+# app/pen.rs
+添加／移动锚点 (Ctrl) = Adicionar/mover ponto de controle (Ctrl)
+删除锚点／曲线 (Alt) = Excluir ponto de controle/curva (Alt)
+宏变形 (Shift) = Deformar caminho (Shift)
+切换变形支点 = Alternar ponto de apoio da deformação
+移动路径 = Mover caminho
+复制移动路径 = Duplicar e mover caminho
+删除路径 = Excluir caminho
+连接路径 = Conectar caminhos
+切换锐角点 = Alternar ponto de canto
+移动图形 = Mover forma
+路径编辑|选择 = Selecionar
+
+# app/pen/tools.rs
+已读取线条：大小 {size}，浓度 {density} = Traço amostrado: tamanho {size}, densidade {density}
+
+# app/persgrid.rs
+三点透视网格 = Grade de perspectiva de 3 pontos
+二点透视网格 = Grade de perspectiva de 2 pontos
+绿轴分割数 = Divisões do eixo verde
+蓝轴分割数 = Divisões do eixo azul
+红轴分割数 = Divisões do eixo vermelho
+吸附 = Ajustar a
+格线 = Linhas da grade
+交点 = Interseções
+检测消失点 = Detectar ponto de fuga
+固定消失点 = Fixar ponto de fuga
+暂停吸附 = Suspender ajuste
+当前面 = Face atual
+对面 = Face oposta
+绿轴起始面 = Face inicial do eixo verde
+绿轴末端面 = Face final do eixo verde
+蓝轴起始面 = Face inicial do eixo azul
+蓝轴末端面 = Face final do eixo azul
+切换网格表面 = Alternar face da grade
+
+# app/persruler.rs
+一点透视尺 = Régua de perspectiva de 1 ponto
+二点透视尺 = Régua de perspectiva de 2 pontos
+三点透视尺 = Régua de perspectiva de 3 pontos
+
+# app/symmruler.rs
+对称尺 = Régua de simetria
+将对称尺中心对齐到像素中心 = Alinhar o centro da régua de simetria ao centro do pixel
+将对称尺中心对齐到像素边界 = Alinhar o centro da régua de simetria à borda do pixel
+
+# app/text.rs
+大小 {size} px = Tamanho: {size} px
+粗体 = Negrito
+斜体 = Itálico
+竖排 = Vertical
+将轮廓对齐到像素边界 = Alinhar contornos às bordas dos pixels
+
+# app/transforms.rs
+⚠ 文件夹不能直接移动或变换，请选择其中的图层 = ⚠ Para mover ou transformar o conteúdo de um grupo, selecione uma camada dentro dele.
+⚠ 此图层含未解析的数据，无法移动或变换 = ⚠ A camada contém dados não reconhecidos e não pode ser movida nem transformada.
+钢笔和形状图层可使用自由变换来平移、缩放和旋转 = Use a transformação livre para mover, redimensionar e girar camadas de traço e de formas.
+所选控制点已失效，请重新选择 = Os pontos de controle selecionados deixaram de ser válidos. Selecione-os novamente.
+⚠ 图层上没有可变换的内容 = ⚠ A camada não contém nada para transformar.
+拖动边或角缩放，Shift 保持比例。Enter 应用，Esc 取消 = Arraste uma borda ou um canto para redimensionar. Shift mantém as proporções. Enter aplica e Esc cancela.
+拖动边、角或框外区域旋转。Enter 应用，Esc 取消 = Arraste uma borda, um canto ou uma área fora da caixa para girar. Enter aplica e Esc cancela.
+拖动手柄缩放（Shift 保持比例），框外旋转，框内移动。Enter 应用，Esc 取消 = Arraste uma alça para redimensionar (Shift mantém as proporções), fora da caixa para girar ou dentro dela para mover. Enter aplica e Esc cancela.
+变换：拖动手柄缩放（Shift 保持比例），框外拖动旋转，框内拖动移动，Ctrl+角点自由变形；Enter／双击应用，Esc 取消 = Transformação: arraste uma alça para redimensionar (Shift mantém as proporções), fora da caixa para girar ou dentro dela para mover. Use Ctrl + arrasto em um canto para deformar livremente. Enter ou clique duplo aplica. Esc cancela.
+缩放：Enter 应用，Esc 取消 = Redimensionar: Enter aplica e Esc cancela.
+旋转：Enter 应用，Esc 取消 = Girar: Enter aplica e Esc cancela.
+自由变换：Enter 应用，Esc 取消 = Transformação livre: Enter aplica e Esc cancela.
+变换已取消 = Transformação cancelada
+变换已应用 = Transformação aplicada
+变换未改变图层 = A transformação não alterou a camada.
+
+# app/selection.rs
+⚠ 文件夹不含自身的像素，请选择普通图层 = ⚠ Grupos não têm pixels próprios. Selecione uma camada de pintura.
+
+# app/strokes.rs
+⚠ 当前选中的是文件夹，无法直接在其上绘画 = ⚠ Não é possível desenhar diretamente no grupo selecionado. Selecione uma camada dentro dele.
+⚠ 无法在对称尺上绘画，请选择普通或钢笔图层 = ⚠ Não é possível desenhar na régua de simetria. Selecione uma camada de pintura ou de traço.
+⚠ 无法在透视尺上绘画，请选择普通或钢笔图层 = ⚠ Não é possível desenhar na régua de perspectiva. Selecione uma camada de pintura ou de traço.
+⚠ 无法在透视网格上绘画，请选择普通或钢笔图层 = ⚠ Não é possível desenhar na grade de perspectiva. Selecione uma camada de pintura ou de traço.
+⚠ sumi 尚无法编辑钢笔、形状、文字和尺子图层（将原样保存） = ⚠ O sumi ainda não edita estas camadas de traço, formas, texto ou régua. Elas serão salvas como estão.
+⚠ 当前图层已隐藏，无法在其上绘画 = ⚠ A camada atual está oculta. Torne-a visível para desenhar nela.
+⚠ 当前图层已锁定，无法在其上绘画 = ⚠ A camada atual está bloqueada. Desbloqueie-a para desenhar nela.
+
+# app/recovery.rs
+刚刚 = Agora mesmo
+{n} 分钟前 = Há {n} min
+{n} 小时前 = Há {n} h
+{n} 天前 = Há {n} d
+未知 = Desconhecido
+本地时间 = Hora local
+未命名画布 = Tela sem título
+未保存 = Sem salvar
+已保存 = Salvo
+保存位置无效 = Sem arquivo vinculado
+工作中 = Em uso
+强制退出 = Encerramento inesperado
+删除目标 = Pode ser removido
+部分锁定 = Proteção parcial
+画布：{name}\n创建日期：{created}\n修改日期：{updated}\n原文件路径：{file}\n恢复目录：{dir}\n记录条数：{entries} = Tela: {name}\nCriação: {created}\nÚltima alteração: {updated}\nArquivo original: {file}\nPasta de recuperação: {dir}\nRegistros: {entries}
+关联 SAI2 文件的记录：前 {n} 条 = Registros iniciais vinculados ao arquivo SAI2: {n}
+状态：{state}　保护：{protection}（已保护，跳过自动清理） = Estado: {state}  Proteção: {protection} (protegido da limpeza automática)
+状态：{state}　保护：{protection} = Estado: {state}  Proteção: {protection}
+确认删除恢复数据 = Confirmar exclusão dos dados de recuperação
+删除“{name}”的恢复数据？\n恢复目录：{dir} = Excluir os dados de recuperação de “{name}”?\nPasta de recuperação: {dir}
+恢复记录详情 = Detalhes do registro de recuperação
+⚠ 撤销历史写盘失败，已保留在内存中：{error} = ⚠ Falha ao gravar o histórico de desfazer no disco. Ele foi mantido na memória: {error}
+已清理 {removed} 个过期的恢复记录 = Registros de recuperação vencidos removidos: {removed}
+⚠ 无法记录恢复信息：{error} = ⚠ Não foi possível registrar os dados de recuperação: {error}
+⚠ 写入恢复记录失败：{error} = ⚠ Falha ao gravar o registro de recuperação: {error}
+已恢复。请尽快保存。 = Tela recuperada. Salve-a assim que possível.
+⚠ 恢复失败：{error} = ⚠ Falha na recuperação: {error}
+⚠ 无法删除恢复记录：{error} = ⚠ Não foi possível excluir o registro de recuperação: {error}
+上次没有正常退出 = Encerramento inesperado
+恢复文件 = Recuperar trabalho
+以下画布未正常关闭，可恢复到最后一次修改： = Estas telas não foram fechadas normalmente. É possível recuperar as últimas alterações:
+最近的编辑记录（包括崩溃及关闭时未保存的画布）： = Sessões de edição recentes, incluindo falhas e telas fechadas sem salvar:
+没有可恢复的记录。 = Nenhum registro disponível para recuperação.
+{name}　{age}　{steps} 步　{state}　{protection} = {name}  {age}  Etapas: {steps}  {state}  {protection}
+同时恢复全部撤销历史（从头重放，较慢） = Recuperar todo o histórico de desfazer (reprocessar desde o início é mais lento)
+保护记录（跳过自动清理） = Proteger registro (ignorar na limpeza automática)
+⚠ 无法更改恢复记录保护：{error} = ⚠ Não foi possível alterar a proteção do registro de recuperação: {error}
+查看详情 = Ver detalhes
+删除记录 = Excluir registro
+以后再说 = Mais tarde
+恢复 = Recuperar
+恢复记录保护|锁定 = Protegido
+
+# app/reference_images.rs
+参考图 – {name} = Imagem de referência – {name}
+适合窗口 = Ajustar à janela
+水平翻转 (H) = Virar na horizontal (H)
+灰度 = Tons de cinza
+置顶 = Sempre no topo
+图像 (PNG / JPEG) = Arquivos de imagem (PNG / JPEG)
+⚠ 无法打开参考图：{error} = ⚠ Não foi possível abrir a imagem de referência: {error}
+最多同时打开 16 张参考图 = É possível abrir até 16 imagens de referência ao mesmo tempo.
+
+# app/reference_views.rs
+视图 – {name} = Vista – {name}
+视图 – {name}（非当前画布 · 只读） = Vista – {name} (tela inativa · somente leitura)
+滚轮缩放 · 中键/空格拖动 · H 镜像 = Roda para zoom · Arraste com o botão do meio ou com Space para deslocar · H para espelhar
+当前工具请在主视图中编辑 = Edite com a ferramenta atual na vista principal.
+
+# environment.rs
+无法更改程序优先级：{error} = Não foi possível alterar a prioridade do processo: {error}
+当前系统不支持更改程序优先级 = O sistema não permite alterar a prioridade do processo.
+存储位置尚未更改，无法保存设置：{error} = Falha ao salvar as configurações. O local de armazenamento continua o mesmo: {error}
+已切换到新的存储位置；部分旧副本无法清理：{error} = O local de armazenamento foi alterado. Não foi possível remover algumas cópias antigas: {error}
+请选择本地磁盘上的文件夹，不能使用磁盘根目录 = Selecione uma pasta em um disco local, abaixo do diretório raiz.
+存储路径不能包含上级目录符号（..） = O caminho de armazenamento não pode conter referências à pasta superior (..).
+恢复记录只支持本地磁盘路径 = Os registros de recuperação exigem um caminho em um disco local.
+选择的存储位置不是文件夹 = O local de armazenamento selecionado não é uma pasta.
+历史记录存储位置尚未更改：{error} = Não foi possível alterar o local de armazenamento do histórico: {error}
+无法解析存储路径 = Não foi possível determinar o caminho de armazenamento.
+新的存储位置不能包含原位置，也不能位于原位置内 = A nova pasta de armazenamento não pode conter a pasta original nem ficar dentro dela.
+目标存储位置仍有画布正在使用，请关闭其他 sumi 窗口后重试 = Uma tela ainda usa a pasta de destino. Feche as outras janelas do sumi e tente novamente.
+存储位置包含链接，未移动任何数据 = O local de armazenamento contém um vínculo do sistema de arquivos. Nenhum dado foi movido.
+仍有画布正在使用历史记录，请关闭其他 sumi 窗口后重试 = Uma tela ainda usa o histórico. Feche as outras janelas do sumi e tente novamente.
+目标位置包含链接 = O destino contém um vínculo do sistema de arquivos.
+历史记录包含链接 = O histórico contém um vínculo do sistema de arquivos.
+目标中已有不同内容：{path} = O destino já contém um arquivo diferente: {path}
+无法设置系统菜单：{error} = Não foi possível configurar o menu do sistema: {error}
+
+# gpu_display.rs
+GPU 已回退到 CPU：滤镜预览 = Renderização da GPU transferida para a CPU: prévia de filtro ativa.
+GPU 已回退到 CPU：可见图块超出显示缓存预算 = Renderização da GPU transferida para a CPU: os blocos visíveis excedem o limite do cache de exibição.
+GPU 已回退到 CPU：文件夹嵌套过深 = Renderização da GPU transferida para a CPU: há níveis demais de grupos de camadas.
+GPU 已回退到 CPU：没有可用的 GPU 适配器 = Renderização da GPU transferida para a CPU: nenhum adaptador de GPU disponível.
+GPU 已回退到 CPU：图层超出 GPU 缓存或设备限制 = Renderização da GPU transferida para a CPU: a camada excede o cache da GPU ou os limites do dispositivo.
+GPU 已回退到 CPU：设备错误或设备已丢失（切换渲染设置可重试） = Renderização da GPU transferida para a CPU: erro ou perda do dispositivo. Altere a configuração de renderização para tentar novamente.
+
+# tablet.rs
+WTInfoW 返回无效笔压范围 {min}..{max} = WTInfoW retornou uma faixa de pressão inválida: {min}..{max}
+数位板：Windows Ink（WinTab 回退：{reason}） = Mesa digitalizadora: Windows Ink (em substituição ao WinTab: {reason})
+数位板：WinTab Ver.1（独立输入窗口） = Mesa digitalizadora: WinTab Ver.1 (janela de entrada separada)
+数位板：WinTab（主窗口） = Mesa digitalizadora: WinTab (janela principal)
+数位板：Windows Ink = Mesa digitalizadora: Windows Ink
+此平台不支持 WinTab = Esta plataforma não oferece suporte ao WinTab.
+
+# tablet/legacy.rs
+无法创建 WinTab Ver.1 输入窗口 = Não foi possível criar a janela de entrada do WinTab Ver.1.
+WinTab Ver.1 输入队列溢出 = A fila de entrada do WinTab Ver.1 excedeu a capacidade.
+无法取得相对模式的光标起点 = Não foi possível obter a posição inicial do cursor no modo relativo.
+无法取得虚拟桌面坐标范围 = Não foi possível obter os limites da área de trabalho virtual.
+WinTab Ver.1 无法发送系统指针事件 = O WinTab Ver.1 não conseguiu enviar um evento de ponteiro do sistema.
+
+# tablet/wintab.rs
+WTGetW 返回空坐标范围 = WTGetW retornou uma faixa de coordenadas vazia.
+无法加载 wintab32.dll：{error} = Não foi possível carregar wintab32.dll: {error}
+wintab32.dll 缺少 {symbol} = wintab32.dll não contém {symbol}
+WTInfoW 无法读取数位板上下文 = WTInfoW não conseguiu ler o contexto da mesa digitalizadora.
+WinTab 设备编号无效 = O ID do dispositivo WinTab é inválido.
+WTInfoW 无法读取笔压范围 = WTInfoW não conseguiu ler a faixa de pressão da caneta.
+WTGetW 无法确认数据包布局 = WTGetW não conseguiu verificar a estrutura do pacote.
+无法取得主窗口 HWND：{error} = Não foi possível obter o identificador HWND da janela principal: {error}
+主窗口不是 Win32 窗口 = A janela principal não é uma janela Win32.
+WTOpenW 失败：驱动无法打开数位板上下文 = Falha em WTOpenW: o driver não conseguiu abrir o contexto da mesa digitalizadora.
+无法取得主窗口坐标 = Não foi possível obter as coordenadas da janela principal.
+WTPacketsGet 返回无效数据包数量 = WTPacketsGet retornou uma contagem de pacotes inválida.
+WTPacketsGet 队列持续溢出 = A fila de WTPacketsGet continua excedendo a capacidade.
+WTEnable 失败 = Falha em WTEnable.
+WTOverlap 失败 = Falha em WTOverlap.
+
+# ui/config.rs
+{width} × {height} - {dpi}ppi = {width} × {height} - {dpi} ppi
+便签薄1 = Paleta de mistura 1
+色板1 = Amostras 1
+设置文件无法读取或超过 16 MiB，未覆盖原文件 = Não foi possível ler o arquivo de configurações ou ele excede 16 MiB. O arquivo original foi preservado.
+设置集合超过数量限制，未覆盖原文件 = As configurações contêm entradas demais. O arquivo original foi preservado.
+设置超过 16 MiB，未覆盖原文件 = As configurações excedem 16 MiB. O arquivo original foi preservado.
+
+# xform/worker.rs
+变换范围过大，无法预览（确定时也将被拒绝），请选择较小的区域 = A área de transformação é grande demais para visualizar ou aplicar. Selecione uma área menor.
+
+# == 工具格子的短名（格子最多 8 个半角字符；别处仍用全称） ==
+格子|喷枪 = Aerógr.
+格子|水彩笔 = Aquarela
+格子|选区笔 = Can.sel.
+格子|选区擦 = Bor.sel.
+格子|渐变 = Degradê
+格子|特效笔 = Efeito
+格子|二值笔 = Can.bin.
+格子|二值橡皮擦 = Bor.bin.
+格子|二值描线笔 = Can.bin.
+格子|二值修正液 = Bor.bin.
+格子|修改线 = Traço
+格子|改颜色 = Cor
+格子|二值曲线 = Cur.bin.
+格子|二值折线 = Lin.bin.
+格子|创建路径 = Criar
+格子|编辑路径 = Editar
+格子|像素画 = Pixel
+格子|散布 = Disper.
+标签页|画具风 = Arte
+格子|铅笔 = Lápis
+格子|模糊 = Desfoque
+格子|马克笔 = Marcador
+格子|油漆桶 = Balde
+标签页|基本 = Básico
+标签页|二值 = Binário
+# == sumi-core / sumi-format 的问题和说明 ==
+内存不足。请缩小处理区域。 = Memória insuficiente. Reduza a área a processar.
+内存不足。重采样后的图层或蒙版过大。 = Memória insuficiente. A camada ou a máscara ficou grande demais após a reamostragem.
+内存不足。预览超过 16777216 像素。 = Memória insuficiente. A prévia tem mais de 16.777.216 pixels.
+内存不足。位图解码需要完整像素缓冲。 = Memória insuficiente. Para decodificar o bitmap, é necessário um buffer que comporte todos os pixels da imagem.
+内存不足。图层实际展开的瓦片超过了解码像素上限。 = Memória insuficiente. Ao descompactar os blocos da camada, o número de pixels excede o limite de decodificação.
+内存不足。合成预览超过了解码像素上限。 = Memória insuficiente. A prévia da imagem mesclada excede o limite de pixels para decodificação.
+画布宽度超出上限（{max} 像素）。 = A largura da tela excede o limite de {max} px.
+画布高度超出上限（{max} 像素）。 = A altura da tela excede o limite de {max} px.
+画布宽度和高度必须大于零。 = A largura e a altura da tela devem ser maiores que zero.
+图层数量将超出上限（{max} 个）。 = O número de camadas excede o limite de {max}.
+每边调整量须在 ±{max} 像素内。 = Cada borda pode ser deslocada em até {max} px em cada direção.
+{format} 格式的宽度及高度必须大于零。 = A largura e a altura de uma imagem no formato {format} devem ser maiores que zero.
+{format} 格式的宽度及高度的上限是 {max} 像素。 = No formato {format}, nem a largura nem a altura da imagem podem ultrapassar {max} px.
+BMP 文件大小超过了 32 位长度字段的上限。 = O tamanho do arquivo BMP excede o valor que pode ser registrado no campo de tamanho de 32 bits.
+图层记录总量超过 256 MiB。 = O tamanho total dos registros das camadas excede 256 MiB.
+“{layer}”有画布外的像素，已保留 = Os pixels da camada “{layer}” que ficam fora da tela foram preservados.
+“{layer}”的{what}未导出 = Os seguintes itens da camada “{layer}” foram omitidos na exportação: {what}
+“{layer}”按像素导出，重新打开后无法再编辑路径或文字 = A camada “{layer}” foi rasterizada na exportação. Ao abrir o arquivo, não será mais possível editar os caminhos nem o texto dessa camada.
+“{layer}”为尺子或 sumi 无法绘制的图层，未导出 = A camada “{layer}” não foi exportada porque é uma régua ou uma camada que o sumi não consegue desenhar.
+跳过 SAI Ver.1 虚拟文件 {path} = O arquivo virtual do SAI Ver.1 foi ignorado: {path}
+无效的 SAI Ver.1 工程：{detail} = O arquivo de projeto do SAI Ver.1 é inválido: {detail}
+跳过文件系统链接 = Um link do sistema de arquivos foi ignorado.
+工具设置不是普通文件 = O arquivo de configurações das ferramentas não é um arquivo comum.
+请先设置素材文件夹。 = Primeiro, defina uma pasta de materiais.
+找不到可用的素材文件夹。 = Não foi possível encontrar uma pasta de materiais que possa ser usada.
+素材“{name}”已存在 = Já existe um material com o nome “{name}”.
+素材分组文件过大。 = O arquivo de grupos de materiais é grande demais.
+素材分组文件损坏：{path} = O arquivo de grupos de materiais está corrompido: {path}
+请输入 1 至 31 个 UTF-16 字符的组名。 = Insira um nome de grupo de 1 a 31 caracteres UTF-16.
+素材分组已满。 = O número máximo de grupos de materiais foi atingido.
+无法修改素材分组：{error} = Não foi possível alterar os grupos de materiais: {error}
+素材分组文件已满。 = O arquivo de grupos de materiais está cheio.
+分组保存失败（{error}），无法恢复 {path}：{undo} = Não foi possível salvar os grupos ({error}). A restauração de {path} também falhou: {undo}
+同名素材分组已存在。 = Já existe um grupo de materiais com esse nome.
+找不到目标素材分组。 = Não foi possível encontrar o grupo de materiais de destino.
+鬃毛素材的尺寸必须为 63 × 63 像素 = O material de cerdas deve medir 63 × 63 pixels.
+素材每边必须在 1 至 1024 像素之间，当前为 {width} × {height} = Cada lado do material deve medir entre 1 e 1024 pixels. O tamanho atual é de {width} × {height} px.
+鬃毛素材需要 1 至 63 个完全不透明的黑色毛点，当前为 {hairs} 个 = O material de cerdas deve conter de 1 a 63 pontos pretos totalmente opacos que indiquem a posição das cerdas. Quantidade atual de pontos: {hairs}.
+散布图案只支持 8 位覆盖率位图，不能使用 ARGB 图像 = Os padrões de dispersão aceitam apenas bitmaps com valores de cobertura de 8 bits. Não é possível usar imagens ARGB.
+鬃毛定义使用不透明的黑色毛点 = A posição das cerdas é definida por pontos pretos opacos.
+请选择带有绘画内容的图层 = Selecione uma camada que contenha um desenho.
+图层没有绘画内容 = Não há nada desenhado na camada.
+素材超出画布范围 = O material está fora dos limites da tela.
+取样范围内没有绘画内容 = Não há nada desenhado na área de amostragem.
+保留的图层像素矩形无效，未保存 = O retângulo de pixels de uma camada preservada é inválido. O arquivo não foi salvo.
+图层“{layer}”的像素块与矩形不一致，未保存：{error} = Os blocos de pixels da camada “{layer}” não correspondem ao retângulo indicado. O arquivo não foi salvo: {error}
+图层“{layer}”的蒙版过大，超出 sumi 可重新打开的上限，未保存 = A máscara da camada “{layer}” é grande demais para que o sumi consiga reabrir o arquivo. O arquivo não foi salvo.
+图层“{layer}”的像素数据过大，超出 sumi 可重新打开的上限，未保存 = A camada “{layer}” tem pixels demais para que o sumi consiga reabrir o arquivo. O arquivo não foi salvo.
+文件目录项超出 sumi 可重新打开的上限，未保存 = O diretório interno do arquivo tem entradas demais para que o sumi consiga reabri-lo. O arquivo não foi salvo.
+图层 {id} 的记录超过 1 MiB，未保存 = O registro da camada {id} excede 1 MiB. O arquivo não foi salvo.
+图层记录总量超过 256 MiB，未保存 = O tamanho total dos registros das camadas excede 256 MiB. O arquivo não foi salvo.
+图层数量超过 {max} 层，未保存 = O número de camadas excede o limite de {max}. O arquivo não foi salvo.
+
+# Default asset names (built-in assets)
+素材名|图画纸 = Papel de desenho
+素材名|画布 = Tela
+素材名|水彩1 = Aquarela 1
+素材名|水彩2 = Aquarela 2
+素材名|渗化 = Difusão
+素材名|渗化和杂色 = Difusão e ruído
+素材名|圆笔 = Redondo
+素材名|平笔 = Chato
+素材名|平面 = Superfície plana
+素材名|水彩洇染 = Mancha de aquarela
+素材名|星 = Estrela
+
+# About window
+关于 sumi(&B) ... = Sobre o sumi(&B) …
+关于 sumi = Sobre o sumi
+可读写 PaintTool SAI 2 文件的绘画软件。 = Um programa de desenho que abre e salva arquivos do PaintTool SAI 2.
+sumi 是独立开发的开源软件，并非 SYSTEMAX 的产品，与 PaintTool SAI 官方无关。 = O sumi é um software livre independente. Não é um produto da SYSTEMAX e não tem relação com o PaintTool SAI.
+以 MIT 许可证发布。以下为 sumi 及其所用第三方代码的许可证。 = Publicado sob a licença MIT. Abaixo estão a licença do sumi e as do código de terceiros que ele usa.
+Rust 库（{count} 个） = Crates de Rust ({count})
+sumi 的许可证 = Licença do sumi
+移植的代码 = Código adaptado
+
+# Crash log
+sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path}，报告问题时可附上该文件。 = O sumi fechou inesperadamente da última vez. Um registro da falha (sem dados pessoais) foi salvo em {path}; é possível anexá-lo ao relatar o problema.
+
+# Importing the same SAI tools again
+{path} 中的 SAI 工具已导入，未重复添加 = As ferramentas do SAI em {path} já foram importadas; nada foi adicionado em duplicidade
+
+# Saving a new name another program took meanwhile
+⚠ 保存期间 {path} 已被其他程序创建，未将其覆盖。请重新保存。 = ⚠ Outro programa criou {path} durante o salvamento; ele não foi substituído. Salve novamente.
+画布背景 = Fundo da tela
+椭圆选区 = Seleção elíptica
+新建形状图层 = Nova camada de formas
+绘制图形 = Desenhar forma
