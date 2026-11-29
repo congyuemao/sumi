@@ -156,6 +156,17 @@ Every file that came from GrazySAI says so in its header, and [THIRD-PARTY-NOTIC
 
 Bug reports and translation fixes are very welcome. For a larger change, please open an issue first so we can talk it through. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## 🔏 Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- Committers and reviewers: [Congyue Mao](https://github.com/congyuemao)
+- Approvers: [Congyue Mao](https://github.com/congyuemao)
+
+Release packages are built from the tagged source by this repository's [GitHub Actions workflow](.github/workflows/build.yml), and every signing request is approved by hand. Signing starts with a release after 1.0.0, once SignPath Foundation accepts the project; 1.0.0 itself is unsigned.
+
+Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
 ## 📜 License
 
 MIT — see [LICENSE](LICENSE). Code adapted from GrazySAI keeps its own MIT notice; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

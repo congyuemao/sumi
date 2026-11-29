@@ -6,6 +6,7 @@ Versions before 1.0.0 were the author's own test builds and were not published.
 
 ## Unreleased
 
+- **Version information**: `sumi.exe` and `sumi-mcp.exe` now carry a product name, version and copyright, shown under Properties → Details.
 - **Fixes**
   - The release zip separates folder names with `/`, as the zip format requires. Some unzip tools other than Windows Explorer used to create files with backslashes in their names.
 

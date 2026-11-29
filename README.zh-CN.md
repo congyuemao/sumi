@@ -156,6 +156,17 @@ GrazySAI 是一款免费、开源的绘画软件，手感与笔刷引擎以 Pain
 
 欢迎报告问题和修正译文。较大的改动请先开 issue 讨论。详见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)。
 
+## 🔏 代码签名政策
+
+免费代码签名由 [SignPath.io](https://about.signpath.io/) 提供，证书由 [SignPath Foundation](https://signpath.org/) 颁发（Free code signing provided by SignPath.io, certificate by SignPath Foundation）。
+
+- 提交者与审核者：[Congyue Mao](https://github.com/congyuemao)
+- 批准者：[Congyue Mao](https://github.com/congyuemao)
+
+发布包由本仓库的 [GitHub Actions 工作流](.github/workflows/build.yml)根据打了标签的源码构建，每一次签名请求都经人工批准。签名从 1.0.0 之后的版本开始，前提是 SignPath Foundation 接受本项目；1.0.0 本身未签名。
+
+隐私：除非用户或安装、操作本程序的人明确要求，本程序不会向其他联网系统传输任何信息。
+
 ## 📜 许可证
 
 本项目采用 MIT 许可证，见 [LICENSE](LICENSE)。移植自 GrazySAI 的代码保留其原有的 MIT 声明，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
