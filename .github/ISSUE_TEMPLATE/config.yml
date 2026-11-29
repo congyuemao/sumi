@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: User guide / 使用说明
+    url: https://github.com/congyuemao/sumi/blob/main/guide/usage.md
+    about: How to use sumi. / sumi 的使用方法。
+  - name: Painting with AI (MCP) / 让 AI 作画
+    url: https://github.com/congyuemao/sumi/blob/main/guide/mcp.md
+    about: Connecting an AI assistant to sumi. / 如何让 AI 助手连接 sumi。

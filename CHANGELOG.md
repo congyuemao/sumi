@@ -4,6 +4,11 @@
 
 Versions before 1.0.0 were the author's own test builds and were not published.
 
+## Unreleased
+
+- **Fixes**
+  - The release zip separates folder names with `/`, as the zip format requires. Some unzip tools other than Windows Explorer used to create files with backslashes in their names.
+
 ## 1.0.0 (2026-11-29)
 
 - **Interface languages**: Simplified Chinese, Traditional Chinese (Taiwan), English, Japanese, Korean, Russian, Ukrainian, German, French, Spanish and Portuguese (Brazil). The default follows the system; change it in Others → Options → Preferences.

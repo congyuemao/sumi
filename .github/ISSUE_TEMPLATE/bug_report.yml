@@ -1,0 +1,63 @@
+name: Bug report / 问题报告
+description: Something does not work as it should. / 软件出现错误或与预期不符。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. English or Chinese are both fine.
+        感谢反馈，用中文或英文填写均可。
+  - type: input
+    id: version
+    attributes:
+      label: sumi version / sumi 版本
+      description: Others → About sumi / 其他 → 关于 sumi
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows version and graphics card / Windows 版本和显卡
+      placeholder: "Windows 11 24H2, NVIDIA RTX 4070"
+    validations:
+      required: true
+  - type: dropdown
+    id: rendering
+    attributes:
+      label: Rendering / 渲染方式
+      description: Others → Options → Environment → Rendering / 其他 → 设置 → 环境 → 渲染
+      options:
+        - Auto / 自动
+        - CPU Only / 仅 CPU
+        - Power Saving (Integrated GPU) / 省电（核显）
+        - High Performance (Dedicated GPU) / 高性能（独显）
+        - Not sure / 不确定
+  - type: input
+    id: tablet
+    attributes:
+      label: Tablet (if any) / 数位板（如有）
+      placeholder: "Wacom Intuos, Windows Ink"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 重现步骤
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened / 预期结果与实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: crash
+    attributes:
+      label: Crash log / 崩溃记录
+      description: |
+        After a crash, attach the newest file in `%LOCALAPPDATA%\sumi\logs\`. User and computer names are already removed from it, but please read it before attaching.
+        软件崩溃后，请附上 `%LOCALAPPDATA%\sumi\logs\` 中最新的文件。文件中的用户名和计算机名已被替换，附上前仍请先阅读一遍。

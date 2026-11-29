@@ -1,0 +1,25 @@
+name: Feature request / 功能建议
+description: Suggest something sumi should do. / 提出希望 sumi 增加或改进的功能。
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        sumi aims to be a focused painting program with a SAI 2-style workflow, not an all-in-one suite. Small features you would use every day fit best.
+        sumi 的定位是专注于绘画、操作方式与 SAI 2 相近的软件，而不是包罗万象的全能软件。最合适的是每天都会用到的小功能。
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? / 你想完成什么？
+      description: Describe the situation, not only the solution. / 请描述使用场景，而不仅是解决办法。
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could sumi help? / 希望 sumi 怎样实现？
+  - type: textarea
+    id: other
+    attributes:
+      label: How do you do it now? / 目前的做法
+      description: In other programs, or a workaround in sumi. / 在其他软件中的做法，或在 sumi 中的变通方法。

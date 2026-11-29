@@ -92,6 +92,19 @@ foreach ($exe in 'sumi.exe', 'sumi-mcp.exe') {
     }
 }
 
-Compress-Archive -Path $stage -DestinationPath $zip
+# Compress-Archive in Windows PowerShell writes '\' into entry names, which
+# the zip format does not allow (other unzip tools then make files named
+# "sumi-1.0.0\guide\mcp.md"); write the entries with '/'.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($file in Get-ChildItem $stage -Recurse -File) {
+        $entry = $file.FullName.Substring($dist.Length + 1).Replace('\', '/')
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+            $archive, $file.FullName, $entry, [IO.Compression.CompressionLevel]::Optimal)
+    }
+} finally {
+    $archive.Dispose()
+}
 $size = (Get-Item $zip).Length
 Write-Host "wrote $zip ($size bytes)"

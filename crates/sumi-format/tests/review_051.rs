@@ -182,7 +182,7 @@ fn review_mask_extension_survives_resave() {
 }
 
 #[test]
-#[ignore = "won't fix: only 0.5.0 recovery sessions with [TS] hard mix / difference layers are affected; a snapshot format generation and migration is not worth it (see docs/review-051-core.md, item 3)"]
+#[ignore = "won't fix: only 0.5.0 recovery sessions with [TS] hard mix / difference layers are affected; a snapshot format generation and migration is not worth it"]
 fn review_legacy_snapshot_blend_keeps_native_tag() {
     use sumi_core::BlendMode;
 
