@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="guide/images/jiangnan-dusk-painting.gif" alt="AI 在 sumi 中逐笔绘制黄昏的江南水乡：挂着红灯笼的白墙民居、石拱桥、乌篷船和垂柳" width="100%">
+<img src="guide/images/jiangnan-dusk-painting.webp" alt="AI 在 sumi 中逐笔绘制黄昏的江南水乡：挂着红灯笼的白墙民居、石拱桥、乌篷船和垂柳" width="100%">
 
 # sumi 墨
 
@@ -107,6 +107,10 @@ sumi 需要 64 位的 Windows 10 或 11。更多内容见[使用说明](guide/us
 ```
 
 使用 `--attach` 并在窗口中勾选 **其他 → 允许 AI 连接** 后，AI 会在你当前打开的画作上作画，你可以实时观看；它的每一次修改都是一个撤销步骤，可以保留，也可以撤回。不加该参数时，AI 使用自己的独立画布。全部工具见 [MCP 使用说明](guide/mcp.zh-CN.md)。
+
+sumi 也登记在 [Glama 的 MCP 服务器目录](https://glama.ai/mcp/servers/congyuemao/sumi)中。
+
+[![sumi 在 Glama 上的 MCP 服务器评分](https://glama.ai/mcp/servers/congyuemao/sumi/badges/score.svg)](https://glama.ai/mcp/servers/congyuemao/sumi)
 
 ## 🛠️ 从源码构建
 

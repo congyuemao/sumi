@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="guide/images/jiangnan-dusk-painting.gif" alt="An AI painting a canal town at dusk in sumi, stroke by stroke: white-walled houses with red lanterns, a stone arch bridge, a covered boat and a willow" width="100%">
+<img src="guide/images/jiangnan-dusk-painting.webp" alt="An AI painting a canal town at dusk in sumi, stroke by stroke: white-walled houses with red lanterns, a stone arch bridge, a covered boat and a willow" width="100%">
 
 # sumi 墨
 
@@ -107,6 +107,10 @@ Point any MCP client — Claude Desktop, Claude Code, Codex and others — at `s
 ```
 
 With `--attach` (and **Others → Allow AI Connections** ticked in the window) the AI paints on the picture you have open while you watch, and every change it makes is an undo step you can keep or take back. Without it, the AI gets a canvas of its own. See [the MCP guide](guide/mcp.md) for every tool.
+
+sumi is also listed in [Glama's MCP server directory](https://glama.ai/mcp/servers/congyuemao/sumi).
+
+[![sumi MCP server on Glama](https://glama.ai/mcp/servers/congyuemao/sumi/badges/score.svg)](https://glama.ai/mcp/servers/congyuemao/sumi)
 
 ## 🛠️ Build from source
 
