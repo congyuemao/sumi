@@ -1,13 +1,15 @@
-# Windows build: checks and tests on every push and pull request; on a
-# version tag (v1.2.3) it also packages the programs with scripts/package.ps1
-# and attaches the zip to a GitHub release draft.
+# Windows build: checks, tests and the package (scripts/package.ps1).
+# It runs on a version tag (v1.2.3), where it also attaches the zip to a
+# GitHub release draft; on pull requests; and by hand (Actions -> build ->
+# Run workflow, or `gh workflow run build.yml --ref main`) to check main
+# before tagging. Ordinary pushes to main do not run it.
 name: build
 
 on:
   push:
-    branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

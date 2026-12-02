@@ -1,7 +1,7 @@
 """The picture at the top of the README, painted stroke by stroke through
 sumi's MCP server (standalone mode, over stdio).
 
-    python -I scripts/paint_readme.py <sumi-mcp.exe> <output folder> [stage]
+    python -I scripts/paint_readme.py <sumi-mcp.exe> <output folder> [stage] [--frames]
 
 Every mark is a real brush stroke from sumi's engine (watercolor, brush,
 pencil, airbrush and eraser with round tips); no picture is pasted in. The
@@ -9,6 +9,9 @@ server runs with a fresh, throw-away profile in the output folder, so only
 sumi's own materials could be used, and this picture uses none of them.
 `stage` 3 paints only the sun and the hills, 6 everything; both write
 stage<N>.png. Without it the result is stage99.png plus sumi-ink.sai2.
+`--frames` also exports frames/NNNN.png as the strokes go down (a few per
+batch, so big washes show one by one); scripts/make_demo_gif.py turns them
+into the README animation. The finished picture is the same either way.
 """
 import json
 import math
@@ -18,8 +21,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-exe, out = str(Path(sys.argv[1]).resolve()), Path(sys.argv[2]).resolve()
-stage = int(sys.argv[3]) if len(sys.argv) > 3 else 99
+frames = "--frames" in sys.argv
+argv = [a for a in sys.argv if a != "--frames"]
+exe, out = str(Path(argv[1]).resolve()), Path(argv[2]).resolve()
+stage = int(argv[3]) if len(argv) > 3 else 99
 out.mkdir(parents=True, exist_ok=True)
 env = os.environ.copy()
 for k, sub in (("APPDATA", "Roaming"), ("LOCALAPPDATA", "Local")):
@@ -65,9 +70,19 @@ def tool(tool_name, /, **args):
         return txt
 
 
+frame_no = 0
+
+
 def apply(cmds, brushes=None):
-    for i in range(0, len(cmds), 150):
-        tool("apply_commands", commands=cmds[i:i + 150], brushes=brushes or {})
+    global frame_no
+    # Every command is one stroke; how they are batched does not change the picture.
+    step = 150 if not frames else max(1, math.ceil(len(cmds) / min(8, len(cmds))))
+    for i in range(0, len(cmds), step):
+        tool("apply_commands", commands=cmds[i:i + step], brushes=brushes or {})
+        if frames:
+            frame_no += 1
+            (out / "frames").mkdir(exist_ok=True)
+            tool("export_png", path=str(out / "frames" / f"{frame_no:04d}.png"))
 
 
 send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -327,6 +342,8 @@ if stage >= 6:
     tool("add_text", text="墨", x=sx + 9, y=sy + 5, size=56, color="#f3eee2", font="KaiTi")
 
 tool("export_png", path=str(out / f"stage{stage}.png"))
+if frames:
+    tool("export_png", path=str(out / "frames" / f"{frame_no + 1:04d}.png"))
 if stage >= 99:
     tool("save_file", path=str(out / "sumi-ink.sai2"))
 proc.terminate()

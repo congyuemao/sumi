@@ -76,6 +76,9 @@ foreach ($doc in 'README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'CHANGELOG.zh-C
     Copy-Item (Join-Path $root $doc) $stage
 }
 Copy-Item (Join-Path $root 'guide') (Join-Path $stage 'guide') -Recurse
+# The README pictures (demo GIF, paintings) stay on GitHub: they would add
+# megabytes to the download, and the guide pages do not use them.
+Remove-Item (Join-Path $stage 'guide/images') -Recurse
 
 # Every crate compiled into the programs must have its license text.
 Invoke-Checked $python @('-I', 'scripts/third_party_licenses.py',

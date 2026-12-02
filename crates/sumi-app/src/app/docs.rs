@@ -545,7 +545,7 @@ impl App {
     /// Make view `index` the active one. Used internally even while a close
     /// prompt is progressing. Another view of the same document keeps the
     /// document's state, textures and display caches as they are.
-    pub(super) fn activate_doc(&mut self, index: usize) {
+    pub(crate) fn activate_doc(&mut self, index: usize) {
         self.finish_text(true);
         if index == self.active {
             return;

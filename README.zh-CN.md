@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="guide/images/ink-landscape.png" alt="在 sumi 中绘制的水墨山水：云雾中的群山、一轮红日、深色山丘上的松树、三只飞鸟和一枚红色印章" width="100%">
+<img src="guide/images/jiangnan-dusk-painting.gif" alt="AI 在 sumi 中逐笔绘制黄昏的江南水乡：挂着红灯笼的白墙民居、石拱桥、乌篷船和垂柳" width="100%">
 
 # sumi 墨
 
@@ -20,7 +20,9 @@
 </div>
 
 > [!NOTE]
-> 上面这幅画**由 AI 通过 sumi 内置的 MCP 服务器，在 sumi 中逐笔绘制**：远山用水彩笔晕染，山坡用干笔皴擦，云雾用橡皮擦出，松树以浓墨勾写，没有粘贴任何现成的图片。AI 编写的绘制脚本见 [`scripts/paint_readme.py`](scripts/paint_readme.py)，运行该脚本即可看到同一幅画逐步成形。
+> 上面的动图是 **AI 通过 sumi 内置的 MCP 服务器，在 sumi 中逐笔作画**的过程。AI 先按一点透视布置场景，再像画手一样作画：在有色底上打草稿，大笔铺出天空和水面，再顺着形体一笔笔画出墙面、屋顶和倒影，然后是窗户、灯笼、乌篷船和垂柳，最后加上光影；每画完一部分都查看画面、改正问题。全程只用 sumi 自带的圆头笔刷，没有粘贴任何现成的图片，每一帧都由 sumi 自己导出。AI 编写的绘制脚本见 [`scripts/paint_jiangnan.py`](scripts/paint_jiangnan.py)，运行该脚本即可看到同一幅画逐步成形（[静态大图](guide/images/jiangnan-dusk.png)；更早、更简单的一幅：[水墨山水](guide/images/ink-landscape.png)）。
+
+<img src="guide/images/sumi-window-zh.png" alt="打开着江南水乡画作的 sumi 窗口：左侧是导航器、图层面板、色轮、工具栏和笔刷设置，右侧是画布" width="100%">
 
 ## ✨ 为什么选择 sumi
 

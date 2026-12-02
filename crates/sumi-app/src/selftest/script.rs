@@ -9,6 +9,13 @@ pub(super) fn script() -> Vec<Step> {
         s.push(Step::Finish);
         return s;
     }
+    // `SUMI_SELFTEST_ONLY=showcase SUMI_SHOWCASE=<file>`: open the file and
+    // take a window screenshot in Chinese and in English (README pictures)
+    if std::env::var_os("SUMI_SELFTEST_ONLY").is_some_and(|v| v == "showcase") {
+        showcase(&mut s);
+        s.push(Step::Finish);
+        return s;
+    }
     migrate::first_run(&mut s);
     basic_tool_defaults(&mut s);
     mcp_attach(&mut s);
@@ -625,4 +632,54 @@ pub(super) fn click(s: &mut Vec<Step>, p: Pos2, m: Modifiers) {
 pub(super) fn keys(s: &mut Vec<Step>, k: Key, m: Modifiers) {
     s.push(Step::Keys(vec![(k, m)]));
     s.push(Step::Wait);
+}
+
+fn showcase(s: &mut Vec<Step>) {
+    s.push(Step::Do(|app| {
+        let path = std::env::var_os("SUMI_SHOWCASE").map(PathBuf::from);
+        check("SUMI_SHOWCASE names a file", path.is_some(), "not set");
+        if let Some(path) = path {
+            app.open_path(&path);
+        }
+    }));
+    s.extend((0..60).map(|_| Step::Wait));
+    s.push(Step::Do(|app| {
+        // only the opened file: close the blank start-up canvas
+        app.activate_doc(0);
+        app.run_pending(crate::app::Pending::CloseDoc);
+        check(
+            "showcase file is the only canvas",
+            app.doc_count() == 1,
+            app.doc_count(),
+        );
+        let painting = app
+            .editor
+            .document()
+            .layer_infos()
+            .into_iter()
+            .find(|l| l.name == "painting")
+            .map(|l| l.id);
+        if let Some(id) = painting {
+            app.set_active(id, false);
+        }
+    }));
+    s.extend((0..30).map(|_| Step::Wait));
+    s.push(Step::WaitGpu);
+    for lang in [0, 1] {
+        s.push(Step::Do(match lang {
+            0 => |app: &mut App| {
+                crate::i18n::set_lang(crate::i18n::Lang::Zh);
+                app.status.clear();
+            },
+            _ => |app: &mut App| {
+                crate::i18n::set_lang(crate::i18n::Lang::En);
+                app.status.clear();
+            },
+        }));
+        s.extend((0..20).map(|_| Step::Wait));
+        s.push(Step::Screenshot(
+            ["showcase-zh.png", "showcase-en.png"][lang],
+        ));
+    }
+    s.push(Step::Do(|_| crate::i18n::set_lang(crate::i18n::Lang::Zh)));
 }

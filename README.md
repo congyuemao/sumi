@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="guide/images/ink-landscape.png" alt="An ink-wash landscape painted in sumi: misty mountains, a red sun, a pine on a dark hill, three birds and a red seal" width="100%">
+<img src="guide/images/jiangnan-dusk-painting.gif" alt="An AI painting a canal town at dusk in sumi, stroke by stroke: white-walled houses with red lanterns, a stone arch bridge, a covered boat and a willow" width="100%">
 
 # sumi 墨
 
@@ -20,7 +20,9 @@
 </div>
 
 > [!NOTE]
-> The picture above was painted **in sumi, one brush stroke at a time, by an AI** talking to sumi's built-in MCP server: watercolor washes for the hills, dry strokes down the slopes, an eraser for the mist, ink for the pine. Nothing was pasted in. The script it wrote is [`scripts/paint_readme.py`](scripts/paint_readme.py) — run it and watch the same picture appear.
+> What you see above is **an AI painting in sumi, one stroke at a time**, through sumi's built-in MCP server. It laid the scene out in one-point perspective, then painted it the way a painter does: a construction sketch on a toned ground, the sky and water in broad strokes, then every wall, roof and reflection covered stroke by stroke along its form, the windows, lanterns, boat and willow, and last the light — looking at the canvas between the parts and fixing what was wrong. Only sumi's own round brushes; nothing was pasted in, and every frame was exported by sumi itself. The script it wrote is [`scripts/paint_jiangnan.py`](scripts/paint_jiangnan.py) — run it and watch the same picture appear ([still image](guide/images/jiangnan-dusk.png); an earlier, simpler one: [ink landscape](guide/images/ink-landscape.png)).
+
+<img src="guide/images/sumi-window-en.png" alt="The sumi window with the canal-town painting open: navigator, layer panel, color wheel, tool grid and brush settings on the left, the canvas on the right" width="100%">
 
 ## ✨ Why sumi
 
