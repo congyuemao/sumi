@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sumi – a free painting program for Windows</title>
+<meta name="description" content="sumi is a free, open-source painting program for Windows with a SAI 2-style workflow. It opens and saves .sai2 files, and AI assistants can paint in it through its built-in MCP server.">
+<link rel="alternate" hreflang="zh-CN" href="zh/">
+<link rel="stylesheet" href="style.css">
+<meta property="og:title" content="sumi – a free painting program for Windows">
+<meta property="og:description" content="A SAI 2-style workflow, .sai2 files, and a brush an AI can hold.">
+<meta property="og:image" content="https://congyuemao.github.io/sumi/media/painting-still.jpg">
+<meta property="og:url" content="https://congyuemao.github.io/sumi/">
+<meta property="og:type" content="website">
+<link rel="canonical" href="https://congyuemao.github.io/sumi/">
+</head>
+<body>
+<header class="stage">
+  <div class="wrap stage-bar">
+    <p class="wordmark">sumi<span class="han" lang="zh">墨</span></p>
+    <a href="zh/" hreflang="zh-CN" lang="zh-CN">简体中文</a>
+  </div>
+  <figure class="painting">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="media/painting-still.jpg">
+      <img src="media/painting.webp" width="1280" height="720" alt="A canal town at dusk appearing stroke by stroke: white-walled houses with red lanterns, a stone arch bridge, a covered boat and a willow">
+    </picture>
+    <figcaption>An AI painted this in sumi, one stroke at a time, through sumi’s built-in MCP server. It used only sumi’s own round brushes and pasted nothing in. <a href="https://github.com/congyuemao/sumi/blob/main/scripts/paint_jiangnan.py">The script it wrote</a> paints the same picture again.</figcaption>
+  </figure>
+</header>
+
+<main>
+  <section class="wrap intro">
+    <h1 class="lede">A free painting program for Windows with a SAI 2-style workflow. It opens and saves .sai2 files, and an AI can paint in it.</h1>
+    <div class="actions">
+      <a class="download" href="https://github.com/congyuemao/sumi/releases/latest">Download for Windows</a>
+      <a href="https://github.com/congyuemao/sumi">Source code on GitHub</a>
+    </div>
+    <p class="fine">For 64-bit Windows 10 and 11. sumi comes as one zip of about 20 MB: unzip it and run <code>sumi.exe</code>. No installer, no account, and it never goes online.</p>
+  </section>
+
+  <figure class="window">
+    <img src="media/window-en.webp" width="1600" height="960" loading="lazy" alt="The sumi window with the canal town open: navigator, layers, color wheel, tools and brush settings on the left, the canvas on the right">
+    <figcaption>The interface comes in eleven languages and follows your system language.</figcaption>
+  </figure>
+
+  <section class="wrap points" aria-label="What sumi offers">
+    <div>
+      <h2>Your hands already know it</h2>
+      <p>The panels, tool grid, brush settings, stabilizer and shortcuts work the way SAI 2 users expect. Open your .sai2 files and keep painting. On the first start sumi offers to import your SAI tools and materials; it only reads them.</p>
+    </div>
+    <div>
+      <h2>An AI can hold the brush</h2>
+      <p>A built-in MCP server with 77 tools lets Claude, Codex and other AI assistants make canvases, paint strokes, manage layers and save files, on a canvas of their own or on the picture you have open while you watch.</p>
+    </div>
+    <div>
+      <h2>Your work is not lost</h2>
+      <p>Every step is written to disk as you paint. If sumi crashes, the picture comes back with its undo history, and .sai2 files saved by sumi keep their undo history when you open them again.</p>
+    </div>
+    <div>
+      <h2>Light and quick</h2>
+      <p>Layers are composited on every CPU core, and the optional GPU display is used when it is faster on your machine. sumi also reads and writes PSD and PSB, opens SAI Ver.1 files and exports PNG, JPEG, BMP and TGA.</p>
+    </div>
+  </section>
+
+  <section class="wrap ai">
+    <h2>Let an AI paint</h2>
+    <p>Point any MCP client at <code>sumi-mcp.exe</code>:</p>
+<pre><code>{
+  "mcpServers": {
+    "sumi": {
+      "command": "C:\\path\\to\\sumi-mcp.exe",
+      "args": ["--attach"]
+    }
+  }
+}</code></pre>
+    <p>With <code>--attach</code>, and AI connections allowed in the window, the AI paints on the picture you have open, and each change it makes is one step you can undo. The <a href="https://github.com/congyuemao/sumi/blob/main/guide/mcp.md">MCP guide</a> lists every tool and shows the settings for other clients.</p>
+  </section>
+
+  <section class="wrap get">
+    <h2>Before you download</h2>
+    <p>sumi is not code-signed yet, so Windows SmartScreen may say “Windows protected your PC” the first time you run it. Click “More info”, then “Run anyway”. Download sumi only from its <a href="https://github.com/congyuemao/sumi/releases">GitHub releases page</a>.</p>
+    <p>sumi is free and open source under the MIT license. It is an independent project and is not affiliated with SYSTEMAX. Much of its code comes from <a href="https://github.com/grazyping/GrazySAI">GrazySAI</a>, with thanks to its author.</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Made by Congyue Mao. <a href="https://github.com/congyuemao/sumi/blob/main/guide/usage.md">User guide</a>, <a href="https://github.com/congyuemao/sumi/blob/main/CHANGELOG.md">changelog</a>, <a href="https://github.com/congyuemao/sumi/issues">report a problem</a>.</p>
+</footer>
+</body>
+</html>

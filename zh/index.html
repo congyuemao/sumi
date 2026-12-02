@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sumi 墨：免费的 Windows 绘画软件</title>
+<meta name="description" content="sumi 是一款免费、开源的 Windows 绘画软件，采用 SAI 2 风格的操作方式，可打开和保存 .sai2 文件，AI 助手还能通过内置的 MCP 服务器在其中作画。">
+<link rel="alternate" hreflang="en" href="../">
+<link rel="stylesheet" href="../style.css">
+<meta property="og:title" content="sumi 墨：免费的 Windows 绘画软件">
+<meta property="og:description" content="SAI 2 风格的操作，能读写 .sai2，AI 也能拿起画笔。">
+<meta property="og:image" content="https://congyuemao.github.io/sumi/media/painting-still.jpg">
+<meta property="og:url" content="https://congyuemao.github.io/sumi/zh/">
+<meta property="og:type" content="website">
+<link rel="canonical" href="https://congyuemao.github.io/sumi/zh/">
+</head>
+<body>
+<header class="stage">
+  <div class="wrap stage-bar">
+    <p class="wordmark" lang="en">sumi<span class="han" lang="zh-CN">墨</span></p>
+    <a href="../" hreflang="en" lang="en">English</a>
+  </div>
+  <figure class="painting">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="../media/painting-still.jpg">
+      <img src="../media/painting.webp" width="1280" height="720" alt="黄昏的江南水乡逐笔成形：挂着红灯笼的白墙民居、石拱桥、乌篷船和垂柳">
+    </picture>
+    <figcaption>这幅画由 AI 通过 sumi 内置的 MCP 服务器，在 sumi 中一笔一笔画成。全程只用 sumi 自带的圆头笔刷，没有粘贴任何现成的图片。运行 <a href="https://github.com/congyuemao/sumi/blob/main/scripts/paint_jiangnan.py">AI 编写的绘制脚本</a>，可以看到同一幅画再次逐步成形。</figcaption>
+  </figure>
+</header>
+
+<main>
+  <section class="wrap intro">
+    <h1 class="lede">免费的 Windows 绘画软件，采用 SAI 2 风格的操作方式，可打开和保存 .sai2 文件，AI 也能在其中作画。</h1>
+    <div class="actions">
+      <a class="download" href="https://github.com/congyuemao/sumi/releases/latest">下载 Windows 版</a>
+      <a href="https://github.com/congyuemao/sumi">GitHub 上的源代码</a>
+    </div>
+    <p class="fine">适用于 64 位 Windows 10 和 11。sumi 是一个约 20 MB 的压缩包，解压后运行 <code>sumi.exe</code> 即可，无需安装，无需账号，也从不联网。</p>
+  </section>
+
+  <figure class="window">
+    <img src="../media/window-zh.webp" width="1600" height="960" loading="lazy" alt="打开着江南水乡画作的 sumi 窗口：左侧是导航器、图层、色轮、工具和笔刷设置，右侧是画布">
+    <figcaption>界面提供 11 种语言，默认跟随系统语言。</figcaption>
+  </figure>
+
+  <section class="wrap points" aria-label="sumi 的特点">
+    <div>
+      <h2>上手即熟悉</h2>
+      <p>面板、工具格子、笔刷设置、手抖修正和快捷键，都符合 SAI 2 用户的习惯。原有的 .sai2 文件可以直接打开，接着画下去。首次启动时，sumi 会询问是否导入 SAI 的工具和素材，只读取，不修改。</p>
+    </div>
+    <div>
+      <h2>AI 可以拿起画笔</h2>
+      <p>内置的 MCP 服务器提供 77 个工具。Claude、Codex 等 AI 助手可以新建画布、绘制笔画、管理图层、保存文件；既可以在自己的画布上画，也可以在你正在打开的画作上画，你可以在一旁观看。</p>
+    </div>
+    <div>
+      <h2>作品不会丢失</h2>
+      <p>绘制的每一步都会实时写入磁盘。软件崩溃后，画作可以连同撤销历史一起恢复；用 sumi 保存的 .sai2 文件再次打开时，仍可撤销之前的操作。</p>
+    </div>
+    <div>
+      <h2>轻快</h2>
+      <p>图层合成在全部 CPU 核心上并行进行，可选的 GPU 显示在更快时才会启用。sumi 还能读写 PSD 和 PSB，打开 SAI Ver.1 的文件，导出 PNG、JPEG、BMP 和 TGA。</p>
+    </div>
+  </section>
+
+  <section class="wrap ai">
+    <h2>让 AI 作画</h2>
+    <p>在任意 MCP 客户端中配置 <code>sumi-mcp.exe</code>：</p>
+<pre><code>{
+  "mcpServers": {
+    "sumi": {
+      "command": "C:\\path\\to\\sumi-mcp.exe",
+      "args": ["--attach"]
+    }
+  }
+}</code></pre>
+    <p>使用 <code>--attach</code> 并在窗口中允许 AI 连接后，AI 会在你当前打开的画作上作画，它的每一次修改都是一个可以撤销的步骤。<a href="https://github.com/congyuemao/sumi/blob/main/guide/mcp.zh-CN.md">MCP 使用说明</a>列出了全部工具，以及其他客户端的配置方法。</p>
+  </section>
+
+  <section class="wrap get">
+    <h2>下载之前</h2>
+    <p>sumi 目前还没有代码签名，首次运行时 Windows SmartScreen 可能提示“Windows 已保护你的电脑”。请点击“更多信息”，再点击“仍要运行”。请只从 <a href="https://github.com/congyuemao/sumi/releases">GitHub 的发布页面</a>下载 sumi。</p>
+    <p>sumi 免费开源，采用 MIT 许可证。本项目是独立项目，与 SYSTEMAX 无关。sumi 的大量代码来自 <a href="https://github.com/grazyping/GrazySAI">GrazySAI</a>，在此感谢其作者。</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>作者 Congyue Mao。<a href="https://github.com/congyuemao/sumi/blob/main/guide/usage.zh-CN.md">使用说明</a>、<a href="https://github.com/congyuemao/sumi/blob/main/CHANGELOG.zh-CN.md">更新日志</a>、<a href="https://github.com/congyuemao/sumi/issues">报告问题</a>。</p>
+</footer>
+</body>
+</html>
