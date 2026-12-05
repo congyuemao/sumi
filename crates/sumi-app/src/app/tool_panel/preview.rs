@@ -106,9 +106,10 @@ impl App {
             linework,
             assets_generation: sumi_core::texture::generation(),
             paper: self
+                .doc
                 .editor
                 .document()
-                .layer(self.active_layer)
+                .layer(self.doc.active_layer)
                 .ok()
                 .and_then(|l| l.props.paper.clone()),
             size: [
@@ -117,7 +118,7 @@ impl App {
                     .clamp(1.0, 600.0) as usize,
                 51,
             ],
-            selection_pen: self.sel_pen,
+            selection_pen: self.tool.selection_pen(),
         };
         if self
             .tool_ui

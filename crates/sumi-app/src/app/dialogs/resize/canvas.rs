@@ -23,13 +23,13 @@ const ANCHORS: [Anchor; 9] = [
 
 impl App {
     pub(in crate::app::dialogs) fn canvas_size_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut d) = self.canvas_dlg.take() else {
+        let Some(mut d) = self.doc.canvas_dlg.take() else {
             return;
         };
         let m = self.metrics;
         let s = m.scale;
         let q = |v: f32| (v * s).round();
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let (ow, oh) = (doc.width, doc.height);
         let before = PrintFields::for_doc(doc);
         let e = dlg::left_labels(
@@ -297,7 +297,7 @@ impl App {
                 if d.edge_text.iter().any(|s| edge_value(s).is_none())
                     || doc.extended_canvas_size(left, top, right, bottom).is_none()
                 {
-                    self.canvas_dlg = Some(d);
+                    self.doc.canvas_dlg = Some(d);
                 } else if d.edges != [0; 4] {
                     self.apply(Command::ExtendCanvas {
                         left,
@@ -316,7 +316,7 @@ impl App {
                 self.commit_canvas_size(size, &d.print);
             }
             Some(Answer::Cancel) => {}
-            None => self.canvas_dlg = Some(d),
+            None => self.doc.canvas_dlg = Some(d),
         }
     }
 }

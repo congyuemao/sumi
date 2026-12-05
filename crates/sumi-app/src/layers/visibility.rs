@@ -12,7 +12,8 @@ pub struct Visibility {
 
 impl App {
     pub fn visibility_folder(&self, id: LayerId) -> Option<LayerId> {
-        self.editor
+        self.doc
+            .editor
             .document()
             .layer_infos()
             .iter()
@@ -28,17 +29,17 @@ impl App {
 
     pub fn mark_visibility(&mut self, id: LayerId) {
         if let Some(folder) = self.visibility_folder(id)
-            && !self.visibility.marked.remove(&folder)
+            && !self.doc.visibility.marked.remove(&folder)
         {
-            self.visibility.marked.insert(folder);
+            self.doc.visibility.marked.insert(folder);
         }
     }
 
     pub fn marked_visibility_folder(&self) -> Option<LayerId> {
-        let infos = self.editor.document().layer_infos();
-        let mut next = self.visibility_folder(self.active_layer);
+        let infos = self.doc.editor.document().layer_infos();
+        let mut next = self.visibility_folder(self.doc.active_layer);
         while let Some(id) = next {
-            if self.visibility.marked.contains(&id) {
+            if self.doc.visibility.marked.contains(&id) {
                 return Some(id);
             }
             next = infos.iter().find(|i| i.id == id).and_then(|i| i.parent);
@@ -50,7 +51,7 @@ impl App {
         if self.busy() {
             return;
         }
-        if let Ok(layer) = self.editor.document().layer(id) {
+        if let Ok(layer) = self.doc.editor.document().layer(id) {
             let value = !layer.props.visible;
             self.apply(visible_command(id, value));
         }
@@ -59,6 +60,7 @@ impl App {
     pub fn show_layer_alone(&mut self, id: LayerId) {
         if self.busy()
             || !self
+                .doc
                 .editor
                 .document()
                 .layer(id)
@@ -66,14 +68,14 @@ impl App {
         {
             return;
         }
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let before: Vec<_> = doc
             .layer_infos()
             .iter()
             .filter(|i| i.vector != Some(sumi_core::VectorKind::SymmetryRuler))
             .map(|i| (i.id, i.visible))
             .collect();
-        let restore = self.visibility.alone.take();
+        let restore = self.doc.visibility.alone.take();
         let values = if let Some((_, saved)) = restore.filter(|(target, _)| *target == id) {
             saved
         } else {
@@ -90,14 +92,14 @@ impl App {
                     )
                 })
                 .collect();
-            self.visibility.alone = Some((id, before.clone()));
+            self.doc.visibility.alone = Some((id, before.clone()));
             values
         };
         // Every applied batch advances state_id; undo/redo also breaks merging.
         // This stays distinct even after replaying a saved history in a new
         // process. The high bit separates these keys from sliders and pen edits.
         // Editor chains all reverts, including changes to different layers.
-        let key = (1 << 63) | self.editor.state_id();
+        let key = (1 << 63) | self.doc.editor.state_id();
         for (layer, visible) in values {
             if before.iter().any(|&(i, v)| i == layer && v != visible) {
                 self.apply_merging(visible_command(layer, visible), key);

@@ -90,14 +90,14 @@ fn rotate_steps(s: &mut Vec<Step>) {
                 s.turn += 1;
                 s.turn
             });
-            if let Some(t) = app.transform.as_mut() {
+            if let Some(t) = app.doc.transform.as_mut() {
                 t.drag = Some((crate::xform::Handle::Rotate, pos2(0.0, 0.0)));
                 t.set_angle(f64::from(step) * 0.015);
             }
         }));
     }
     s.push(Step::Do(|app| {
-        if let Some(t) = app.transform.as_mut() {
+        if let Some(t) = app.doc.transform.as_mut() {
             t.drag = None;
         }
     }));
@@ -157,14 +157,14 @@ fn session(s: &mut Vec<Step>) {
         app.gpu_display.capture = false;
         app.open_path(std::path::Path::new(&path));
         // the layer with the most tiles is the one moved below
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         if let Some(layer) = doc
             .walk()
             .into_iter()
             .filter(|l| l.is_raster() && l.props.visible)
             .max_by_key(|l| l.tiles.len())
         {
-            app.active_layer = layer.id;
+            app.doc.active_layer = layer.id;
         }
         app.frame_log = Some(Default::default());
     }));
@@ -196,8 +196,9 @@ fn session(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| mark(app, "zoom")));
     for _ in 0..6 {
         s.push(Step::Do(|app| {
-            let layer = app.active_layer;
+            let layer = app.doc.active_layer;
             let visible = app
+                .doc
                 .editor
                 .document()
                 .layer(layer)
@@ -281,7 +282,7 @@ fn session(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         mark(app, "undo");
         use crate::gpu_display::Work;
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         println!(
             "SESSION_TIMING canvas={}x{} layers={} auto_ms_per_tile(cpu,gpu) plain={:?} {:?} preview={:?} {:?}",
             doc.width,

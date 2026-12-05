@@ -28,6 +28,17 @@ impl Chord {
         }
     }
 
+    /// The modifiers to match this chord with egui. Only `ctrl`: egui sets
+    /// `command` along with it on Windows, but a match does not need it.
+    pub fn modifiers(&self) -> egui::Modifiers {
+        egui::Modifiers {
+            ctrl: self.ctrl,
+            shift: self.shift,
+            alt: self.alt,
+            ..Default::default()
+        }
+    }
+
     pub fn egui_key(&self) -> Option<egui::Key> {
         egui::Key::from_name(&self.key)
     }

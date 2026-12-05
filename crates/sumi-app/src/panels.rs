@@ -83,7 +83,7 @@ pub fn tool_panel(app: &mut App, ui: &mut egui::Ui) {
             };
             let label = RichText::new(tool.name()).size(14.0);
             if ui
-                .selectable_label(app.canvas_tool == Some(tool), label)
+                .selectable_label(app.tool.canvas() == Some(tool), label)
                 .on_hover_text(hint)
                 .clicked()
             {
@@ -99,7 +99,7 @@ pub fn tool_panel(app: &mut App, ui: &mut egui::Ui) {
                 None => tr("快捷键 无（X 用于交换颜色）").into(),
             };
             let label = RichText::new(tool_name(tool)).size(15.0);
-            let on = app.canvas_tool.is_none() && app.tool == tool;
+            let on = app.tool.canvas().is_none() && app.tool.brush() == tool;
             if ui.selectable_label(on, label).on_hover_text(hint).clicked() {
                 app.set_brush_tool(tool);
             }
@@ -107,7 +107,7 @@ pub fn tool_panel(app: &mut App, ui: &mut egui::Ui) {
     });
     ui.separator();
 
-    if app.canvas_tool.is_none() {
+    if app.tool.canvas().is_none() {
         brush_section(app, ui);
     }
     canvas_tool_options(app, ui);
@@ -116,11 +116,11 @@ pub fn tool_panel(app: &mut App, ui: &mut egui::Ui) {
 /// Options of the move / selection / wand / bucket / picker tools and the
 /// transform in progress (egui widgets until they get SAI's look).
 pub fn canvas_tool_options(app: &mut App, ui: &mut egui::Ui) {
-    if app.transform.is_some() {
+    if app.doc.transform.is_some() {
         transform_section(app, ui);
         ui.separator();
     }
-    match app.canvas_tool {
+    match app.tool.canvas() {
         Some(CanvasTool::Text) => {
             let (_, area) =
                 ui.allocate_space(egui::vec2(ui.available_width(), 150.0 * app.metrics.scale));
@@ -191,7 +191,7 @@ fn resample_combo(ui: &mut egui::Ui, id: &str, mode: &mut Mode) {
 
 fn transform_section(app: &mut App, ui: &mut egui::Ui) {
     ui.label(RichText::new(tr("变换")).strong().size(15.0));
-    let current = app.transform.as_ref().map(|t| t.kind());
+    let current = app.doc.transform.as_ref().map(|t| t.kind());
     ui.horizontal_wrapped(|ui| {
         for kind in XformKind::ALL {
             if ui
@@ -215,7 +215,7 @@ fn transform_section(app: &mut App, ui: &mut egui::Ui) {
                     .add(Slider::new(&mut app.perspective, 0.0..=100.0))
                     .on_hover_text(tr("0＝双线性变形（默认），100＝透视"))
                     .changed()
-                    && let Some(t) = app.transform.as_mut()
+                    && let Some(t) = app.doc.transform.as_mut()
                 {
                     t.perspective = f64::from(app.perspective / 100.0);
                     t.dirty = true;
@@ -246,7 +246,7 @@ fn transform_section(app: &mut App, ui: &mut egui::Ui) {
                 ui.end_row();
                 // a new grid size or kind restarts an untouched grid
                 let (size, kind) = (app.grid_size, app.grid_kind);
-                if let Some(t) = app.transform.as_mut()
+                if let Some(t) = app.doc.transform.as_mut()
                     && let Some(g) = &t.grid
                     && (g.cols, g.rows, g.kind) != (size.0, size.1, kind)
                     && t.untouched()
@@ -305,7 +305,7 @@ fn move_section(app: &mut App, ui: &mut egui::Ui) {
 }
 
 fn selection_section(app: &mut App, ui: &mut egui::Ui) {
-    match app.canvas_tool {
+    match app.tool.canvas() {
         Some(CanvasTool::Rect) => ui.label(tr("拖动选择矩形；单击取消选择")),
         Some(CanvasTool::Lasso) => ui.label(tr(
             "拖动以圈选，或逐点单击；双击、按 Enter 或单击起点闭合，按 Esc 放弃",
@@ -425,7 +425,7 @@ fn bucket_section(app: &mut App, ui: &mut egui::Ui) {
 }
 
 fn brush_section(app: &mut App, ui: &mut egui::Ui) {
-    let tool = app.tool;
+    let tool = app.tool.brush();
     if tool != ToolKind::Eraser {
         color_row(app, ui);
     }
@@ -563,7 +563,7 @@ fn brush_section(app: &mut App, ui: &mut egui::Ui) {
 }
 
 pub fn open_warnings_window(app: &mut App, ctx: &egui::Context) {
-    if app.open_warnings.is_empty() {
+    if app.doc.open_warnings.is_empty() {
         return;
     }
     let mut open = true;
@@ -576,12 +576,12 @@ pub fn open_warnings_window(app: &mut App, ctx: &egui::Context) {
             egui::ScrollArea::vertical()
                 .max_height(300.0)
                 .show(ui, |ui| {
-                    for w in &app.open_warnings {
+                    for w in &app.doc.open_warnings {
                         ui.label(format!("• {}", crate::i18n::notice(w)));
                     }
                 });
         });
     if !open {
-        app.open_warnings.clear();
+        app.doc.open_warnings.clear();
     }
 }

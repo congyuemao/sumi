@@ -52,17 +52,17 @@ impl App {
 
     /// The color picker: the picture as shown, or the current layer.
     pub fn pick_at(&mut self, at: Pos2) {
-        let pixel_picker = self.canvas_tool.is_none()
-            && self.sel_pen.is_none()
+        let pixel_picker = self.tool.canvas().is_none()
+            && self.tool.selection_pen().is_none()
             && !self.pen_active()
             && self.brush().tool == sumi_core::ToolKind::PixelPen
             && self.brush().details.layer_argb;
-        let layer = (pixel_picker || !self.pick_merged).then_some(self.active_layer);
-        let doc = self.editor.document();
+        let layer = (pixel_picker || !self.pick_merged).then_some(self.doc.active_layer);
+        let doc = self.doc.editor.document();
         let (x, y) = (at.x.floor() as i32, at.y.floor() as i32);
         let sample = if pixel_picker && self.edit_target() == Target::Mask {
             // Sample the mask as opaque grayscale, as in SAI 2.
-            doc.layer(self.active_layer).map(|layer| {
+            doc.layer(self.doc.active_layer).map(|layer| {
                 layer
                     .mask
                     .as_ref()
@@ -72,7 +72,7 @@ impl App {
                         [value, value, value, 1.0]
                     })
             })
-        } else if pixel_picker && doc.raster(self.active_layer).is_err() {
+        } else if pixel_picker && doc.raster(self.doc.active_layer).is_err() {
             return;
         } else {
             doc.pick_color(x, y, layer)
@@ -110,8 +110,8 @@ impl App {
             self.status = tr("⚠ 油漆桶暂不支持透明色（可先用魔棒选取再按 Delete）").into();
             return;
         }
-        let doc = self.editor.document();
-        if doc.raster(self.active_layer).is_err() {
+        let doc = self.doc.editor.document();
+        if doc.raster(self.doc.active_layer).is_err() {
             self.status = tr("⚠ 油漆桶需要普通图层").into();
             return;
         }
@@ -121,10 +121,10 @@ impl App {
         } else if b.merged {
             SampleSource::Flattened
         } else {
-            SampleSource::Layer(self.active_layer)
+            SampleSource::Layer(self.doc.active_layer)
         };
         self.apply(Command::BucketFill {
-            layer: self.active_layer,
+            layer: self.doc.active_layer,
             x: f64::from(at.x),
             y: f64::from(at.y),
             color: self.color,
@@ -144,7 +144,7 @@ impl App {
 
     pub fn duplicate_layer(&mut self) {
         if let Some(Outcome::LayerAdded { layer }) = self.apply(Command::DuplicateLayer {
-            layer: self.active_layer,
+            layer: self.doc.active_layer,
         }) {
             self.set_active(layer, false);
         }
@@ -152,9 +152,9 @@ impl App {
 
     /// Ctrl+E (merge down) and F (transfer down).
     pub fn merge_down(&mut self, keep_upper: bool) {
-        let id = self.active_layer;
+        let id = self.doc.active_layer;
         if !self.ui_cfg.merge_clipping_without_mask {
-            let doc = self.editor.document();
+            let doc = self.doc.editor.document();
             if let Ok(loc) = doc.location(id)
                 && let Ok(sibs) = doc.siblings(loc.parent)
             {
@@ -197,7 +197,7 @@ impl App {
     }
 
     fn layer_below(&self, id: LayerId) -> Option<LayerId> {
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let loc = doc.location(id).ok()?;
         let i = loc.index.checked_sub(1)?;
         Some(doc.siblings(loc.parent).ok()?[i].id)
@@ -217,13 +217,14 @@ impl App {
     /// Alt+[ / Alt+]: make the layer above / below in the panel current.
     pub fn step_active(&mut self, up: bool) {
         let ids: Vec<LayerId> = self
+            .doc
             .editor
             .document()
             .layer_infos()
             .iter()
             .map(|i| i.id)
             .collect();
-        let Some(i) = ids.iter().position(|&id| id == self.active_layer) else {
+        let Some(i) = ids.iter().position(|&id| id == self.doc.active_layer) else {
             return;
         };
         // layer_infos lists a folder before its children, siblings bottom
@@ -240,8 +241,8 @@ impl App {
 
     /// Shift+Ctrl+[ / ]: to the top / bottom of its folder.
     pub fn layer_to_end(&mut self, top: bool) {
-        let doc = self.editor.document();
-        let Ok(loc) = doc.location(self.active_layer) else {
+        let doc = self.doc.editor.document();
+        let Ok(loc) = doc.location(self.doc.active_layer) else {
             return;
         };
         let Ok(sibs) = doc.siblings(loc.parent) else {
@@ -250,7 +251,7 @@ impl App {
         let index = if top { sibs.len() - 1 } else { 0 };
         if index != loc.index {
             self.apply(Command::MoveLayer {
-                layer: self.active_layer,
+                layer: self.doc.active_layer,
                 parent: loc.parent,
                 index,
             });
@@ -263,8 +264,8 @@ impl App {
     /// RGBA8 with its canvas position.
     pub(crate) fn copy_region(&self) -> Option<Clip> {
         use sumi_core::tile::{TILE_I32, tile_key};
-        let doc = self.editor.document();
-        let layer = doc.raster(self.active_layer).ok()?;
+        let doc = self.doc.editor.document();
+        let layer = doc.raster(self.doc.active_layer).ok()?;
         let sel = doc.selection();
         let (x0, y0, x1, y1) = if sel.tiles.is_empty() {
             sumi_core::selection::content_bounds(&layer.tiles)?
@@ -345,13 +346,13 @@ impl App {
     }
 
     pub fn cut(&mut self) {
-        if let Some(why) = self.adjustment_problem(self.active_layer, false, true) {
+        if let Some(why) = self.adjustment_problem(self.doc.active_layer, false, true) {
             self.status = why.into();
             return;
         }
         if self.copy() {
             self.apply(Command::Clear {
-                layer: self.active_layer,
+                layer: self.doc.active_layer,
                 target: Target::Pixels,
             });
         }
@@ -422,7 +423,7 @@ impl App {
     fn paste_clip(&mut self, clip: Clip, name: Option<String>) -> bool {
         if let Some(Outcome::LayerAdded { layer }) = self.apply(Command::PasteImage {
             name,
-            above: Some(self.active_layer),
+            above: Some(self.doc.active_layer),
             x: clip.x,
             y: clip.y,
             width: clip.width,
@@ -470,7 +471,7 @@ impl App {
         match Document::new(clip.width, clip.height, Some(Color::WHITE)) {
             Ok(doc) => {
                 self.replace_document(doc);
-                self.file = None;
+                self.doc.file = None;
                 self.paste_clip(
                     Clip { x: 0, y: 0, ..clip },
                     Some(tr(PASTED_LAYER_NAME).into()),
@@ -486,11 +487,11 @@ impl App {
 
     /// The document differs from what was last saved or opened.
     pub fn modified(&self) -> bool {
-        self.editor.state_id() != self.saved_state
+        self.doc.editor.state_id() != self.doc.saved_state
     }
 
     pub fn mark_saved(&mut self) {
-        self.saved_state = self.editor.state_id();
+        self.doc.saved_state = self.doc.editor.state_id();
     }
 
     /// Do `action` now, or first ask about unsaved changes.
@@ -526,7 +527,7 @@ impl App {
             }
             Pending::NewDocument => {
                 let name = trf("新建画布{n}", &[("n", &(self.new_count + 1))]);
-                self.new_doc = Some(NewDocDialog::from_doc(self.editor.document(), name));
+                self.new_doc = Some(NewDocDialog::from_doc(self.doc.editor.document(), name));
             }
             Pending::Open => self.open_dialog(),
             Pending::Reopen(index, p) => {
@@ -639,7 +640,7 @@ impl App {
 
     /// Tools that pick with Alt+click / right click (SAI: the brushes).
     pub fn alt_picks(&self) -> bool {
-        matches!(self.canvas_tool, None | Some(CanvasTool::Bucket))
+        matches!(self.tool.canvas(), None | Some(CanvasTool::Bucket))
     }
 }
 

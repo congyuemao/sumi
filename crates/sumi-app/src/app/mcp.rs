@@ -15,7 +15,7 @@ use std::sync::{
 use sumi_core::command::{Author, Execution, Progress, RecordedEdit};
 use sumi_mcp::{
     attach::{self, Host, Request},
-    window::{WindowChanges, WindowState},
+    window::{Needs, WindowChanges, WindowState},
 };
 
 pub(super) enum LastAction {
@@ -126,7 +126,7 @@ impl App {
         self.mcp_job.is_some()
     }
     pub(crate) fn mcp_input_idle(&self) -> bool {
-        self.stroke.is_none() && self.canvas_gesture.is_none()
+        self.doc.drag.stroke().is_none() && self.doc.canvas_gesture.is_none()
     }
     pub(crate) fn mcp_progress(&self) -> Progress {
         self.mcp_job
@@ -215,39 +215,12 @@ impl App {
         }
     }
 
+    /// Each frame: take the running call's progress, follow connected
+    /// clients, and start the next call when the window can give the
+    /// editor away.
     pub(super) fn poll_mcp(&mut self, ctx: &egui::Context) {
-        if let Some(job) = &self.mcp_job {
-            let (snapshot, edits) = {
-                let mut live = job.live.lock().unwrap();
-                (live.snapshot.take(), std::mem::take(&mut live.edits))
-            };
-            if let Some(doc) = snapshot {
-                self.editor = Editor::new(doc);
-                self.gpu_display.reset_document();
-                self.fix_active_layer();
-                self.mcp_snapshots += 1;
-            }
-            self.journal_mcp(edits);
-            if let Some(done) = self
-                .mcp_job
-                .as_ref()
-                .and_then(|j| j.receive.try_recv().ok())
-            {
-                self.mcp_job = None;
-                self.complete_mcp(done);
-            }
-        }
-        let live = self.mcp.as_ref().map(Host::clients).unwrap_or_default();
-        if self.mcp_clients.len() != live.len()
-            || !live.iter().all(|c| self.mcp_clients.contains_key(c))
-        {
-            // A disconnected client's steps and reference window become free.
-            self.mcp_clients.retain(|c, _| live.contains(c));
-            for c in &live {
-                self.mcp_clients.entry(*c).or_default();
-            }
-            self.orphan_ai_references(&live);
-        }
+        self.drain_mcp_job();
+        self.sync_mcp_clients();
         // Calls from several clients wait their turn instead of failing.
         if self.mcp_running() {
             return;
@@ -259,31 +232,96 @@ impl App {
         if request.reply.is_closed() || request.context.ct.is_cancelled() {
             return;
         }
-        if self.mcp_paused {
-            let _ = request.reply.send(attach::error("the user paused the AI; wait for the user's instructions and for them to click Continue (继续)")); // i18n: keep
+        let needs = sumi_mcp::window::needs(request.params.name.as_ref());
+        if let Err(error) = self.mcp_admission(needs) {
+            let _ = request.reply.send(attach::error(error));
             return;
+        }
+        self.cancel_shortcut_holds();
+        self.finish_text(true);
+        let (editor, cancel, live) = self.lend_editor(ctx);
+        let instance = editor.instance();
+        self.doc.mcp_tools.attach_editor(editor);
+        let mut tools = self.doc.mcp_tools.clone();
+        let (window, swatch_page) = self.window_state(&request, needs, instance);
+        tools.attach_window(
+            window,
+            needs
+                .scratch_pad
+                .then(|| self.scratch_pad.document().clone()),
+        );
+        self.spawn_mcp_job(ctx, tools, request, swatch_page, cancel, live);
+    }
+
+    /// Show the running call's latest document and journal its finished
+    /// commands; take the editor back when the call is done.
+    fn drain_mcp_job(&mut self) {
+        let Some(job) = &self.mcp_job else {
+            return;
+        };
+        let (snapshot, edits) = {
+            let mut live = job.live.lock().unwrap();
+            (live.snapshot.take(), std::mem::take(&mut live.edits))
+        };
+        if let Some(doc) = snapshot {
+            self.doc.editor = Editor::new(doc);
+            self.gpu_display.reset_document();
+            self.doc.fix_active_layer();
+            self.mcp_snapshots += 1;
+        }
+        self.journal_mcp(edits);
+        if let Some(done) = self
+            .mcp_job
+            .as_ref()
+            .and_then(|j| j.receive.try_recv().ok())
+        {
+            self.mcp_job = None;
+            self.complete_mcp(done);
+        }
+    }
+
+    /// A disconnected client's steps and reference window become free.
+    fn sync_mcp_clients(&mut self) {
+        let live = self.mcp.as_ref().map(Host::clients).unwrap_or_default();
+        if self.mcp_clients.len() != live.len()
+            || !live.iter().all(|c| self.mcp_clients.contains_key(c))
+        {
+            self.mcp_clients.retain(|c, _| live.contains(c));
+            for c in &live {
+                self.mcp_clients.entry(*c).or_default();
+            }
+            self.orphan_ai_references(&live);
+        }
+    }
+
+    /// Whether a call may start now; the error goes back to the client.
+    fn mcp_admission(&self, needs: Needs) -> Result<(), String> {
+        if self.mcp_paused {
+            return Err("the user paused the AI; wait for the user's instructions and for them to click Continue (继续)".into()); // i18n: keep
         }
         if self.busy()
             || self.scratch_pad.input_active()
             || self.modal_open()
             || self.unsaved.is_some()
-            || self.transform.is_some()
-            || self.grad.is_some()
+            || self.doc.transform.is_some()
+            || self.doc.grad.is_some()
         {
-            let _ = request.reply.send(attach::error("the user is drawing, another call is running, or a dialog/preview is open; retry after it finishes"));
-            return;
+            return Err("the user is drawing, another call is running, or a dialog/preview is open; retry after it finishes".into());
         }
-        let name = request.params.name.as_ref();
-        let uses_pad = matches!(name, "scratch_paint" | "scratch_pick");
-        if uses_pad && let Some(error) = &self.scratch_pad.load_error {
-            let _ = request.reply.send(attach::error(error.clone()));
-            return;
+        if needs.scratch_pad
+            && let Some(error) = &self.scratch_pad.load_error
+        {
+            return Err(error.clone());
         }
-        self.cancel_shortcut_holds();
-        self.finish_text(true);
-        let snapshot = Editor::new(self.editor.document().clone());
-        let mut editor = std::mem::replace(&mut self.editor, snapshot);
-        let instance = editor.instance();
+        Ok(())
+    }
+
+    /// Hand the real editor to the worker, keeping a read-only copy for
+    /// the canvas. The worker reports progress and coalesced snapshots
+    /// through the returned `Live`.
+    fn lend_editor(&mut self, ctx: &egui::Context) -> (Editor, Arc<AtomicBool>, Arc<Mutex<Live>>) {
+        let snapshot = Editor::new(self.doc.editor.document().clone());
+        let mut editor = std::mem::replace(&mut self.doc.editor, snapshot);
         editor.start_recording();
         let cancel = Arc::new(AtomicBool::new(false));
         let live = Arc::new(Mutex::new(Live {
@@ -310,12 +348,21 @@ impl App {
                 }
             },
         )));
-        self.mcp_tools.attach_editor(editor);
-        let mut tools = self.mcp_tools.clone();
+        (editor, cancel, live)
+    }
+
+    /// The window's state for one call, and the swatch page it saw.
+    fn window_state(
+        &mut self,
+        request: &Request,
+        needs: Needs,
+        instance: u64,
+    ) -> (WindowState, usize) {
         self.ui_cfg.ensure_swatch_sets();
         let swatch_page = self.ui_cfg.active_swatch_set;
         let set = &self.ui_cfg.swatch_sets[swatch_page];
-        let selected_reference = (name == "set_reference")
+        let selected_reference = needs
+            .reference_pixels
             .then(|| {
                 let id = request.params.arguments.as_ref()?.get("window")?.as_u64()?;
                 let image = self.reference_images.iter().find(|r| r.id() == id)?;
@@ -325,7 +372,7 @@ impl App {
         let window = WindowState {
             foreground: self.color,
             background: self.bg_color,
-            tools: if name == "window_state" || sumi_mcp::window::accepts_brush(name) {
+            tools: if needs.tools {
                 let mut tools = self.window_tools();
                 // The fixed tools have localized panel labels, but MCP clients
                 // receive their original names, identified by the stable kind.
@@ -353,20 +400,29 @@ impl App {
             scratch_size: self.scratch_pad.size(),
             selected_reference,
             reference_budget: self.ai_reference_budget(request.client),
-            foreign_batches: {
-                self.mcp_clients
-                    .iter()
-                    .filter(|(c, _)| **c != request.client)
-                    .flat_map(|(_, b)| b.iter())
-                    .filter(|(i, _)| *i == instance)
-                    .map(|(_, b)| *b)
-                    .collect()
-            },
+            foreign_batches: self
+                .mcp_clients
+                .iter()
+                .filter(|(c, _)| **c != request.client)
+                .flat_map(|(_, b)| b.iter())
+                .filter(|(i, _)| *i == instance)
+                .map(|(_, b)| *b)
+                .collect(),
         };
-        tools.attach_window(
-            window,
-            uses_pad.then(|| self.scratch_pad.document().clone()),
-        );
+        (window, swatch_page)
+    }
+
+    /// Run the call on its own thread; the result comes back through
+    /// `mcp_job` with the editor.
+    fn spawn_mcp_job(
+        &mut self,
+        ctx: &egui::Context,
+        tools: sumi_mcp::SumiServer,
+        request: Request,
+        swatch_page: usize,
+        cancel: Arc<AtomicBool>,
+        live: Arc<Mutex<Live>>,
+    ) {
         let (send, receive) = mpsc::channel();
         self.mcp_job = Some(Job {
             receive,
@@ -458,7 +514,7 @@ impl App {
         if let Some((path, reference)) = window.open_reference {
             self.orphan_ai_references(&live);
             match self.open_ai_reference(owner.unwrap_or(0), &path, reference.image.clone()) {
-                Ok(()) => self.mcp_tools.commit_reference(reference),
+                Ok(()) => self.doc.mcp_tools.commit_reference(reference),
                 Err(e) => result = attach::error(e),
             }
         }
@@ -477,7 +533,7 @@ impl App {
             original.set_execution(None);
             original.take_recording();
             original.set_author(Author::User);
-            self.editor = original;
+            self.doc.editor = original;
             self.install(
                 editor,
                 if name == "open_file" {
@@ -488,29 +544,29 @@ impl App {
                 None,
             );
             if name == "open_file" {
-                self.saved_state = self.editor.state_id();
+                self.doc.saved_state = self.doc.editor.state_id();
             }
         } else {
-            self.editor = editor;
+            self.doc.editor = editor;
             if name == "save_file"
                 && success
                 && let Some(path) = path
             {
-                self.saved_state = self.editor.state_id();
+                self.doc.saved_state = self.doc.editor.state_id();
                 self.journal_saved(&path);
-                self.file = Some(path);
+                self.doc.file = Some(path);
             }
         }
         credit_batches(
             &mut self.mcp_clients,
             owner,
-            self.editor.instance(),
+            self.doc.editor.instance(),
             batches,
         );
-        self.editor.invalidate();
+        self.doc.editor.invalidate();
         self.gpu_display.reset_document();
-        self.fix_active_layer();
-        self.visibility.alone = None;
+        self.doc.fix_active_layer();
+        self.doc.visibility.alone = None;
         if self.mcp.is_none() {
             self.mcp_paused = false;
         }

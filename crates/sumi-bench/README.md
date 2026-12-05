@@ -13,6 +13,17 @@ cargo --offline fmt -p sumi-bench
 
 Filters are case-insensitive substrings of case names (e.g. `stroke.push`, `watercolor`, `memory`, `undo.fill`, `selection`, `canvas`, `files`). Unknown options and missing values fail. Each timing has one discarded warmup and three samples, with the middle and minimum reported. JSON contains the sorted raw samples, parameters, throughput, and memory payload bytes. Run on an idle machine with the same power settings and compiler; compare like parameters. This is CPU/core-library measurement, not GPU presentation, pen latency, or disk throughput.
 
+Every run first measures how busy the machine is for half a second. Above 20 % it warns that the timings are unreliable, and `--json` records the figure as `cpu_busy_percent`.
+
+## Performance guard
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/perf-guard.ps1 [-Base <revision>] [-Limit 2]
+.\target\release\sumi-bench.exe --compare old1.json,old2.json new1.json,new2.json --limit 2
+```
+
+`scripts/perf-guard.ps1` builds sumi-bench from the previous release tag (or `-Base`) and from the working tree, runs the quick cases that need neither system fonts nor local files on both, alternating, twice, and compares them with `--compare`. Memory and GPU cases are left out. `--compare` takes the fastest sample of each case over the listed files and fails (exit code 1) when a case is more than `--limit` times as slow and at least `--floor-ms` (default 2) slower. Both builds run on the same machine at the same time, so the guard works on CI runners whose speed changes between runs; it is meant to catch a doubling, not a few percent. The CI workflow runs it on release tags and manual runs, after the package; the comparison goes to `target/perf-guard/report.md` and the job summary.
+
 ## GPU comparison
 
 `--quick --filter composite` includes `composite.gpu.*` at **both** 800x600 and

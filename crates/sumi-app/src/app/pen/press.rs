@@ -13,7 +13,7 @@ impl App {
         let Some(w) = self.pen_layer() else {
             return false;
         };
-        let layer = self.active_layer;
+        let layer = self.doc.active_layer;
         if !self.pen_editable(layer) {
             return false;
         }
@@ -148,7 +148,7 @@ impl App {
 
     fn begin_path_geometry(&mut self, w: &Linework, c: Pos2, m: Modifiers, reach: f64) -> bool {
         use PathEditMode as Mode;
-        let layer = self.active_layer;
+        let layer = self.doc.active_layer;
         let at = [f64::from(c.x), f64::from(c.y)];
         let ctrl = m.ctrl || m.command;
         let mode = if self.pen.tool == PenTool::Edit && !m.any() {

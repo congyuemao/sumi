@@ -1,11 +1,18 @@
 <#
-Build the Windows release package: dist/sumi-<version>/ and
-dist/sumi-<version>-windows-x64.zip.
+Build the Windows release package: dist/sumi-<version>/,
+dist/sumi-<version>-windows-x64.zip and the MCP bundle
+dist/sumi-<version>-windows-x64.mcpb (sumi-mcp.exe with a manifest that MCP
+clients install with one click; scripts/make_mcpb.py).
 
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1 [-Offline] [-SkipBuild]
 
 -Offline    pass --offline to cargo (local rehearsal without network).
 -SkipBuild  reuse the programs already in target/package/release.
+-WriteBuildEnv <file>
+            only append the build's RUSTFLAGS and CARGO_TARGET_DIR to <file>
+            as NAME=value lines, then stop. CI writes them to $GITHUB_ENV so
+            its test step compiles with the same flags into the same target
+            directory, and the package build after it reuses that work.
 
 The GitHub Actions workflow (.github/workflows/build.yml) runs this same
 script, so a local run is a rehearsal of the CI build.
@@ -18,7 +25,8 @@ local path of the build machine ends up in the shipped programs.
 #>
 param(
     [switch]$Offline,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [string]$WriteBuildEnv
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -39,15 +47,24 @@ $version = $Matches[1]
 $name = "sumi-$version"
 Write-Host "packaging $name"
 
+$targetDir = Join-Path $root 'target/package'
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$rustFlags = "--remap-path-prefix=$root=sumi --remap-path-prefix=$cargoHome=cargo"
+if ($WriteBuildEnv) {
+    # UTF-8 without a byte order mark, which a GitHub env file must not have.
+    [IO.File]::AppendAllText($WriteBuildEnv,
+        "RUSTFLAGS=$rustFlags`nCARGO_TARGET_DIR=$targetDir`n", (New-Object Text.UTF8Encoding $false))
+    Write-Host "build settings written to $WriteBuildEnv"
+    exit 0
+}
+
 $python = if (Get-Command python -ErrorAction SilentlyContinue) { 'python' } else { 'py' }
 
 # The license texts shown in the About window must match Cargo.lock.
 Invoke-Checked $python @('-I', 'scripts/third_party_licenses.py', '--check-embed')
 
-$targetDir = Join-Path $root 'target/package'
 if (-not $SkipBuild) {
-    $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
-    $env:RUSTFLAGS = "--remap-path-prefix=$root=sumi --remap-path-prefix=$cargoHome=cargo"
+    $env:RUSTFLAGS = $rustFlags
     $env:CARGO_TARGET_DIR = $targetDir
     $cargoArgs = @('build', '--release', '--locked', '-p', 'sumi-app', '-p', 'sumi-mcp')
     if ($Offline) { $cargoArgs += '--offline' }
@@ -61,9 +78,10 @@ if (-not $SkipBuild) {
 $dist = Join-Path $root 'dist'
 $stage = Join-Path $dist $name
 $zip = Join-Path $dist "$name-windows-x64.zip"
+$mcpb = Join-Path $dist "$name-windows-x64.mcpb"
 # Never replace an existing package: it may be a build someone is testing.
 # Bump the version, or move the old package away first.
-foreach ($old in $stage, $zip) {
+foreach ($old in $stage, $zip, $mcpb) {
     if (Test-Path $old) { throw "$old already exists; bump the version or move it away first" }
 }
 New-Item -ItemType Directory -Force $stage | Out-Null
@@ -111,3 +129,6 @@ try {
 }
 $size = (Get-Item $zip).Length
 Write-Host "wrote $zip ($size bytes)"
+
+# The MCP bundle: built from the same staged files, after their checks.
+Invoke-Checked $python @('-I', 'scripts/make_mcpb.py', $stage, $version, $mcpb)

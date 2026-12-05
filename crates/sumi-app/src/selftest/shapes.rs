@@ -10,9 +10,10 @@ pub(super) fn shape_tools(s: &mut Vec<Step>) {
         ..NONE
     };
     fn count(app: &App) -> usize {
-        app.editor
+        app.doc
+            .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .ok()
             .and_then(|l| l.linework.as_ref())
             .map_or(0, |w| w.shapes.len())
@@ -20,7 +21,7 @@ pub(super) fn shape_tools(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         if let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddLayer {
             name: Some("shape-test-raster".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
         }) {
             app.set_active(layer, false);
@@ -31,7 +32,12 @@ pub(super) fn shape_tools(s: &mut Vec<Step>) {
     }));
     drag(s, pos2(100.0, 100.0), pos2(300.0, 250.0), NONE, 4);
     s.push(Step::Do(|app| {
-        let l = app.editor.document().layer(app.active_layer).unwrap();
+        let l = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "Shape creates a filled shape layer above raster",
             l.linework
@@ -53,7 +59,12 @@ pub(super) fn shape_tools(s: &mut Vec<Step>) {
     }));
     drag(s, pos2(150.0, 150.0), pos2(200.0, 200.0), CTRL, 4);
     s.push(Step::Do(|app| {
-        let l = app.editor.document().layer(app.active_layer).unwrap();
+        let l = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "Ctrl drag moves a figure",
             l.pixel(110, 110)[3] == 0.0 && l.pixel(320, 270)[3] == 1.0,
@@ -62,9 +73,10 @@ pub(super) fn shape_tools(s: &mut Vec<Step>) {
         app.undo();
         check(
             "Figure move is one undo step",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .unwrap()
                 .pixel(110, 110)[3]
                 == 1.0
@@ -85,7 +97,12 @@ pub(super) fn shape_tools(s: &mut Vec<Step>) {
         4,
     );
     s.push(Step::Do(|app| {
-        let l = app.editor.document().layer(app.active_layer).unwrap();
+        let l = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "Shift Alt triangle is square and centred with apex at top",
             count(app) == 3
@@ -108,7 +125,7 @@ pub(super) fn shape_tools(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "Esc cancels a shape preview",
-            app.shape_drag.is_none() && count(app) == 2,
+            !app.dragging_shape() && count(app) == 2,
             "",
         );
         app.undo();
@@ -117,8 +134,8 @@ pub(super) fn shape_tools(s: &mut Vec<Step>) {
         app.undo();
         check(
             "Undo removes the auto-created shape layer",
-            layer_named(app.editor.document(), "shape-test-raster")
-                .is_some_and(|l| l.id == app.active_layer),
+            layer_named(app.doc.editor.document(), "shape-test-raster")
+                .is_some_and(|l| l.id == app.doc.active_layer),
             "",
         );
         app.undo();
@@ -129,7 +146,8 @@ pub(super) fn shape_tools(s: &mut Vec<Step>) {
 /// Exercise the same methods used by shortcuts and Alt+eye.
 pub(super) fn visibility_commands(app: &mut App) {
     fn snapshot(app: &App) -> Vec<(LayerId, bool)> {
-        app.editor
+        app.doc
+            .editor
             .document()
             .layer_infos()
             .iter()
@@ -143,7 +161,7 @@ pub(super) fn visibility_commands(app: &mut App) {
         }
     }
     app.new_document(16, 16, true);
-    let outside = app.active_layer;
+    let outside = app.doc.active_layer;
     let folder = added(app.apply(Command::AddFolder {
         name: None,
         above: None,
@@ -171,7 +189,7 @@ pub(super) fn visibility_commands(app: &mut App) {
     app.toggle_layer_visibility(leaf);
     app.set_active(leaf, false);
     let before = snapshot(app);
-    let state = app.editor.state_id();
+    let state = app.doc.editor.state_id();
     app.show_layer_alone(leaf);
     check(
         "show alone keeps only target and ancestors",
@@ -197,13 +215,19 @@ pub(super) fn visibility_commands(app: &mut App) {
     app.undo();
     check(
         "show alone is one undo step",
-        snapshot(app) == before && app.editor.state_id() == state,
+        snapshot(app) == before && app.doc.editor.state_id() == state,
         "",
     );
     app.redo();
     check(
         "show alone redo",
-        !app.editor.document().layer(outside).unwrap().props.visible,
+        !app.doc
+            .editor
+            .document()
+            .layer(outside)
+            .unwrap()
+            .props
+            .visible,
         "",
     );
     app.undo();
@@ -223,7 +247,13 @@ pub(super) fn visibility_commands(app: &mut App) {
     app.toggle_layer_visibility(folder);
     check(
         "marked folder toggle",
-        app.editor.document().layer(folder).unwrap().props.visible,
+        app.doc
+            .editor
+            .document()
+            .layer(folder)
+            .unwrap()
+            .props
+            .visible,
         "",
     );
     app.undo();
@@ -231,9 +261,29 @@ pub(super) fn visibility_commands(app: &mut App) {
     app.show_layer_alone(folder);
     check(
         "folder isolation preserves child visibility",
-        !app.editor.document().layer(outside).unwrap().props.visible
-            && !app.editor.document().layer(sibling).unwrap().props.visible
-            && app.editor.document().layer(folder).unwrap().props.visible,
+        !app.doc
+            .editor
+            .document()
+            .layer(outside)
+            .unwrap()
+            .props
+            .visible
+            && !app
+                .doc
+                .editor
+                .document()
+                .layer(sibling)
+                .unwrap()
+                .props
+                .visible
+            && app
+                .doc
+                .editor
+                .document()
+                .layer(folder)
+                .unwrap()
+                .props
+                .visible,
         "",
     );
     app.show_layer_alone(folder);
@@ -245,7 +295,7 @@ pub(super) fn visibility_commands(app: &mut App) {
     app.new_document(16, 16, true);
     check(
         "visibility marks are document scoped",
-        app.visibility.marked.is_empty() && app.visibility.alone.is_none(),
+        app.doc.visibility.marked.is_empty() && app.doc.visibility.alone.is_none(),
         "",
     );
     // new canvases open as views now: close the two this step opened
@@ -262,7 +312,7 @@ pub(super) fn shape_layer_tools(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         if let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddShapeLayer {
             name: Some("shape-path-test".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
         }) {
             app.set_active(layer, false);
@@ -286,7 +336,12 @@ pub(super) fn shape_layer_tools(s: &mut Vec<Step>) {
     s.push(Step::Pen(vec![PenEvent::Up(at(48))]));
     s.push(Step::Do(|app| {
         let w = app.pen_layer().unwrap();
-        let l = app.editor.document().layer(app.active_layer).unwrap();
+        let l = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "freehand makes one closed filled figure",
             count(app) == 1
@@ -311,9 +366,10 @@ pub(super) fn shape_layer_tools(s: &mut Vec<Step>) {
             count(app) == 2
                 && w.shapes[1].paths[0].closed
                 && app
+                    .doc
                     .editor
                     .document()
-                    .layer(app.active_layer)
+                    .layer(app.doc.active_layer)
                     .unwrap()
                     .pixel(600, 300)[3]
                     > 0.9,
@@ -334,9 +390,10 @@ pub(super) fn shape_layer_tools(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "recolor hits figure interior",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .unwrap()
                 .pixel(300, 300)
                 == [0.0, 0.0, 1.0, 1.0],
@@ -345,9 +402,10 @@ pub(super) fn shape_layer_tools(s: &mut Vec<Step>) {
         app.undo();
         check(
             "undo restores figure color",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .unwrap()
                 .pixel(300, 300)
                 == [1.0, 0.0, 0.0, 1.0],
@@ -454,7 +512,7 @@ pub(super) fn shape_layer_tools(s: &mut Vec<Step>) {
         );
         app.selftest_shape_tools();
         app.apply(Command::DeleteLayer {
-            layer: app.active_layer,
+            layer: app.doc.active_layer,
         });
         app.set_brush_tool(ToolKind::Pencil);
     }));

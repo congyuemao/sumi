@@ -103,7 +103,7 @@ fn writable_folder(kind: Kind, roots: &[PathBuf]) -> Result<PathBuf, String> {
 
 impl App {
     pub fn open_asset_creation(&mut self, kind: Kind) {
-        let Ok(layer) = self.editor.document().layer(self.active_layer) else {
+        let Ok(layer) = self.doc.editor.document().layer(self.doc.active_layer) else {
             return;
         };
         if sampleable_layer(layer) {
@@ -111,6 +111,7 @@ impl App {
                 kind,
                 mode: kind.default_image_type(),
                 name: self
+                    .doc
                     .file
                     .as_deref()
                     .and_then(Path::file_stem)
@@ -134,8 +135,8 @@ impl App {
             return;
         }
         match texture::create_from_layer(
-            self.editor.document(),
-            self.active_layer,
+            self.doc.editor.document(),
+            self.doc.active_layer,
             d.kind,
             d.mode,
             &d.name,

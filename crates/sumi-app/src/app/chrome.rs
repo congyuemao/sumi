@@ -284,7 +284,7 @@ impl App {
             &icons,
             b,
             Icon::Undo,
-            self.editor.undo_label().is_some() || self.transform.is_some(),
+            self.doc.editor.undo_label().is_some() || self.doc.transform.is_some(),
             id("undo"),
         )
         .clicked()
@@ -298,7 +298,7 @@ impl App {
             &icons,
             b,
             Icon::Redo,
-            self.editor.redo_label().is_some(),
+            self.doc.editor.redo_label().is_some(),
             id("redo"),
         )
         .clicked()
@@ -485,10 +485,12 @@ impl App {
             }
         }
         x += sw + between;
-        // SAI's last quick-bar button (a "\" in a flat box); what it does
-        // is not known yet, so it is drawn but does nothing
+        // the last quick-bar button (a "\" in a flat box): straight
+        // line mode, the same switch as the 切换为直线绘图模式 shortcut
         let lb = r(x, y, m.btn_w, h);
-        widgets::flat_button(ui, lb, false, id("line"));
+        if widgets::flat_button(ui, lb, self.shortcut_line_mode(), id("line")).clicked() {
+            self.toggle_shortcut_line_mode();
+        }
         let (lx, ly) = ((lb.center().x - 6.0).round(), (lb.center().y - 6.0).round());
         for i in 0..13 {
             let f = i as f32;

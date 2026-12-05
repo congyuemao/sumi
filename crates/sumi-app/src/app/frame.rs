@@ -15,7 +15,10 @@ impl eframe::App for App {
         // Switching documents and undo can also replace the active layer.
         self.clear_foreign_custom_tool();
         self.poll_mcp(&ctx);
-        if self.editor.spill_busy() {
+        if let Some(files) = crate::single_instance::take() {
+            self.open_handed_over(frame, files);
+        }
+        if self.doc.editor.spill_busy() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
         self.report_spill_warning();
@@ -38,7 +41,7 @@ impl eframe::App for App {
         self.gpu_display.configure(self.ui_cfg.rendering);
         let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
         if self.tablet.update(frame, self.ui_cfg.tablet_api, focused) {
-            self.pen_force = None;
+            self.doc.pen_force = None;
         }
         // Only while the pen is near: an idle window must not redraw at 125 Hz.
         if focused && self.tablet.near() {
@@ -56,7 +59,7 @@ impl eframe::App for App {
             crate::ui::pen::install(frame);
         }
         if self.text_edit.is_some()
-            && (self.canvas_tool != Some(CanvasTool::Text)
+            && (self.tool.canvas() != Some(CanvasTool::Text)
                 || self.modal_open()
                 || self.menu.is_open())
         {
@@ -81,9 +84,10 @@ impl eframe::App for App {
         }
         // switching layers applies a transform in progress (SAI)
         if self
+            .doc
             .transform
             .as_ref()
-            .is_some_and(|t| t.layer != self.active_layer && t.drag.is_none())
+            .is_some_and(|t| t.layer != self.doc.active_layer && t.drag.is_none())
         {
             self.finish_transform(true);
         }
@@ -154,7 +158,7 @@ impl eframe::App for App {
             }
         }
 
-        if self.busy() || self.sel_drag.is_some() {
+        if self.busy() || self.doc.sel_drag.is_some() {
             ctx.request_repaint();
         }
         crate::ui::paint::end_frame();

@@ -335,7 +335,7 @@ impl App {
         if nav {
             // keep room for the layer box's fixed rows (more with its
             // effects section open)
-            let keep = if self.layer_ui.effects_open {
+            let keep = if self.doc.layer_ui.effects_open {
                 420.0
             } else {
                 240.0

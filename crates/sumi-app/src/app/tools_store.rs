@@ -6,6 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+use super::DragSlot;
 use sumi_core::resample::Mode;
 use sumi_core::stabilizer::{Level, StabilizerMode};
 use sumi_core::{BrushParams, ToolKind};
@@ -374,7 +376,8 @@ impl App {
     }
 
     pub(super) fn active_uid(&self) -> Option<u64> {
-        self.active_custom
+        self.tool
+            .custom()
             .and_then(|i| self.custom_tools.get(i))
             .map(|c| c.uid)
     }
@@ -410,10 +413,14 @@ impl App {
     }
 
     pub(super) fn active_source(&self) -> Option<usize> {
-        let i = self.active_custom?;
+        let i = self.tool.custom()?;
         self.custom_tools
             .get(i)?
-            .usable_on(self.grid_category(), self.pen.tab, self.sel_pen)
+            .usable_on(
+                self.grid_category(),
+                self.pen.tab,
+                self.tool.selection_pen(),
+            )
             .then(|| self.source_index(i))
     }
     pub(crate) fn effective_stabilizer(&self) -> Level {
@@ -497,8 +504,8 @@ impl App {
                 .position(|l| *l == self.stabilizer)
                 .unwrap_or(3),
             size_mult: mult,
-            tool: self.tool,
-            custom_active: self.active_custom,
+            tool: self.tool.brush(),
+            custom_active: self.tool.custom(),
             sel_brushes: self.sel_brushes.to_vec(),
             selection_ellipse: self.selection_ellipse,
             gestures: self.tool_gestures,
@@ -609,10 +616,9 @@ impl App {
             self.stabilizer = *l;
         }
         self.set_tool_ui_mults(&f.size_mult);
-        self.tool = f.tool;
-        self.active_custom = active;
+        self.tool.load(f.tool, active);
         self.ensure_builtin_presets();
-        if let Some(i) = self.active_custom
+        if let Some(i) = self.tool.custom()
             && self.custom_tools[i].pen.is_none()
         {
             self.select_custom(i);
@@ -627,7 +633,7 @@ impl App {
     /// Write the tool settings when they changed (not mid-drag).
     pub fn save_tools(&mut self, ctx: &eframe::egui::Context) {
         self.discard_edited_recalls();
-        if ctx.input(|i| i.pointer.any_down()) || self.stroke.is_some() {
+        if ctx.input(|i| i.pointer.any_down()) || self.doc.drag.stroke().is_some() {
             return;
         }
         if let Err(e) = self
@@ -644,10 +650,7 @@ impl App {
 
     /// Pick a custom tool.
     pub fn select_custom(&mut self, i: usize) {
-        self.finish_text(true);
-        if self.sel_drag.as_ref().is_some_and(|d| d.polygon) {
-            self.sel_drag = None;
-        }
+        self.leave_tool();
         let Some(cell) = self.custom_tools.get(i) else {
             return;
         };
@@ -660,18 +663,16 @@ impl App {
         if let Some(c) = self.custom_tools.get(self.source_index(i)) {
             if let Some(k) = c.pen {
                 self.select_pen_tool(k.tool, k.mode);
-                self.active_custom = Some(i);
+                self.tool.set_custom(Some(i));
                 return;
             }
-            self.tool = c.params.tool;
-
-            self.sel_pen = None;
-            self.active_custom = Some(i);
-            self.canvas_tool = None;
+            let selection_pen = match c.role {
+                Some(ToolRole::SelectionPen { eraser }) => Some(eraser),
+                _ => None,
+            };
+            self.tool.pick_custom(i, c.params.tool, selection_pen);
             match c.role {
-                Some(ToolRole::SelectionPen { eraser }) => {
-                    self.sel_pen = Some(eraser);
-                }
+                Some(ToolRole::SelectionPen { .. }) | None => {}
                 Some(ToolRole::Bucket(b)) => {
                     self.bucket = crate::selecting::WandSettings {
                         tolerance: b.tolerance,
@@ -690,9 +691,9 @@ impl App {
                     self.gradient = g;
                     self.set_canvas_tool(super::CanvasTool::Gradient);
                 }
-                None => {}
             }
-            self.active_custom = Some(i);
+            // set_canvas_tool cleared it for the bucket and gradient roles
+            self.tool.set_custom(Some(i));
         }
     }
 
@@ -817,11 +818,7 @@ impl App {
         if self.confirm_record == Some(ToolSlot::Custom(removed.uid)) {
             self.confirm_record = successor.map(ToolSlot::Custom);
         }
-        self.active_custom = match self.active_custom {
-            Some(a) if a == i => None,
-            Some(a) if a > i => Some(a - 1),
-            other => other,
-        };
+        self.tool.custom_removed(i);
     }
 }
 
@@ -855,7 +852,7 @@ impl App {
                 && self.grid_category() == ToolCategory::Shape
                 && c.category() == ToolCategory::Shape
                 && (c.set, c.cell) == (0, cell)
-                && self.active_custom == Some(i)
+                && self.tool.custom() == Some(i)
                 && self.pen_active()
                 && self.path_tool() == PenTool::Curve
                 && c.params.size == 7.0,
@@ -905,7 +902,7 @@ impl App {
         check(
             "art oil selects a mixing bristle brush",
             app.tool_ui.set == 3
-                && app.active_custom.is_some()
+                && app.tool.custom().is_some()
                 && oil.mix().is_some()
                 && oil
                     .shape

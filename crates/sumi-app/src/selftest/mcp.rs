@@ -38,9 +38,10 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
         s.push(Step::Screenshot("mcp-window.png"));
         s.push(Step::Context(|app, ctx| {
             let painted = app
+                .doc
                 .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .unwrap()
                 .pixel(40, 32)[3]
                 > 0.5;
@@ -51,15 +52,16 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
             );
             check(
                 "MCP stroke has window undo step",
-                app.editor.can_undo(),
-                format!("{:?}", app.editor.undo_label()),
+                app.doc.editor.can_undo(),
+                format!("{:?}", app.doc.editor.undo_label()),
             );
             app.undo();
             check(
                 "window undo removes MCP stroke",
-                app.editor
+                app.doc
+                    .editor
                     .document()
-                    .layer(app.active_layer)
+                    .layer(app.doc.active_layer)
                     .unwrap()
                     .pixel(40, 32)[3]
                     == 0.0,
@@ -68,9 +70,10 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
             app.redo();
             check(
                 "window redo restores MCP stroke",
-                app.editor
+                app.doc
+                    .editor
                     .document()
-                    .layer(app.active_layer)
+                    .layer(app.doc.active_layer)
                     .unwrap()
                     .pixel(40, 32)[3]
                     > 0.5,
@@ -81,7 +84,11 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
                 check(
                     "MCP edits replay from recovery journal",
                     replay.as_ref().is_ok_and(|ed| {
-                        ed.document().layer(app.active_layer).unwrap().pixel(40, 32)[3] > 0.5
+                        ed.document()
+                            .layer(app.doc.active_layer)
+                            .unwrap()
+                            .pixel(40, 32)[3]
+                            > 0.5
                     }),
                     format!("{}", replay.is_ok()),
                 );
@@ -124,8 +131,8 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
             );
             check(
                 "MCP open activates loaded document",
-                app.editor.document().width == 96,
-                app.editor.document().width,
+                app.doc.editor.document().width == 96,
+                app.doc.editor.document().width,
             );
             let dir = PathBuf::from(std::env::var_os("SUMI_SELFTEST").unwrap());
             let saved = sumi_format::load(&dir.join("mcp-new.sai2"));
@@ -143,7 +150,10 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
             app.switch_doc(original);
             launch_mcp_calls(
                 app,
-                vec![("clear_layer", serde_json::json!({"layer":app.active_layer}))],
+                vec![(
+                    "clear_layer",
+                    serde_json::json!({"layer":app.doc.active_layer}),
+                )],
             );
             ctx.request_repaint();
         }));
@@ -151,9 +161,10 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
         s.push(Step::Context(|app, _| {
             check(
                 "MCP follows user tab switch",
-                app.editor
+                app.doc
+                    .editor
                     .document()
-                    .layer(app.active_layer)
+                    .layer(app.doc.active_layer)
                     .unwrap()
                     .pixel(40, 32)[3]
                     == 0.0,
@@ -324,6 +335,7 @@ fn mcp_multi_client_checks(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, _| {
         let id = stashed("multi-layer") as sumi_core::LayerId;
         let empty = app
+            .doc
             .editor
             .document()
             .layer(id)
@@ -337,7 +349,7 @@ fn mcp_multi_client_checks(s: &mut Vec<Step>) {
         app.undo();
         check(
             "user's layer is the next undo step",
-            app.editor.document().layer(id).is_err(),
+            app.doc.editor.document().layer(id).is_err(),
             "multi-client layer removed",
         );
     }));
@@ -366,7 +378,7 @@ fn mcp_window_checks(s: &mut Vec<Step>) {
             "points":[{"x":4,"y":y},{"x":40,"y":y}]});
         launch_checked_calls(app, vec![
             ("window_state", json!({}), Field("/current_tool/brush/size", json!(app.brush().size))),
-            ("draw_stroke", json!({"layer":app.active_layer,"brush":{"base":"window"},"points":[{"x":6,"y":15},{"x":50,"y":15}]}), Success),
+            ("draw_stroke", json!({"layer":app.doc.active_layer,"brush":{"base":"window"},"points":[{"x":6,"y":15},{"x":50,"y":15}]}), Success),
             ("scratch_paint", json!({"strokes":[stroke(8),stroke(18)]}), Field("/pad",json!(app.scratch_pad.size()))),
             ("scratch_paint", json!({"clear":true}), Error("only paint")),
             ("scratch_pick",json!({"points":[[20,8],[20,18]]}),Field("/colors",json!(["#de670a","#de670a"]))),
@@ -374,7 +386,7 @@ fn mcp_window_checks(s: &mut Vec<Step>) {
     }));
     s.push(Step::McpWait);
     s.push(Step::Do(|app| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let mut manual =
             sumi_core::Editor::new(Document::new(doc.width, doc.height, doc.background).unwrap());
         let mut brush = app.brush().clone();
@@ -410,7 +422,7 @@ fn mcp_window_checks(s: &mut Vec<Step>) {
     s.push(Step::UiClick("sumi-pad-undo"));
     s.push(Step::Do(|app| {
         check("one pad undo removes both AI strokes",
-            [8.,18.].iter().all(|&y|app.scratch_pad.pick(pos2(20.,y))==Some(Color::WHITE)) && app.editor.can_undo(), "local history");
+            [8.,18.].iter().all(|&y|app.scratch_pad.pick(pos2(20.,y))==Some(Color::WHITE)) && app.doc.editor.can_undo(), "local history");
         let path = PathBuf::from(std::env::var_os("SUMI_SELFTEST").unwrap()).join("mcp-reference.png");
         let write_image = |rgba: [u8;4]| std::fs::write(&path, io::encode_png(&rgba.repeat(16),4,4).unwrap()).unwrap();
         write_image([26,43,60,255]);
@@ -418,7 +430,7 @@ fn mcp_window_checks(s: &mut Vec<Step>) {
         write_image([79,80,97,255]); // same path, two distinguishable decoded images
         launch_checked_calls(app, vec![
             ("set_window_colors", json!({"background":"#123456"}), Success),
-            ("draw_stroke", json!({"layer":app.active_layer,"brush":{"base":"window","color":"#109bc2"},"points":[{"x":8,"y":30},{"x":52,"y":30}]}), Success),
+            ("draw_stroke", json!({"layer":app.doc.active_layer,"brush":{"base":"window","color":"#109bc2"},"points":[{"x":8,"y":30},{"x":52,"y":30}]}), Success),
             ("set_window_swatches",json!({"cells":[{"index":2,"color":"#975310"}]}), Success),
             ("set_reference",json!({"path":path}), Success),
             ("pick_color",json!({"reference":true,"x":1,"y":1}), Field("/color",json!("#4f5061"))),
@@ -506,7 +518,7 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
         stash("mcp-live-tab", app.active as f32);
         stash("mcp-snapshots", app.mcp_snapshots as f32);
         let namespace = app.mcp_namespace();
-        let layer = app.active_layer;
+        let layer = app.doc.active_layer;
         *MCP_TEST.lock().unwrap() = Some((
             std::time::Instant::now(),
             std::thread::spawn(move || {
@@ -608,19 +620,20 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
             app.color,
         );
         let applied = stashed("mcp-applied") as usize;
-        let painted = app.editor.document().render_rgba8();
-        let step = app.editor.undo_step().unwrap();
+        let painted = app.doc.editor.document().render_rgba8();
+        let step = app.doc.editor.undo_step().unwrap();
         check(
             "MCP partial history author is AI",
             step.author == Author::Agent,
             format!("{step:?}"),
         );
-        let end = app.editor.state_id();
+        let end = app.doc.editor.state_id();
         app.undo();
         check(
             "window single undo retains rest of batch",
-            app.editor.state_id() != end
+            app.doc.editor.state_id() != end
                 && app
+                    .doc
                     .editor
                     .undo_step()
                     .is_some_and(|s| s.batch == step.batch),
@@ -634,20 +647,22 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
         app.redo();
         check(
             "window single redo restores partial result",
-            app.editor.document().render_rgba8() == painted,
+            app.doc.editor.document().render_rgba8() == painted,
             "exact pixels",
         );
         app.history_batch(false);
         check(
             "window batch undo stops at user history",
-            app.editor
+            app.doc
+                .editor
                 .undo_step()
                 .is_some_and(|s| s.author == Author::User),
             "user base layer stays",
         );
         check(
             "window batch undo removes AI paint",
-            app.editor
+            app.doc
+                .editor
                 .document()
                 .layers
                 .iter()
@@ -657,7 +672,7 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
         app.history_batch(true);
         check(
             "window batch redo restores every kept command",
-            app.editor.document().render_rgba8() == painted,
+            app.doc.editor.document().render_rgba8() == painted,
             applied,
         );
         if let Some(dir) = app.session_dir() {
@@ -678,7 +693,8 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "batch undo default shortcut",
-            app.editor
+            app.doc
+                .editor
                 .undo_step()
                 .is_some_and(|s| s.author == sumi_core::command::Author::User),
             "Ctrl+Alt+Z",
@@ -689,7 +705,8 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
         use sumi_core::command::Author;
         check(
             "batch redo default shortcut",
-            app.editor
+            app.doc
+                .editor
                 .undo_step()
                 .is_some_and(|s| s.author == Author::Agent),
             "Ctrl+Alt+Y",
@@ -706,7 +723,8 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
         );
         check(
             "takeover history belongs to user",
-            app.editor
+            app.doc
+                .editor
                 .undo_step()
                 .is_some_and(|s| s.author == Author::User),
             "author reset when editor returns",
@@ -734,6 +752,7 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
             "MCP accepted after Continue",
             !app.mcp_paused
                 && app
+                    .doc
                     .editor
                     .undo_step()
                     .is_some_and(|s| s.author == sumi_core::command::Author::Agent),

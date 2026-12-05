@@ -1,7 +1,7 @@
 //! A floating view (SAI 2's View_NewFloating) opens in its own top-level
 //! window and shares the document's editor, gestures and tile textures.
 //! Docked views of the same document are tabs in the main window (`App::new_view`).
-use super::{App, CanvasTool};
+use super::{App, CanvasTool, DragSlot};
 use crate::canvas::View;
 use crate::i18n::{tr, trf};
 use eframe::egui::{
@@ -88,7 +88,7 @@ impl App {
             1.0,
             vec![key(Key::E, true), key(Key::H, true)],
         );
-        let switched = reference.view.mirror && self.tool == sumi_core::ToolKind::Eraser;
+        let switched = reference.view.mirror && self.tool.brush() == sumi_core::ToolKind::Eraser;
         ctx.run_pass(
             egui::RawInput {
                 time: Some(1.1),
@@ -98,7 +98,7 @@ impl App {
         )
         .drop_without_applying_deltas();
         let retained = reference.view.mirror
-            && self.tool == sumi_core::ToolKind::Eraser
+            && self.tool.brush() == sumi_core::ToolKind::Eraser
             && self.view.mirror == main_mirror;
         frame(
             self,
@@ -109,13 +109,14 @@ impl App {
         switched
             && retained
             && !reference.view.mirror
-            && self.tool == sumi_core::ToolKind::Pencil
+            && self.tool.brush() == sumi_core::ToolKind::Pencil
             && self.view.mirror == main_mirror
     }
 
     pub(crate) fn selftest_reference_preview(&self) {
-        let preview = self.stroke.as_ref().map(|s| s.builder.preview(s.layer));
+        let preview = self.doc.drag.stroke().map(|s| s.builder.preview(s.layer));
         let pixels = self
+            .doc
             .editor
             .document()
             .render_tile_rgba8((0, 0), preview.as_ref());
@@ -146,15 +147,18 @@ impl App {
     pub(crate) fn close_reference_view(&mut self, index: usize) {
         let reference = self.reference_views.remove(index);
         if reference.document == self.active_doc() {
-            self.tiles.forget_view(reference.viewport_id());
+            self.doc.tiles.forget_view(reference.viewport_id());
             self.release_canvas_input(reference.viewport_id());
         }
     }
 
     pub(super) fn main_view_tool(&self) -> bool {
-        self.transform.is_some()
+        self.doc.transform.is_some()
             || self.pen_active()
-            || matches!(self.canvas_tool, Some(CanvasTool::Text | CanvasTool::Shape))
+            || matches!(
+                self.tool.canvas(),
+                Some(CanvasTool::Text | CanvasTool::Shape)
+            )
     }
 
     pub(super) fn show_reference_views(&mut self, ctx: &egui::Context) {
@@ -227,7 +231,7 @@ impl App {
                 },
             );
             if !open && active {
-                self.tiles.forget_view(reference.viewport_id());
+                self.doc.tiles.forget_view(reference.viewport_id());
                 self.release_canvas_input(reference.viewport_id());
                 ctx.request_repaint();
             }
@@ -249,7 +253,7 @@ impl App {
         let area = reference.area;
         let main_area = std::mem::replace(&mut self.canvas_area, area);
         let main_scale = std::mem::replace(
-            &mut self.grids.pixels_per_point,
+            &mut self.doc.grids.pixels_per_point,
             ui.ctx().pixels_per_point(),
         );
         let auto_fit = self.auto_fit;
@@ -274,23 +278,23 @@ impl App {
             }
             if !self.main_view_tool() {
                 if consume(Modifiers::NONE, Key::Enter) {
-                    if self.grad.as_ref().is_some_and(|g| !g.dragging) {
+                    if self.doc.grad.as_ref().is_some_and(|g| !g.dragging) {
                         self.finish_gradient(true);
-                    } else if self.sel_drag.as_ref().is_some_and(|d| d.polygon) {
+                    } else if self.doc.sel_drag.as_ref().is_some_and(|d| d.polygon) {
                         self.finish_selection();
                     }
                 }
                 if consume(Modifiers::NONE, Key::Escape) && !self.busy() {
                     self.finish_gradient(false);
-                    self.sel_drag = None;
+                    self.doc.sel_drag = None;
                 }
             }
         }
         self.sync_textures(ui.ctx());
         self.canvas_input(ui, area, response, false);
-        if self.canvas_gesture == Some(ui.ctx().viewport_id())
+        if self.doc.canvas_gesture == Some(ui.ctx().viewport_id())
             && response.double_clicked()
-            && self.sel_drag.as_ref().is_some_and(|d| d.polygon)
+            && self.doc.sel_drag.as_ref().is_some_and(|d| d.polygon)
         {
             self.finish_selection();
         }
@@ -305,7 +309,7 @@ impl App {
             self.cancel_shortcut_viewport_holds();
         }
         self.auto_fit = auto_fit;
-        self.grids.pixels_per_point = main_scale;
+        self.doc.grids.pixels_per_point = main_scale;
         self.canvas_area = main_area;
         reference.swap_navigation(&mut self.view, &mut self.needs_fit);
         self.reset_shortcut_viewport();

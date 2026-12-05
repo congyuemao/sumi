@@ -28,16 +28,16 @@ enum RowAct {
 }
 
 pub(super) fn context_menu(app: &mut App, ctx: &egui::Context, infos: &[LayerInfo]) {
-    let Some(id) = app.layer_ui.context_layer else {
+    let Some(id) = app.doc.layer_ui.context_layer else {
         return;
     };
     let Some(info) = infos.iter().find(|i| i.id == id) else {
-        app.layer_ui.context.close();
+        app.doc.layer_ui.context.close();
         return;
     };
     let folder = info.kind == LayerKind::Folder;
     let has_mask = info.has_mask;
-    let editing = app.active_layer == id && app.edit_mask;
+    let editing = app.doc.active_layer == id && app.doc.edit_mask;
     let has_sel = app.has_selection();
     let entries = vec![
         Entry::item(tr("取消(&X)"), "", true, RowAct::None),
@@ -52,7 +52,7 @@ pub(super) fn context_menu(app: &mut App, ctx: &egui::Context, infos: &[LayerInf
         Entry::item(
             if app
                 .visibility_folder(id)
-                .is_some_and(|f| app.visibility.marked.contains(&f))
+                .is_some_and(|f| app.doc.visibility.marked.contains(&f))
             {
                 tr("取消标记为可见性目标")
             } else {
@@ -119,15 +119,15 @@ pub(super) fn context_menu(app: &mut App, ctx: &egui::Context, infos: &[LayerInf
         ),
     ];
     let m = app.metrics;
-    let Some(act) = menu::context(ctx, entries, &mut app.layer_ui.context, &m) else {
-        if !app.layer_ui.context.is_open() {
-            app.layer_ui.context_layer = None;
+    let Some(act) = menu::context(ctx, entries, &mut app.doc.layer_ui.context, &m) else {
+        if !app.doc.layer_ui.context.is_open() {
+            app.doc.layer_ui.context_layer = None;
         }
         return;
     };
-    app.layer_ui.context_layer = None;
+    app.doc.layer_ui.context_layer = None;
     // the commands act on the clicked layer
-    if act != RowAct::None && act != RowAct::Props && app.active_layer != id {
+    if act != RowAct::None && act != RowAct::Props && app.doc.active_layer != id {
         app.set_active(id, false);
     }
     match act {
@@ -160,7 +160,7 @@ pub(super) fn context_menu(app: &mut App, ctx: &egui::Context, infos: &[LayerInf
                 enabled: !info.mask_enabled,
             });
         }
-        RowAct::EditMask(on) => app.edit_mask = on,
+        RowAct::EditMask(on) => app.doc.edit_mask = on,
     }
 }
 

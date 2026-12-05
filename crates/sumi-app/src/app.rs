@@ -1,10 +1,15 @@
 //! Application state, frame loop and canvas input.
 
+mod active_tool;
+pub(crate) use active_tool::{ActiveTool, SavedTool};
+mod canvas_events;
 mod canvas_input;
 mod canvas_view;
 pub(crate) use canvas_view::FrameLog;
+mod doc_edit;
 mod docs;
 mod documents;
+mod drag;
 mod editing;
 mod frame;
 mod keyboard;
@@ -32,7 +37,7 @@ mod menus;
 mod migrate;
 mod migrate_import;
 mod migrate_v1;
-pub(crate) use menus::Act;
+pub(crate) use menus::{Act, GroupStep, ToolPick};
 mod navigator;
 pub mod pen;
 pub(crate) mod persgrid;
@@ -55,6 +60,7 @@ mod tool_panel;
 pub(crate) mod tools_store;
 
 pub use documents::top_raster;
+use drag::{Drag, DragSlot};
 pub use extra::Pending;
 use labels::zh_label;
 pub use labels::{mode_name, tool_name};
@@ -262,8 +268,10 @@ pub struct ImageSizeDialog {
 }
 
 pub struct App {
+    /// The active document. The others wait in `docs`.
+    pub(crate) doc: docs::DocState,
     /// Inactive documents; the active slot is parked on App.
-    docs: Vec<Option<docs::DocParts>>,
+    docs: Vec<Option<docs::DocState>>,
     /// The view selector: each view shows one document (several views may
     /// show the same one).
     tabs: docs::Tabs,
@@ -289,8 +297,6 @@ pub struct App {
     /// The other restored windows showing the active canvas: their tiles
     /// are kept with the active view's (one `ensure` for all of them).
     pub(crate) extra_regions: Vec<crate::canvas::ViewRegion>,
-    pub editor: Editor,
-    mcp_tools: sumi_mcp::SumiServer,
     mcp: Option<sumi_mcp::attach::Host>,
     mcp_job: Option<mcp::Job>,
     /// History batches each connected AI client made, as (editor instance, batch).
@@ -305,16 +311,11 @@ pub struct App {
     last_area_size: egui::Vec2,
     last_doc_size: (u32, u32),
     pending_zoom: Option<f32>,
-    tiles: TileTextures,
     pub(crate) gpu_display: crate::gpu_display::GpuDisplay,
     /// Per-frame canvas timings, recorded only while a timing session runs.
     pub(crate) frame_log: Option<FrameLog>,
-    /// Tiles a finished preview left on screen; redrawn next frame.
-    stale_tiles: HashSet<TileKey>,
-    /// The SAI brush tool in use (when `canvas_tool` is `None`).
-    pub tool: ToolKind,
-    /// A move or selection tool, used instead of the brush tool.
-    pub canvas_tool: Option<CanvasTool>,
+    /// The tool in use: brush, canvas tool, selection pen, custom tool.
+    pub tool: ActiveTool,
     /// Settings of every tool, in `ToolKind::ALL` order.
     brushes: Vec<BrushParams>,
     /// The current (foreground) color, shared by all tools (as in SAI).
@@ -328,10 +329,6 @@ pub struct App {
     /// The color picker reads the picture as shown (true, SAI's 拼合图像)
     /// or only the current layer.
     pub pick_merged: bool,
-    /// Picking while the button is held (drag to keep picking).
-    picking: bool,
-    /// `Editor::state_id` when the document was last saved or opened.
-    saved_state: u64,
     /// An action waiting for the "save changes?" answer.
     pub unsaved: Option<Pending>,
     /// Files picked together that wait for an earlier "reopen?" answer.
@@ -343,42 +340,18 @@ pub struct App {
     clip: Option<extra::Clip>,
     /// Where recovery sessions are kept.
     pub(crate) history_root: std::path::PathBuf,
-    /// The journal of the current document (crash recovery, disk history).
-    session: Option<Session>,
-    session_record: bool,
     /// The 恢复文件 window.
     pub recover: Option<recovery::RecoverDialog>,
     /// Stroke smoothing, as in SAI's "Stabilizer" list.
     pub stabilizer: Level,
-    /// The 尺子 menu's ruler (not saved with the document, as in SAI).
-    pub ruler: Ruler,
     /// SAI Brush_IgnoreSymmt is shared by every document in this window.
     pub ignore_symmetry: bool,
     symm_sequence: u64,
-    /// A Ctrl+drag holding a ruler or the symmetry.
-    guide_drag: Option<rulers::GuideDrag>,
-    grids: persgrid::GridState,
-    pers_rulers: persruler::RulerState,
-    pub active_layer: LayerId,
-    /// Paint on the active layer's mask instead of its pixels (SAI: the
-    /// mask thumbnail is clicked).
-    pub edit_mask: bool,
-    /// Folders shown closed in the layer panel.
-    pub collapsed: HashSet<LayerId>,
-    pub visibility: crate::layers::visibility::Visibility,
-    /// Layers picked with Shift+click besides the active one (for 组合).
-    pub multi: HashSet<LayerId>,
-    /// A layer being dragged in the layer panel.
-    pub layer_drag: Option<LayerId>,
-    stroke: Option<ActiveStroke>,
-    pub sel_drag: Option<SelDrag>,
     pub selection_ellipse: bool,
-    pub move_drag: Option<MoveDrag>,
     move_threshold: f32,
     move_started: bool,
     pub tool_gestures: tools_store::ToolGestures,
     zoom_drag: Option<canvas_input::ZoomGesture>,
-    pub transform: Option<Transform>,
     /// Resampling used when a transform is applied (the live preview while
     /// dragging is bilinear).
     pub resample: Mode,
@@ -388,19 +361,13 @@ pub struct App {
     /// 透视 of free deform, 0..=100 (SAI's slider).
     pub perspective: f32,
     pub wand: WandSettings,
-    pub ants: Ants,
     /// Ctrl+H: show the selection outline.
     pub show_selection: bool,
     pub(crate) tablet: crate::tablet::Tablet,
-    /// Latest pressure from the active backend (None = mouse, use 1.0).
-    pen_force: Option<f32>,
     pen_packet: Option<crate::tablet::PenPacket>,
     ver1_input: strokes::Ver1Stream,
-    /// Only the viewport that began a gesture may feed it pointer samples.
-    canvas_gesture: Option<egui::ViewportId>,
     collapse_unassigned: bool,
     pub(crate) show_cursor_info: bool,
-    cursor_canvas: Option<Pos2>,
     pub status: String,
     pub new_doc: Option<NewDocDialog>,
     pub settings: Option<settings::SettingsDialog>,
@@ -412,15 +379,9 @@ pub struct App {
     pub blur_radius: f32,
     pub blur_scale: usize,
     pub gradient: gradient::GradientSettings,
-    /// 选区笔 (`Some(false)`) or 选区擦 (`Some(true)`) in use: strokes paint
-    /// the selection.
-    pub sel_pen: Option<bool>,
     /// Settings of the selection pen and eraser.
     pub sel_brushes: [BrushParams; 2],
-    pub grad: Option<gradient::GradDrag>,
     pub shape_kind: sumi_core::linework::FigureKind,
-    pub shape_drag: Option<shape::ShapeDrag>,
-    shape_seq: u64,
     pub text_defaults: text::TextOptions,
     pub text_edit: Option<text::TextEdit>,
     /// Inline copy/cut output captured without touching the system clipboard.
@@ -428,22 +389,9 @@ pub struct App {
     /// Filled the first time the text tool's options are shown: the font
     /// index is built on a background thread from start-up on.
     text_fonts: Vec<crate::ui::widgets::DropItem>,
-    text_drag: Option<text::TextDrag>,
-    text_seq: u64,
-    pub grow_dlg: Option<GrowDialog>,
-    pub canvas_dlg: Option<CanvasSizeDialog>,
-    pub image_dlg: Option<ImageSizeDialog>,
-    /// Text being edited in the layer-name field.
-    pub rename_buf: Option<(LayerId, String)>,
     /// Where the canvas was drawn last frame (screen points).
     pub canvas_area: Rect,
     pub selftest: Option<SelfTest>,
-    /// The .sai2 file the document was opened from or last saved to.
-    imported_from: Option<std::path::PathBuf>,
-    pub file: Option<std::path::PathBuf>,
-    /// Notes from the last open (approximated or skipped parts), shown in a window.
-    /// Kept as notices so they follow a language change while shown.
-    pub open_warnings: Vec<sumi_core::Notice>,
     title_shown: String,
     /// Interface settings (layout, what is shown, scale, recent files).
     pub ui_cfg: UiConfig,
@@ -462,8 +410,6 @@ pub struct App {
     /// where the focusable parts were drawn last frame.
     pub focus: layout::Focus,
     pub focus_hit: Vec<(layout::Focus, Rect)>,
-    /// The layer panel's own state.
-    pub layer_ui: crate::layers::LayerPanel,
     /// The colour and tool panels' own state.
     color_ui: color_panel::ColorPanel,
     pub(crate) scratch_pad: scratchpad::ScratchPad,
@@ -497,7 +443,6 @@ pub struct App {
     pub asset_manager: Option<asset_manager::AssetManager>,
     pub about: Option<about::About>,
     pub asset_creation: Option<asset_manager::AssetCreation>,
-    pub active_custom: Option<usize>,
     /// Persisted records of the built-in tools.
     pub recorded: tools_store::Recorded,
     pub recalls: std::collections::HashMap<tools_store::ToolSlot, tools_store::Recall>,
@@ -509,12 +454,6 @@ pub struct App {
     tail_saved: Option<SavedTool>,
     /// The 钢笔图层 tools.
     pub pen: pen::PenState,
-    /// Where the last brush stroke ended (layer and point): Shift+click
-    /// draws a straight line from there, as in SAI.
-    last_stroke_end: Option<(LayerId, StrokePoint)>,
-    /// The name of a new, never saved document (新建画布N) and how many
-    /// were made.
-    pub doc_title: Option<String>,
     pub new_count: u32,
 }
 
@@ -575,7 +514,13 @@ impl App {
         crate::startup_timing::mark("history, scratch pad");
         let doc = Document::new(1600, 1200, Some(Color::WHITE)).expect("valid default canvas");
         let active_layer = doc.layers[0].id;
+        let last_doc_size = (doc.width, doc.height);
+        let mut first = docs::DocState::new(Editor::new(doc));
+        first.mcp_tools = sumi_mcp::SumiServer::default()
+            .with_preset_file(ui_cfg_path.with_file_name("mcp-brush-presets.json"));
+        first.active_layer = active_layer;
         let mut app = App {
+            doc: first,
             docs: vec![None],
             tabs: docs::Tabs::with_first(0),
             active: 0,
@@ -587,10 +532,7 @@ impl App {
             views_maximized: true,
             view_window_drag: None,
             extra_regions: Vec::new(),
-            last_doc_size: (doc.width, doc.height),
-            editor: Editor::new(doc),
-            mcp_tools: sumi_mcp::SumiServer::default()
-                .with_preset_file(ui_cfg_path.with_file_name("mcp-brush-presets.json")),
+            last_doc_size,
             mcp: None,
             mcp_job: None,
             mcp_clients: Default::default(),
@@ -602,12 +544,9 @@ impl App {
             auto_fit: true,
             last_area_size: egui::Vec2::ZERO,
             pending_zoom: None,
-            tiles: TileTextures::default(),
             gpu_display: crate::gpu_display::GpuDisplay::new(cc.wgpu_render_state.clone()),
             frame_log: None,
-            stale_tiles: HashSet::new(),
-            tool: ToolKind::Pencil,
-            canvas_tool: None,
+            tool: ActiveTool::new(ToolKind::Pencil),
             brushes: ToolKind::ALL.iter().map(|t| t.basic_preset()).collect(),
             color: Color::BLACK,
             bg_color: Color::WHITE,
@@ -618,54 +557,32 @@ impl App {
                 ..WandSettings::default()
             },
             pick_merged: ui_cfg.initial_pick_merged,
-            picking: false,
-            saved_state: 0,
             unsaved: None,
             open_queue: Default::default(),
             allow_close: false,
             send_close: false,
             clip: None,
             history_root,
-            session: None,
-            session_record: true,
             recover: None,
-            active_layer,
-            edit_mask: false,
-            collapsed: HashSet::new(),
-            visibility: Default::default(),
-            multi: HashSet::new(),
-            layer_drag: None,
             stabilizer: Level::default(),
-            ruler: Ruler::default(),
             ignore_symmetry: false,
             symm_sequence: 0,
-            guide_drag: None,
-            grids: persgrid::GridState::default(),
-            pers_rulers: Default::default(),
-            stroke: None,
-            sel_drag: None,
             selection_ellipse: false,
-            move_drag: None,
             move_threshold: 0.0,
             move_started: false,
             tool_gestures: Default::default(),
             zoom_drag: None,
-            transform: None,
             resample: Mode::default(),
             grid_size: (4, 4),
             grid_kind: GridKind::Lattice,
             perspective: 0.0,
             wand: WandSettings::default(),
-            ants: Ants::default(),
             show_selection: true,
-            pen_force: None,
             pen_packet: None,
             ver1_input: Default::default(),
             tablet: Default::default(),
-            canvas_gesture: None,
             collapse_unassigned: false,
             show_cursor_info: false,
-            cursor_canvas: None,
             status: startup_status,
             new_doc: None,
             settings: settings::SettingsDialog::on_startup(
@@ -681,27 +598,14 @@ impl App {
             blur_radius: 1.0,
             blur_scale: 0,
             gradient: Default::default(),
-            sel_pen: None,
             sel_brushes: default_sel_brushes(),
-            grad: None,
             shape_kind: sumi_core::linework::FigureKind::Rectangle,
-            shape_drag: None,
-            shape_seq: 0,
             text_defaults: text::TextOptions::default(),
             text_edit: None,
             text_clip_probe: None,
             text_fonts: Vec::new(),
-            text_drag: None,
-            text_seq: 0,
-            grow_dlg: None,
-            canvas_dlg: None,
-            image_dlg: None,
-            rename_buf: None,
             canvas_area: Rect::NOTHING,
             selftest: SelfTest::from_env(),
-            imported_from: None,
-            file: None,
-            open_warnings: Vec::new(),
             title_shown: String::new(),
             ui_cfg_saved: ui_cfg.clone(),
             pending_settings: Default::default(),
@@ -715,7 +619,6 @@ impl App {
             fullscreen: false,
             focus: layout::Focus::Other,
             focus_hit: Vec::new(),
-            layer_ui: crate::layers::LayerPanel::default(),
             color_ui: color_panel::ColorPanel::default(),
             scratch_pad,
             scratch_histories: Default::default(),
@@ -728,7 +631,6 @@ impl App {
             notice_text: String::new(),
             notice_since: None,
             border_focus: None,
-            last_stroke_end: None,
             tail_saved: None,
             pen: pen::PenState::default(),
             custom_tools: Vec::new(),
@@ -743,13 +645,11 @@ impl App {
             asset_manager: None,
             about: None,
             asset_creation: None,
-            active_custom: None,
             recorded: tools_store::Recorded::default(),
             recalls: Default::default(),
             confirm_record: None,
             tools_path: tools_store::ToolsFile::path(),
             tools_saved: tools_store::ToolsFile::default(),
-            doc_title: None,
             new_count: 1,
         };
         crate::startup_timing::mark("App fields");
@@ -777,7 +677,3 @@ impl App {
         app
     }
 }
-
-/// A tool choice to come back to: brush kind, custom tool, canvas tool,
-/// selection pen.
-type SavedTool = (ToolKind, Option<u64>, Option<CanvasTool>, Option<bool>);

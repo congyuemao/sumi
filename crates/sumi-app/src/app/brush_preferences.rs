@@ -55,13 +55,14 @@ impl App {
                 self.brush().size * self.view.zoom * 0.5,
             );
         }
-        let sample = self.stroke.as_ref().and_then(|s| s.points.last());
+        let sample = self.doc.drag.stroke().and_then(|s| s.points.last());
         let position = sample
             .filter(|_| self.ui_cfg.stabilized_brush_circle)
             .map_or(pointer, |p| self.view.to_screen(area, Pos2::new(p.x, p.y)));
         let brush = self
-            .stroke
-            .as_ref()
+            .doc
+            .drag
+            .stroke()
             .map_or(self.brush(), |s| s.builder.brush());
         let diameter = if self.ui_cfg.actual_brush_circle
             && let Some(sample) = sample
@@ -74,7 +75,7 @@ impl App {
     }
 
     pub(crate) fn canvas_scroll_bounds(&self, area: Rect) -> Rect {
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let (w, h) = (doc.width as f32, doc.height as f32);
         let points = [
             Pos2::ZERO,

@@ -88,7 +88,7 @@ fn drop_command(
     dragged: LayerId,
     d: DropAt,
 ) -> Option<Command> {
-    let doc = app.editor.document();
+    let doc = app.doc.editor.document();
     let from = infos.iter().find(|i| i.id == dragged)?;
     let children = |id: LayerId| infos.iter().filter(|i| i.parent == Some(id)).count();
     // (parent, index among the siblings as they are now, before the move)
@@ -99,7 +99,7 @@ fn drop_command(
         }
         DropAt::Below(i) => {
             let t = placed[i].1;
-            if t.kind == LayerKind::Folder && !app.collapsed.contains(&t.id) && t.children > 0 {
+            if t.kind == LayerKind::Folder && !app.doc.collapsed.contains(&t.id) && t.children > 0 {
                 // just under an open folder's row = on top inside it
                 (Some(t.id), children(t.id))
             } else {
@@ -164,9 +164,9 @@ fn row_parts(slot: Rect, info: &LayerInfo, m: &Metrics) -> RowParts {
 pub(super) fn tree(app: &mut App, ui: &mut Ui, list: Rect, vbar: Rect, infos: &[LayerInfo]) {
     let m = app.metrics;
     let s = m.scale;
-    let rows = display_order(infos, &app.collapsed);
+    let rows = display_order(infos, &app.doc.collapsed);
     let ids: HashSet<LayerId> = infos.iter().map(|i| i.id).collect();
-    app.layer_ui.thumbs.retain(&ids);
+    app.doc.layer_ui.thumbs.retain(&ids);
     let pitch = m.layer_slot + 1.0;
     let content_h = rows.len() as f32 * pitch + 4.0;
     let max_scroll = (content_h - list.height()).max(0.0);
@@ -178,10 +178,10 @@ pub(super) fn tree(app: &mut App, ui: &mut Ui, list: Rect, vbar: Rect, infos: &[
     if hover {
         let d = ui.input(|i| i.smooth_scroll_delta.y);
         if d != 0.0 {
-            app.layer_ui.scroll -= d;
+            app.doc.layer_ui.scroll -= d;
         }
     }
-    app.layer_ui.scroll = app.layer_ui.scroll.clamp(0.0, max_scroll);
+    app.doc.layer_ui.scroll = app.doc.layer_ui.scroll.clamp(0.0, max_scroll);
     if let Some(v) = widgets::scroll_bar(
         ui,
         vbar,
@@ -189,21 +189,21 @@ pub(super) fn tree(app: &mut App, ui: &mut Ui, list: Rect, vbar: Rect, infos: &[
         true,
         content_h,
         list.height(),
-        app.layer_ui.scroll,
+        app.doc.layer_ui.scroll,
     ) {
-        app.layer_ui.scroll = v;
+        app.doc.layer_ui.scroll = v;
     }
-    let active = app.active_layer;
+    let active = app.doc.active_layer;
     let target_mask = app.edit_target() == sumi_core::Target::Mask;
     let painter = ui.painter_at(list);
     let mut placed: Vec<(Rect, &LayerInfo)> = Vec::with_capacity(rows.len());
     let mut dropped = false;
     let inset = (6.0 * s).round();
     let indent = (16.0 * s).round();
-    let state = app.editor.state_id();
+    let state = app.doc.editor.state_id();
     let ctx = ui.ctx().clone();
     for (i, info) in rows.iter().copied().enumerate() {
-        let top = list.min.y + 2.0 + i as f32 * pitch - app.layer_ui.scroll;
+        let top = list.min.y + 2.0 + i as f32 * pitch - app.doc.layer_ui.scroll;
         let slot = Rect::from_min_max(
             pos2(list.min.x + inset + info.depth as f32 * indent, top),
             pos2(list.max.x - inset, top + m.layer_slot),
@@ -217,17 +217,25 @@ pub(super) fn tree(app: &mut App, ui: &mut Ui, list: Rect, vbar: Rect, infos: &[
             (None, None)
         } else {
             let n = m.thumb as usize;
-            let doc = app.editor.document();
-            let a = app.layer_ui.thumbs.get(&ctx, doc, info.id, n, false, state);
+            let doc = app.doc.editor.document();
+            let a = app
+                .doc
+                .layer_ui
+                .thumbs
+                .get(&ctx, doc, info.id, n, false, state);
             let b = if info.has_mask {
-                app.layer_ui.thumbs.get(&ctx, doc, info.id, n, true, state)
+                app.doc
+                    .layer_ui
+                    .thumbs
+                    .get(&ctx, doc, info.id, n, true, state)
             } else {
                 None
             };
             (a, b)
         };
-        let multi = app.multi.contains(&info.id)
-            || app.layer_ui.context_layer == Some(info.id) && app.layer_ui.context.is_open();
+        let multi = app.doc.multi.contains(&info.id)
+            || app.doc.layer_ui.context_layer == Some(info.id)
+                && app.doc.layer_ui.context.is_open();
         paint_row(
             app,
             &painter,
@@ -261,19 +269,19 @@ pub(super) fn tree(app: &mut App, ui: &mut Ui, list: Rect, vbar: Rect, infos: &[
         if resp.secondary_clicked()
             && let Some(pos) = resp.interact_pointer_pos()
         {
-            app.layer_ui.context_layer = Some(info.id);
-            app.layer_ui.context.open_at(pos);
+            app.doc.layer_ui.context_layer = Some(info.id);
+            app.doc.layer_ui.context.open_at(pos);
         }
         if resp.drag_started() {
-            app.layer_drag = Some(info.id);
+            app.doc.layer_drag = Some(info.id);
         }
-        if app.layer_drag == Some(info.id) && resp.drag_stopped() {
+        if app.doc.layer_drag == Some(info.id) && resp.drag_stopped() {
             dropped = true;
         }
     }
     context_menu(app, &ctx, infos);
 
-    let Some(dragged) = app.layer_drag else {
+    let Some(dragged) = app.doc.layer_drag else {
         return;
     };
     let pointer = ui.input(|i| i.pointer.interact_pos().or(i.pointer.hover_pos()));
@@ -296,7 +304,7 @@ pub(super) fn tree(app: &mut App, ui: &mut Ui, list: Rect, vbar: Rect, infos: &[
         }
     }
     if dropped || !ui.input(|i| i.pointer.any_down()) {
-        app.layer_drag = None;
+        app.doc.layer_drag = None;
         if drop.is_none()
             && let Some(p) = pointer
         {
@@ -321,8 +329,8 @@ fn row_clicked(app: &mut App, ui: &Ui, info: &LayerInfo, parts: &RowParts, p: Po
         return;
     }
     if info.kind == LayerKind::Folder && parts.thumb.contains(p) {
-        if !app.collapsed.remove(&info.id) {
-            app.collapsed.insert(info.id);
+        if !app.doc.collapsed.remove(&info.id) {
+            app.doc.collapsed.insert(info.id);
         }
         return;
     }
@@ -332,12 +340,12 @@ fn row_clicked(app: &mut App, ui: &Ui, info: &LayerInfo, parts: &RowParts, p: Po
         return;
     }
     if m.shift {
-        if info.id != app.active_layer && !app.multi.remove(&info.id) {
-            app.multi.insert(info.id);
+        if info.id != app.doc.active_layer && !app.doc.multi.remove(&info.id) {
+            app.doc.multi.insert(info.id);
         }
         return;
     }
-    app.multi.clear();
+    app.doc.multi.clear();
     let on_mask = parts.mask.is_some_and(|r| r.contains(p));
     let on_pixels = parts.thumb.contains(p);
     let mask = if on_mask {
@@ -345,7 +353,7 @@ fn row_clicked(app: &mut App, ui: &Ui, info: &LayerInfo, parts: &RowParts, p: Po
     } else if on_pixels {
         false
     } else {
-        info.id == app.active_layer && app.edit_mask
+        info.id == app.doc.active_layer && app.doc.edit_mask
     };
     app.set_active(info.id, mask);
 }
@@ -365,6 +373,7 @@ fn paint_row(
     let slot = parts.slot;
     let folder = info.kind == LayerKind::Folder;
     let symmetry = app
+        .doc
         .editor
         .document()
         .layer(info.id)
@@ -373,6 +382,7 @@ fn paint_row(
     let symmetry_ruler = symmetry.is_some();
     let perspective_ruler = info.vector == Some(sumi_core::VectorKind::PerspectiveRuler)
         && app
+            .doc
             .editor
             .document()
             .layer(info.id)
@@ -406,11 +416,11 @@ fn paint_row(
         }
     }
     if folder {
-        if app.visibility.marked.contains(&info.id) {
+        if app.doc.visibility.marked.contains(&info.id) {
             p.circle_filled(parts.paint.center(), 3.0 * m.scale, FOLDER_MODE);
         }
         // the open / closed triangle where the thumbnail would be
-        let open = !app.collapsed.contains(&info.id);
+        let open = !app.doc.collapsed.contains(&info.id);
         let c = parts.thumb.center();
         if open {
             paint::tri_down(p, c, (15.0 * m.scale).round().max(15.0), Color32::BLACK);

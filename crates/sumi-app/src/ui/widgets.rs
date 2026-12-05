@@ -730,10 +730,13 @@ fn label_room(ui: &Ui, x: f32, max_w: f32) -> f32 {
 }
 
 /// The size of a check box or toggle label: on one line, or wrapped onto
-/// up to `lines` lines within `room` (see [`paint::text_wrap`]).
+/// up to `lines` lines within `room` (see [`paint::text_wrap`]). A label
+/// cut at `room` takes only `room`, so it cannot reach under the widget
+/// next to it and take its clicks.
 fn label_size(ui: &Ui, label: &str, room: f32, lines: usize, m: &Metrics) -> Vec2 {
     if lines <= 1 {
-        vec2(paint::text_width(ui.ctx(), label, m.font), 0.0)
+        let width = paint::text_width(ui.ctx(), label, m.font);
+        vec2(width.min(room.max(0.0)), 0.0)
     } else {
         paint::wrapped_size(ui.ctx(), label, m.font, room, lines)
     }

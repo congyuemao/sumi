@@ -5,59 +5,158 @@
 //! `App::shortcuts` (which covers keys the table does not, like Enter, Esc
 //! and holding Space) never runs it behind the user's back.
 
-use eframe::egui::{self, Key, Modifiers, Vec2};
-use sumi_core::{Command, ToolKind};
+use eframe::egui::{self, Key, Modifiers};
+use sumi_core::persgrid::{Axis, RulerPlane};
+use sumi_core::{EffectColor, ToolKind};
 
-use super::{App, CanvasTool, Pending, filters};
+use super::{Act, App, CanvasTool, GroupStep, ToolPick, filters};
 use crate::keymap::{Chord, Keymap};
 
-fn document_shortcut(id: &str) -> bool {
-    [
-        "Edit_",
-        "Layer_",
-        "Selection_",
-        "EffColor_",
-        "FltColor_",
-        "Pers_",
-        "Ruler_",
-        "Brush_Snap",
-    ]
-    .iter()
-    .any(|prefix| id.starts_with(prefix))
-}
-
 impl App {
-    pub(super) fn mcp_view_action(id: &str) -> bool {
-        (id.starts_with("View_")
-            && !matches!(
-                id,
-                "View_New" | "View_NewFloating" | "View_CloseAll" | "View_Prev" | "View_Next"
-            ))
-            || matches!(
-                id,
-                "Window_ShowPanels" | "Window_FullScreen" | "Window_ShowCsrInfo" | "Selection_Show"
-            )
-    }
-
-    /// Actions that never add to the history: the view, colors, tool and
-    /// brush switches (those look after a running gesture themselves) and
-    /// undo/redo/clipboard, which refuse while one is in progress.
-    fn safe_during_gesture(id: &str) -> bool {
-        Self::mcp_view_action(id)
-            || id.starts_with("Tool_")
-            || id.starts_with("ToolGroup_")
-            || id.starts_with("Color_")
-            || (id.starts_with("Brush_") && !id.starts_with("Brush_Snap"))
-            || matches!(
-                id,
-                "Edit_Undo"
-                    | "Edit_Redo"
-                    | "Edit_UndoBatch"
-                    | "Edit_RedoBatch"
-                    | "Edit_Copy"
-                    | "Edit_Cut"
-                    | "Edit_Paste"
-            )
+    /// The action of a key-table id (the 快捷键设置 names), or `None`
+    /// when sumi has nothing for it.
+    pub(crate) fn act_for_id(id: &str) -> Option<Act> {
+        if let Some(d) = id.strip_prefix("Brush_SetDens") {
+            return d.parse().ok().map(Act::BrushDensity);
+        }
+        if let Some(group) = id.strip_prefix("ToolGroup_") {
+            return Some(Act::ToolGroup(match group {
+                "Prev" => GroupStep::Prev,
+                "Next" => GroupStep::Next,
+                n => GroupStep::Index(n.parse().ok()?),
+            }));
+        }
+        if let Some(uid) = crate::keymap::custom_uid(id) {
+            return Some(Act::Tool(ToolPick::Custom(uid)));
+        }
+        if let Some(t) = id.strip_prefix("Tool_") {
+            let brush = |k| Some(Act::Tool(ToolPick::Brush(k)));
+            let canvas = |c| Some(Act::Tool(ToolPick::Canvas(c)));
+            return match t {
+                "pencil" => brush(ToolKind::Pencil),
+                "airbrush" => brush(ToolKind::Airbrush),
+                "brush" => brush(ToolKind::Brush),
+                "water" => brush(ToolKind::Watercolor),
+                "marker" => brush(ToolKind::Marker),
+                "eraser" => brush(ToolKind::Eraser),
+                "blur" => brush(ToolKind::Blur),
+                "smudge" => brush(ToolKind::Smudge),
+                "effpen" => brush(ToolKind::EffectPen),
+                "scatter" => brush(ToolKind::Scatter),
+                "binpen" => brush(ToolKind::Binary),
+                "dotpen" => brush(ToolKind::PixelPen),
+                "biners" => brush(ToolKind::BinaryEraser),
+                "selpen" | "selers" => Some(Act::Tool(ToolPick::SelectionPen(t == "selers"))),
+                "bucket" => canvas(CanvasTool::Bucket),
+                "gradation" => canvas(CanvasTool::Gradient),
+                "rect" => canvas(CanvasTool::Rect),
+                "lasso" => canvas(CanvasTool::Lasso),
+                "zoom" => canvas(CanvasTool::Zoom),
+                "rotate" => canvas(CanvasTool::Rotate),
+                "hand" => canvas(CanvasTool::Hand),
+                "wand" => canvas(CanvasTool::Wand),
+                _ => None,
+            };
+        }
+        Some(match id {
+            "Window_ShowPanels" => Act::AllPanels,
+            "Window_FullScreen" => Act::FullScreen,
+            "Window_OpenReferenceImage" => Act::OpenReferenceImage,
+            "Window_ShowCsrInfo" => Act::CursorInfo,
+            // SAI: View_New opens a view in the main window,
+            // View_NewFloating a top-level window
+            "View_New" => Act::NewDockedView,
+            "View_NewFloating" => Act::NewView,
+            "View_Close" => Act::CloseDoc,
+            "View_CloseAll" => Act::CloseAllViews,
+            "View_Prev" => Act::StepView(false),
+            "View_Next" => Act::StepView(true),
+            "View_ZoomIN" => Act::ZoomAtCursor(true),
+            "View_ZoomOut" => Act::ZoomAtCursor(false),
+            "View_Home" => Act::ResetPosition,
+            "View_ScaleFit" => Act::Fit,
+            "View_Scale100" => Act::Zoom100,
+            "View_ScrollLeft" => Act::ScrollView(1, 0),
+            "View_ScrollRight" => Act::ScrollView(-1, 0),
+            "View_ScrollUp" => Act::ScrollView(0, 1),
+            "View_ScrollDown" => Act::ScrollView(0, -1),
+            "View_HRev" => Act::MirrorView,
+            "View_RotCCW" => Act::RotateView(false),
+            "View_RotCW" => Act::RotateView(true),
+            "View_ResetAngle" => Act::ResetAngle,
+            "Color_ExchgFgBg" => Act::SwapColors,
+            "Color_SwitchTrcol" => Act::ToggleTransparent,
+            "Brush_IgnoreRuler" => Act::IgnoreRuler,
+            "Brush_LineMode" => Act::LineMode,
+            "Brush_IgnoreSymmt" => Act::IgnoreSymmetry,
+            "Brush_PrevPat" => Act::BrushSize(false),
+            "Brush_NextPat" => Act::BrushSize(true),
+            "Brush_SnapNone" => Act::GridSnap(0),
+            "Brush_SnapLine" => Act::GridSnap(1),
+            "Brush_SnapKnot" => Act::GridSnap(2),
+            "Edit_Undo" => Act::Undo,
+            "Edit_Redo" => Act::Redo,
+            "Edit_UndoBatch" => Act::UndoBatch,
+            "Edit_RedoBatch" => Act::RedoBatch,
+            "Edit_Copy" => Act::Copy,
+            "Edit_Cut" => Act::Cut,
+            "Edit_Paste" => Act::Paste,
+            "Edit_SelectAll" => Act::SelectAll,
+            "Selection_Erase" => Act::Deselect,
+            "Selection_Show" => Act::ShowSelectionEdge,
+            "Selection_CPs" => Act::SelectPen(false),
+            "Selection_Strokes" => Act::SelectPen(true),
+            "Selection_DeselAllCPs" => Act::ClearPenSelection,
+            "File_New" => Act::New,
+            "File_Open" => Act::Open,
+            "File_OpenCB" => Act::FromClipboard,
+            "File_Save" => Act::Save,
+            "File_SaveAs" => Act::SaveAs,
+            "EffColor_Normal" => Act::EffectColor(EffectColor::Normal),
+            "EffColor_Vivid" => Act::EffectColor(EffectColor::Vivid),
+            "EffColor_Deep" => Act::EffectColor(EffectColor::Deep),
+            "EffColor_Multiply" => Act::EffectColor(EffectColor::Multiply),
+            "EffColor_Ver1" => Act::EffectColor(EffectColor::Ver1),
+            "FltColor_HueSat" => Act::Filter(filters::FilterKind::HueSaturation),
+            "Ruler_Show" => Act::ToggleRuler,
+            "Ruler_CenVg" => Act::AlignPivot(Axis::Green),
+            "Ruler_CenVb" => Act::AlignPivot(Axis::Blue),
+            "Ruler_CenVr" => Act::AlignPivot(Axis::Red),
+            "Pers_Reset" => Act::ResetPerspective,
+            "Pers_FitVg" => Act::FitGridPlane(RulerPlane::GreenRed),
+            "Pers_FitVb" => Act::FitGridPlane(RulerPlane::BlueRed),
+            "Pers_FitVr" => Act::FitGridPlane(RulerPlane::GreenBlue),
+            "Layer_NewSymmetric" => Act::NewSymmetryRuler,
+            "Layer_Materialize" => Act::MaterializeSymmetry,
+            "Layer_NewVp1" => Act::NewPerspectiveRuler(1),
+            "Layer_NewVp2" => Act::NewPerspectiveRuler(2),
+            "Layer_NewVp3" => Act::NewPerspectiveRuler(3),
+            "Layer_NewGrid2" => Act::NewGrid(2),
+            "Layer_NewGrid3" => Act::NewGrid(3),
+            "Layer_ChangeVis" => Act::ToggleVisibility,
+            "Layer_ShowAlone" => Act::ShowAlone,
+            "Layer_Marking" => Act::MarkVisibility,
+            "Layer_ChangeVisMarked" => Act::ToggleMarkedVisibility,
+            "Layer_ShowAloneMarked" => Act::ShowMarkedAlone,
+            "Layer_Transform" => Act::FreeTransform,
+            "Layer_Erase" => Act::ClearLayer,
+            "Layer_Fill" => Act::Fill,
+            "Layer_Transfer" => Act::TransferDown,
+            "Layer_Merge" => Act::MergeDown,
+            "Layer_MovOrdPrev" => Act::RaiseLayer(true),
+            "Layer_MovOrdNext" => Act::RaiseLayer(false),
+            "Layer_MovOrdToHead" => Act::LayerToEnd(true),
+            "Layer_MovOrdToTail" => Act::LayerToEnd(false),
+            "Layer_SelectPrev" => Act::StepActive(true),
+            "Layer_SelectNext" => Act::StepActive(false),
+            // Ctrl+arrows move 1 px, Alt+arrows (SAI: cut and move) too;
+            // with Shift 10 px
+            "Layer_NudgeLeft" | "Layer_CutNudgeLeft" => Act::Nudge(-1, 0),
+            "Layer_NudgeRight" | "Layer_CutNudgeRight" => Act::Nudge(1, 0),
+            "Layer_NudgeUp" | "Layer_CutNudgeUp" => Act::Nudge(0, -1),
+            "Layer_NudgeDown" | "Layer_CutNudgeDown" => Act::Nudge(0, 1),
+            _ => return None,
+        })
     }
 
     /// Run the actions of this frame's key presses; consumed keys do not
@@ -69,24 +168,10 @@ impl App {
     /// Floating views share drawing tools but keep document/window commands
     /// in the main view. Inactive document views only permit mirroring.
     pub(super) fn run_reference_keymap(&mut self, ctx: &egui::Context, editable: bool) {
-        self.run_keymap_where(ctx, |id| {
-            id == "View_HRev"
-                || (editable
-                    && (id.starts_with("Tool_")
-                        || id.starts_with("ToolGroup_")
-                        || id.starts_with("Color_")
-                        || matches!(
-                            id,
-                            "Brush_LineMode"
-                                | "Brush_IgnoreRuler"
-                                | "Brush_IgnoreSymmt"
-                                | "Edit_Undo"
-                                | "Edit_Redo"
-                        )))
-        });
+        self.run_keymap_where(ctx, |act| act.in_reference_view(editable));
     }
 
-    fn run_keymap_where(&mut self, ctx: &egui::Context, allowed: impl Fn(&str) -> bool) {
+    fn run_keymap_where(&mut self, ctx: &egui::Context, allowed: impl Fn(&Act) -> bool) {
         let keys: Vec<(Key, Modifiers, bool, bool)> = ctx.input(|i| {
             i.events
                 .iter()
@@ -126,7 +211,9 @@ impl App {
                 })
                 .map(str::to_string);
             let handled = match action {
-                Some(id) if allowed(&id) => self.run_shortcut_action(&id, key, mods, repeat, ctx),
+                Some(id) if Self::act_for_id(&id).is_some_and(|a| allowed(&a)) => {
+                    self.run_shortcut_action(&id, key, mods, repeat, ctx)
+                }
                 Some(_) => false,
                 // a default key the user moved elsewhere: nothing
                 None => self.default_keys.lookup(&chord).is_some(),
@@ -139,286 +226,33 @@ impl App {
 
     /// Run one action of the key table; false when sumi has nothing for it
     /// (the key then goes on to the built-in handling).
-    pub(super) fn run_action(&mut self, id: &str, ctx: &egui::Context) -> bool {
-        if ctx.viewport_id() == egui::ViewportId::ROOT
-            && self.active_view_hidden()
-            && document_shortcut(id)
-        {
-            return true;
-        }
-        if self.mcp_running() && !Self::mcp_view_action(id) {
-            return true;
-        }
-        let area = self.canvas_area;
-        let busy = self.busy();
-        // A canvas gesture owns the top of the history until it ends (its
-        // steps merge, and Esc undoes the newest one). A command from a
-        // shortcut in the middle of it would land between those steps.
-        if busy && !Self::safe_during_gesture(id) {
-            return true;
-        }
-        let turn = std::f32::consts::PI / 12.0;
-        let zoom_at_pointer = |app: &mut App, f: f32| {
-            let at = ctx
-                .pointer_hover_pos()
-                .filter(|p| area.contains(*p))
-                .unwrap_or(area.center());
-            app.view.zoom_at(area, at, f);
-            app.auto_fit = false;
+    pub(crate) fn run_action(&mut self, id: &str, ctx: &egui::Context) -> bool {
+        let Some(act) = Self::act_for_id(id) else {
+            return false;
         };
-        let scroll = |app: &mut App, v: Vec2| {
-            app.view.offset += v;
-            app.auto_fit = false;
-        };
-        let nudge = |app: &mut App, dx: i32, dy: i32| {
-            if busy {
-                return;
-            }
-            if let Some(why) = app.movable() {
-                app.status = why.into();
-            } else {
-                app.apply(Command::MovePixels {
-                    layer: app.active_layer,
-                    dx,
-                    dy,
-                });
-            }
-        };
-        if let Some(d) = id.strip_prefix("Brush_SetDens") {
-            // Brush_SetDens010 … 100
-            if let Ok(v) = d.parse::<u32>() {
-                self.brush_mut().density = (v as f32 / 100.0).clamp(0.01, 1.0);
-                return true;
-            }
-        }
-        if let Some(group) = id.strip_prefix("ToolGroup_") {
-            if busy || self.shape_layer() {
-                return true;
-            }
-            let pen = self.pen_layer().is_some();
-            let count = if pen { 3 } else { 4 + self.extra_sets.len() };
-            let current = if pen { self.pen.tab } else { self.tool_ui.set }.min(count - 1);
-            let next = match group {
-                "Prev" => (current + count - 1) % count,
-                "Next" => (current + 1) % count,
-                _ => match group.parse::<usize>() {
-                    Ok(index) if index > 0 && index <= count => index - 1,
-                    Ok(_) => return true,
-                    Err(_) => return false,
-                },
-            };
-            if pen {
-                self.pen.tab = next;
-            } else {
-                self.tool_ui.set = next;
-            }
-            return true;
-        }
-        if let Some(t) = id.strip_prefix("Tool_") {
-            if busy {
-                return true;
-            }
-            if let Some(uid) = crate::keymap::custom_uid(id) {
-                if let Some(i) = self.custom_index(uid) {
-                    self.select_custom(i);
-                }
-                return true;
-            }
-            let brush = match t {
-                "pencil" => Some(ToolKind::Pencil),
-                "airbrush" => Some(ToolKind::Airbrush),
-                "brush" => Some(ToolKind::Brush),
-                "water" => Some(ToolKind::Watercolor),
-                "marker" => Some(ToolKind::Marker),
-                "eraser" => Some(ToolKind::Eraser),
-                "blur" => Some(ToolKind::Blur),
-                "smudge" => Some(ToolKind::Smudge),
-                "effpen" => Some(ToolKind::EffectPen),
-                "scatter" => Some(ToolKind::Scatter),
-                "binpen" => Some(ToolKind::Binary),
-                "dotpen" => Some(ToolKind::PixelPen),
-                "biners" => Some(ToolKind::BinaryEraser),
-                _ => None,
-            };
-            if let Some(k) = brush {
-                self.set_brush_tool(k);
-                return true;
-            }
-            match t {
-                "selpen" | "selers" => {
-                    self.canvas_tool = None;
-                    self.active_custom = None;
-                    self.sel_pen = Some(t == "selers");
-                }
-                "bucket" => self.set_canvas_tool(CanvasTool::Bucket),
-                "gradation" => self.set_canvas_tool(CanvasTool::Gradient),
-                "rect" => self.set_canvas_tool(CanvasTool::Rect),
-                "lasso" => self.set_canvas_tool(CanvasTool::Lasso),
-                "zoom" => self.set_canvas_tool(CanvasTool::Zoom),
-                "rotate" => self.set_canvas_tool(CanvasTool::Rotate),
-                "hand" => self.set_canvas_tool(CanvasTool::Hand),
-                "wand" => self.set_canvas_tool(CanvasTool::Wand),
-                _ => return false,
-            }
-            return true;
-        }
-        match id {
-            "Window_ShowPanels" => self.ui_cfg.show_all_panels = !self.ui_cfg.show_all_panels,
-            "Window_FullScreen" => self.toggle_fullscreen(ctx),
-            "Window_OpenReferenceImage" => self.choose_reference_images(),
-            // SAI: View_New opens a view in the main window,
-            // View_NewFloating a top-level window
-            "View_New" => self.new_view(),
-            "View_NewFloating" => self.new_reference_view(),
-            "View_CloseAll" => self.request_close_all_views(),
-            "View_ZoomIN" => zoom_at_pointer(self, 1.25),
-            "View_ZoomOut" => zoom_at_pointer(self, 0.8),
-            "View_Home" => self.reset_view_position(),
-            "View_ScaleFit" => self.request_fit(),
-            "View_Scale100" => self.zoom_to(1.0),
-            "View_ScrollLeft" => scroll(self, Vec2::new(40.0, 0.0)),
-            "View_ScrollRight" => scroll(self, Vec2::new(-40.0, 0.0)),
-            "View_ScrollUp" => scroll(self, Vec2::new(0.0, 40.0)),
-            "View_ScrollDown" => scroll(self, Vec2::new(0.0, -40.0)),
-            "View_HRev" => self.view.toggle_mirror(area),
-            "View_RotCCW" => {
-                self.view.rotate_at(area, area.center(), -turn);
-                self.auto_fit = false;
-            }
-            "View_RotCW" => {
-                self.view.rotate_at(area, area.center(), turn);
-                self.auto_fit = false;
-            }
-            "View_ResetAngle" => self.view.set_angle(area, 0.0),
-            "Color_ExchgFgBg" => self.swap_colors(),
-            "Color_SwitchTrcol" => self.toggle_transparent(),
-            "Brush_IgnoreRuler" => self.toggle_shortcut_ignore_ruler(),
-            "Brush_LineMode" => self.toggle_shortcut_line_mode(),
-            "Brush_PrevPat" | "Brush_NextPat" => {
-                let f = if id == "Brush_NextPat" {
-                    1.15
-                } else {
-                    1.0 / 1.15
-                };
-                let limit = self.brush_size_limit();
-                let b = self.brush_mut();
-                b.size = (b.size * f).clamp(0.5, limit);
-            }
-            "Edit_Undo" => self.undo(),
-            "Edit_UndoBatch" => self.history_batch(false),
-            "Edit_RedoBatch" => self.history_batch(true),
-            "Edit_Redo" => self.redo(),
-            "Edit_Copy" if !busy => {
-                self.copy();
-            }
-            "Edit_Cut" if !busy => self.cut(),
-            "Edit_Paste" if !busy => self.paste(false),
-            "Edit_SelectAll" => self.select_all(),
-            "Selection_Erase" => self.deselect(),
-            "Selection_Show" => self.show_selection = !self.show_selection,
-            "File_New" => self.request(Pending::NewDocument),
-            "File_Open" => self.run_act(super::Act::Open, ctx),
-            "File_OpenCB" => self.request(Pending::NewFromClipboard),
-            "File_Save" => self.run_act(super::Act::Save, ctx),
-            "File_SaveAs" => self.run_act(super::Act::SaveAs, ctx),
-            "Ruler_Show" => self.toggle_ruler(),
-            "Layer_NewSymmetric" => self.new_symmetry_ruler(),
-            "Brush_IgnoreSymmt" => self.ignore_symmetry = !self.ignore_symmetry,
-            "Layer_Materialize" => self.materialize_symmetry(),
-            "EffColor_Normal" => {
-                self.run_act(super::Act::EffectColor(sumi_core::EffectColor::Normal), ctx)
-            }
-            "EffColor_Vivid" => {
-                self.run_act(super::Act::EffectColor(sumi_core::EffectColor::Vivid), ctx)
-            }
-            "EffColor_Deep" => {
-                self.run_act(super::Act::EffectColor(sumi_core::EffectColor::Deep), ctx)
-            }
-            "EffColor_Multiply" => self.run_act(
-                super::Act::EffectColor(sumi_core::EffectColor::Multiply),
-                ctx,
-            ),
-            "EffColor_Ver1" => {
-                self.run_act(super::Act::EffectColor(sumi_core::EffectColor::Ver1), ctx)
-            }
-            "Window_ShowCsrInfo" => self.run_act(super::Act::CursorInfo, ctx),
-            "Selection_CPs" => self.run_act(super::Act::SelectPen(false), ctx),
-            "Selection_Strokes" => self.run_act(super::Act::SelectPen(true), ctx),
-            "Selection_DeselAllCPs" => self.run_act(super::Act::ClearPenSelection, ctx),
-            "Pers_Reset" => self.run_act(super::Act::ResetPerspective, ctx),
-            "Ruler_CenVg" => self.run_act(
-                super::Act::AlignPivot(sumi_core::persgrid::Axis::Green),
-                ctx,
-            ),
-            "Ruler_CenVb" => {
-                self.run_act(super::Act::AlignPivot(sumi_core::persgrid::Axis::Blue), ctx)
-            }
-            "Ruler_CenVr" => {
-                self.run_act(super::Act::AlignPivot(sumi_core::persgrid::Axis::Red), ctx)
-            }
-            "Pers_FitVg" => self.run_act(
-                super::Act::FitGridPlane(sumi_core::persgrid::RulerPlane::GreenRed),
-                ctx,
-            ),
-            "Pers_FitVb" => self.run_act(
-                super::Act::FitGridPlane(sumi_core::persgrid::RulerPlane::BlueRed),
-                ctx,
-            ),
-            "Pers_FitVr" => self.run_act(
-                super::Act::FitGridPlane(sumi_core::persgrid::RulerPlane::GreenBlue),
-                ctx,
-            ),
-            "Layer_NewVp1" => self.new_perspective_ruler(1),
-            "Layer_NewVp2" => self.new_perspective_ruler(2),
-            "Layer_NewVp3" => self.new_perspective_ruler(3),
-            "Layer_NewGrid2" => self.new_grid_layer(2),
-            "Layer_NewGrid3" => self.new_grid_layer(3),
-            "Brush_SnapNone" => self.set_grid_snap(0),
-            "Brush_SnapLine" => self.set_grid_snap(1),
-            "Brush_SnapKnot" => self.set_grid_snap(2),
-            "Layer_ChangeVis" => self.toggle_layer_visibility(self.active_layer),
-            "Layer_ShowAlone" => self.show_layer_alone(self.active_layer),
-            "Layer_Marking" => self.mark_visibility(self.active_layer),
-            "Layer_ChangeVisMarked" => {
-                if let Some(id) = self.marked_visibility_folder() {
-                    self.toggle_layer_visibility(id);
-                }
-            }
-            "Layer_ShowAloneMarked" => {
-                if let Some(id) = self.marked_visibility_folder() {
-                    self.show_layer_alone(id);
-                }
-            }
-            "Layer_Transform" => self.toggle_transform(),
-            "FltColor_HueSat" => self.open_filter(filters::FilterKind::HueSaturation),
-            "Layer_Erase" if !busy => self.clear_layer(),
-            "Layer_Fill" if !busy => self.fill_layer(),
-            "Layer_Transfer" if !busy => self.merge_down(true),
-            "Layer_Merge" if !busy => self.merge_down(false),
-            "Layer_MovOrdPrev" => crate::layers::raise_layer(self, true),
-            "Layer_MovOrdNext" => crate::layers::raise_layer(self, false),
-            "Layer_MovOrdToHead" => self.layer_to_end(true),
-            "Layer_MovOrdToTail" => self.layer_to_end(false),
-            "Layer_SelectPrev" => self.step_active(true),
-            "Layer_SelectNext" => self.step_active(false),
-            // Ctrl+arrows move 1 px, Alt+arrows (SAI: cut and move) too;
-            // with Shift 10 px
-            "Layer_NudgeLeft" | "Layer_CutNudgeLeft" => nudge(self, -self.nudge_step(ctx), 0),
-            "Layer_NudgeRight" | "Layer_CutNudgeRight" => nudge(self, self.nudge_step(ctx), 0),
-            "Layer_NudgeUp" | "Layer_CutNudgeUp" => nudge(self, 0, -self.nudge_step(ctx)),
-            "Layer_NudgeDown" | "Layer_CutNudgeDown" => nudge(self, 0, self.nudge_step(ctx)),
-            // multiple views and folder opening: not in sumi yet
-            _ => return false,
-        }
+        self.run_act(act, ctx);
         true
     }
 
-    fn nudge_step(&self, ctx: &egui::Context) -> i32 {
-        if ctx.input(|i| i.modifiers.shift) {
-            10
-        } else {
-            1
-        }
+    /// The view-switching keys of the key table (Ctrl+Tab and
+    /// Shift+Ctrl+Tab by default), taken before text fields and Tab focus
+    /// see them. `Some(true)`: the next view.
+    pub(super) fn view_step_key(&self, ctx: &egui::Context) -> Option<bool> {
+        let mut chords: Vec<(&Chord, bool)> = [("View_Prev", false), ("View_Next", true)]
+            .into_iter()
+            .flat_map(|(id, next)| self.keymap.get(id).iter().map(move |c| (c, next)))
+            .collect();
+        // egui ignores extra Shift and Alt, so the longer chord goes first.
+        chords.sort_by_key(|(c, _)| std::cmp::Reverse(c.ctrl as u8 + c.shift as u8 + c.alt as u8));
+        ctx.input_mut(|i| {
+            chords
+                .iter()
+                .find(|(c, _)| {
+                    c.egui_key()
+                        .is_some_and(|k| i.consume_key(c.modifiers(), k))
+                })
+                .map(|(_, next)| *next)
+        })
     }
 
     /// Read the key table (at start-up and after the dialog).
@@ -429,22 +263,83 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::document_shortcut;
+    use super::*;
+
+    /// Key-table ids sumi has nothing for yet.
+    const UNSUPPORTED: &[&str] = &["Layer_OpenFolder"];
 
     #[test]
-    fn hidden_view_shortcut_guard_covers_edit_families() {
+    fn every_key_table_id_maps_to_an_action() {
+        let missing: Vec<&str> = crate::keymap::actions()
+            .iter()
+            .map(|a| a.id)
+            .filter(|id| App::act_for_id(id).is_none() && !UNSUPPORTED.contains(id))
+            .collect();
+        assert!(missing.is_empty(), "{missing:?}");
+        for id in UNSUPPORTED {
+            assert!(App::act_for_id(id).is_none(), "{id} is supported now");
+        }
+        assert_eq!(
+            App::act_for_id("Tool_cell_42"),
+            Some(Act::Tool(ToolPick::Custom(42)))
+        );
+        assert_eq!(App::act_for_id("Tool_cell_0"), None);
+    }
+
+    #[test]
+    fn hidden_view_guard_covers_edit_families() {
         for id in [
             "Edit_Undo",
             "Edit_Cut",
             "Layer_NudgeLeft",
+            "Layer_ChangeVis",
             "Selection_Erase",
             "FltColor_HueSat",
             "Brush_SnapKnot",
         ] {
-            assert!(document_shortcut(id));
+            assert!(App::act_for_id(id).unwrap().edits_document(), "{id}");
         }
         for id in ["File_New", "File_Open", "View_New", "Window_ShowPanels"] {
-            assert!(!document_shortcut(id));
+            assert!(!App::act_for_id(id).unwrap().edits_document(), "{id}");
+        }
+    }
+
+    #[test]
+    fn mcp_and_gesture_rules() {
+        let act = |id| App::act_for_id(id).unwrap();
+        for id in [
+            "View_ZoomIN",
+            "View_ScrollLeft",
+            "View_HRev",
+            "Window_FullScreen",
+        ] {
+            assert!(act(id).allowed_during_mcp(), "{id}");
+        }
+        for id in [
+            "View_New",
+            "View_CloseAll",
+            "View_Next",
+            "Edit_Undo",
+            "Tool_pencil",
+        ] {
+            assert!(!act(id).allowed_during_mcp(), "{id}");
+        }
+        for id in [
+            "Color_ExchgFgBg",
+            "Brush_SetDens050",
+            "Edit_Undo",
+            "Brush_LineMode",
+        ] {
+            assert!(act(id).safe_during_gesture(), "{id}");
+        }
+        for id in [
+            "Edit_Copy",
+            "Layer_Merge",
+            "Tool_pencil",
+            "ToolGroup_Next",
+            "Brush_SnapLine",
+        ] {
+            assert!(!act(id).safe_during_gesture(), "{id}");
         }
     }
 }

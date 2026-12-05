@@ -140,7 +140,7 @@ impl App {
                         None => Sel::Brush(source.params.tool),
                     }
                 };
-                let rank = if self.active_custom == Some(i) && panel == active_panel {
+                let rank = if self.tool.custom() == Some(i) && panel == active_panel {
                     5
                 } else {
                     0

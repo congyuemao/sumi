@@ -5,27 +5,27 @@ use sumi_core::{Command, LayerId, LayerInfo, MaskInit, Outcome};
 
 /// Add a mask to the active layer and switch painting to it (SAI).
 pub fn add_mask(app: &mut App, init: MaskInit) {
-    let layer = app.active_layer;
+    let layer = app.doc.active_layer;
     if app.apply(Command::AddMask { layer, init }).is_some() {
-        app.edit_mask = true;
+        app.doc.edit_mask = true;
     }
 }
 
 /// 组合: the active layer and its Shift+clicked siblings into a new folder.
 pub fn group(app: &mut App, infos: &[LayerInfo]) {
-    let active = app.active_layer;
+    let active = app.doc.active_layer;
     let Some(me) = infos.iter().find(|i| i.id == active) else {
         return;
     };
     let layers: Vec<LayerId> = infos
         .iter()
-        .filter(|i| i.parent == me.parent && (i.id == active || app.multi.contains(&i.id)))
+        .filter(|i| i.parent == me.parent && (i.id == active || app.doc.multi.contains(&i.id)))
         .map(|i| i.id)
         .collect();
     if let Some(Outcome::LayerAdded { layer }) =
         app.apply(Command::GroupLayers { layers, name: None })
     {
-        app.multi.clear();
+        app.doc.multi.clear();
         app.set_active(layer, false);
     }
 }
@@ -34,15 +34,15 @@ pub fn group(app: &mut App, infos: &[LayerInfo]) {
 /// sibling, into an open folder it passes, or out of its folder at the
 /// folder's top / bottom.
 pub fn raise_layer(app: &mut App, up: bool) {
-    let doc = app.editor.document();
-    let id = app.active_layer;
+    let doc = app.doc.editor.document();
+    let id = app.doc.active_layer;
     let Ok(loc) = doc.location(id) else {
         return;
     };
     let Ok(sibs) = doc.siblings(loc.parent) else {
         return;
     };
-    let open = |l: &sumi_core::Layer| l.is_folder() && !app.collapsed.contains(&l.id);
+    let open = |l: &sumi_core::Layer| l.is_folder() && !app.doc.collapsed.contains(&l.id);
     let target = if up {
         if loc.index + 1 < sibs.len() {
             let above = &sibs[loc.index + 1];

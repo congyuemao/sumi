@@ -150,13 +150,13 @@ pub(super) fn tool_record(s: &mut Vec<Step>) {
         let saved = app.tools_snapshot();
         let set = app.tool_ui.set;
         app.select_builtin_preset(2, 6);
-        let factory = app.active_custom.unwrap();
+        let factory = app.tool.custom().unwrap();
         app.duplicate_custom_cell(factory, 3, &[], false);
-        let copy = app.active_custom.unwrap();
+        let copy = app.tool.custom().unwrap();
         app.brush_mut().size = 7.;
         app.duplicate_custom_cell(copy, 3, &[0], true);
-        let link = app.active_custom.unwrap();
-        app.active_custom = None;
+        let link = app.tool.custom().unwrap();
+        app.forget_custom_tool();
         app.brush_mut().size = 20.;
         app.recorded.sel[0] = Some(app.brush().clone());
         app.brush_mut().size = 40.;
@@ -166,7 +166,7 @@ pub(super) fn tool_record(s: &mut Vec<Step>) {
         app.brush_mut().size = 9.;
         app.select_custom(copy);
         let linked = app.brush().size == 9.;
-        app.active_custom = None;
+        app.forget_custom_tool();
         let recalled = app.recall_is_on();
         app.recall_tool_settings();
         check(
@@ -477,6 +477,132 @@ pub(super) fn tool_record(s: &mut Vec<Step>) {
         app.brush_mut().density = 1.0;
     }));
     tool_recall_links(s);
+    tool_set_tabs_take_clicks(s);
+    quick_bar_line_mode(s);
+    tool_panel_splitters(s);
+}
+
+/// The quick bar's last button switches straight line mode on and off.
+fn quick_bar_line_mode(s: &mut Vec<Step>) {
+    let button = || egui::Id::unique(("sumi-quick", "line".to_owned()));
+    s.push(Step::Do(|app| {
+        check(
+            "straight line mode starts off",
+            !app.shortcut_line_mode(),
+            "",
+        );
+    }));
+    s.push(Step::UiNamedId("straight line button", button()));
+    s.push(Step::Wait);
+    s.push(Step::Do(|app| {
+        check(
+            "the quick bar's line button turns straight line mode on",
+            app.shortcut_line_mode(),
+            "",
+        );
+    }));
+    s.push(Step::UiNamedId("straight line button", button()));
+    s.push(Step::Wait);
+    s.push(Step::Do(|app| {
+        check(
+            "the quick bar's line button turns straight line mode off",
+            !app.shortcut_line_mode(),
+            "",
+        );
+    }));
+}
+
+/// Dragging the splitters under the tool grid and the upper brush size
+/// list changes their heights; neither goes below one row.
+fn tool_panel_splitters(s: &mut Vec<Step>) {
+    fn drag(s: &mut Vec<Step>, id: &'static str, dy: f32) {
+        s.push(Step::UiDragV(id, 0.0, None));
+        s.push(Step::Wait);
+        s.push(Step::UiDragV(id, 0.0, Some(true)));
+        s.push(Step::Wait);
+        s.push(Step::UiDragV(id, dy / 2.0, None));
+        s.push(Step::Wait);
+        s.push(Step::UiDragV(id, dy, None));
+        s.push(Step::Wait);
+        s.push(Step::UiDragV(id, dy, Some(false)));
+        s.push(Step::Wait);
+    }
+    s.push(Step::Do(|app| {
+        stash("grid-height", app.ui_cfg.tool_grid_height);
+        stash(
+            "size-on-top",
+            f32::from(u8::from(app.ui_cfg.size_list_on_top)),
+        );
+        stash("size-height", app.ui_cfg.size_list_height);
+        app.ui_cfg.tool_grid_height = crate::ui::config::TOOL_GRID_HEIGHT;
+        app.set_brush_tool(ToolKind::Pencil);
+    }));
+    s.push(Step::Wait);
+    drag(s, "sumi-tool-grid-resize", 40.0);
+    s.push(Step::Do(|app| {
+        let h = app.ui_cfg.tool_grid_height;
+        let grown = crate::ui::config::TOOL_GRID_HEIGHT + 40.0 / app.metrics.scale;
+        check(
+            "dragging the tool grid splitter down makes the grid higher",
+            (h - grown).abs() <= 1.0,
+            format!("{h} instead of {grown}"),
+        );
+    }));
+    drag(s, "sumi-tool-grid-resize", -600.0);
+    s.push(Step::Do(|app| {
+        let h = app.ui_cfg.tool_grid_height;
+        check(
+            "the tool grid keeps at least one row",
+            (h - crate::ui::config::TOOL_GRID_MIN).abs() < 0.5,
+            h,
+        );
+        app.ui_cfg.tool_grid_height = stashed("grid-height");
+        app.ui_cfg.size_list_on_top = true;
+        app.ui_cfg.size_list_height = 0.0;
+    }));
+    s.push(Step::Wait);
+    drag(s, "sumi-size-list-resize", 30.0);
+    s.push(Step::Do(|app| {
+        let h = app.ui_cfg.size_list_height * app.metrics.scale;
+        let grown = app.min_size_grid_height() + 30.0;
+        check(
+            "dragging the size list splitter down makes the list higher",
+            (h - grown).abs() <= 1.0,
+            format!("{h} instead of {grown}"),
+        );
+    }));
+    drag(s, "sumi-size-list-resize", -600.0);
+    s.push(Step::Do(|app| {
+        let one_row = app.size_cell_height() + 4.0;
+        let h = app.top_size_list_height();
+        check(
+            "the size list above the settings keeps at least one row",
+            (h - one_row).abs() < 0.5,
+            format!("{h} instead of {one_row}"),
+        );
+        app.ui_cfg.size_list_on_top = stashed("size-on-top") != 0.0;
+        app.ui_cfg.size_list_height = stashed("size-height");
+    }));
+    s.push(Step::Wait);
+}
+
+/// A real click on a tool-set tab switches to it (the tab's right-click
+/// menu once sat on top of it and took every click).
+fn tool_set_tabs_take_clicks(s: &mut Vec<Step>) {
+    fn shows(app: &App, set: usize) {
+        check(
+            "clicking a tool-set tab shows that set",
+            app.tool_ui.set == set,
+            format!("{} instead of {set}", app.tool_ui.set),
+        );
+    }
+    let tab = |set: usize| egui::Id::unique(("sumi-toolset", set));
+    s.push(Step::UiNamedId("二值 tool group", tab(1)));
+    s.push(Step::Wait);
+    s.push(Step::Do(|app| shows(app, 1)));
+    s.push(Step::UiNamedId("basic tool group", tab(0)));
+    s.push(Step::Wait);
+    s.push(Step::Do(|app| shows(app, 0)));
 }
 
 pub(super) fn tool_recall_links(s: &mut Vec<Step>) {
@@ -493,11 +619,11 @@ pub(super) fn tool_recall_links(s: &mut Vec<Step>) {
     s.push(Step::UiClick("sumi-tool-recall"));
     s.push(Step::Do(|app| {
         let first = stashed("recall-source-set") as usize;
-        let source = app.active_custom.unwrap();
+        let source = app.tool.custom().unwrap();
         app.link_custom_to_set(source, first + 1);
         check("new link sees the source recall", app.recall_is_on(), "");
         app.link_custom_to_set(source, first + 1);
-        let redundant = app.active_custom.unwrap();
+        let redundant = app.tool.custom().unwrap();
         app.delete_custom(redundant);
         app.select_custom(source);
         check(
@@ -518,7 +644,7 @@ pub(super) fn tool_recall_links(s: &mut Vec<Step>) {
     s.push(Step::UiClick("sumi-tool-recall"));
     s.push(Step::Do(|app| {
         let first = stashed("recall-source-set") as usize;
-        let copy = app.active_custom.unwrap();
+        let copy = app.tool.custom().unwrap();
         check(
             "ordinary copy can be recalled separately",
             app.recalls.len() == 2 && app.recall_is_on(),
@@ -645,7 +771,7 @@ fn ver1_packet_stroke(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         check(
             "Ver.1 pen lift retains the stroke after the first zero packet",
-            app.busy() && app.editor.document().layers[0].tiles.is_empty(),
+            app.busy() && app.doc.editor.document().layers[0].tiles.is_empty(),
             "",
         );
         check(
@@ -663,7 +789,7 @@ fn ver1_packet_stroke(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         check(
             "Ver.1 hovering to zero commits the captured stroke",
-            !app.busy() && app.editor.document().layers[0].pixel(45, 44)[3] > 0.0,
+            !app.busy() && app.doc.editor.document().layers[0].pixel(45, 44)[3] > 0.0,
             "",
         );
         ctx.with_plugin(|p: &mut ViewInput| p.focused = None);
@@ -677,7 +803,7 @@ fn ver1_packet_stroke(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "Ver.1 mouse lift commits without hover packets",
-            !app.busy() && app.editor.document().layers[0].pixel(95, 80)[3] > 0.0,
+            !app.busy() && app.doc.editor.document().layers[0].pixel(95, 80)[3] > 0.0,
             "",
         );
         app.stabilizer = Level::Plain(3);
@@ -774,7 +900,7 @@ pub(super) fn wintab(s: &mut Vec<Step>) {
     for api in [TabletApi::WindowsInk, TabletApi::WinTab] {
         if api == TabletApi::WinTab {
             s.push(Step::Do(|app| {
-                *TABLET_PIXELS.lock().unwrap() = Some(app.editor.document().render_rgba8());
+                *TABLET_PIXELS.lock().unwrap() = Some(app.doc.editor.document().render_rgba8());
                 app.new_document(256, 128, false);
                 app.open_settings();
                 app.settings.as_mut().unwrap().config.tablet_api = TabletApi::WinTab;
@@ -809,7 +935,7 @@ pub(super) fn wintab(s: &mut Vec<Step>) {
     }
     s.push(Step::Do(|app| {
         let expected = TABLET_PIXELS.lock().unwrap().take().unwrap();
-        let painted = app.editor.document().render_rgba8();
+        let painted = app.doc.editor.document().render_rgba8();
         check(
             "WinTab matches Ink stroke pixels",
             expected == painted
@@ -822,9 +948,10 @@ pub(super) fn wintab(s: &mut Vec<Step>) {
         );
         stash(
             "wintab-alpha",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .unwrap()
                 .pixel(150, 50)[3],
         );
@@ -841,14 +968,15 @@ pub(super) fn wintab(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "WinTab eraser end selects eraser",
-            app.tool == ToolKind::Eraser,
+            app.tool.brush() == ToolKind::Eraser,
             "same tool switching path",
         );
         check(
             "WinTab eraser end removes pixels",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .unwrap()
                 .pixel(150, 50)[3]
                 < stashed("wintab-alpha"),
@@ -868,7 +996,7 @@ pub(super) fn wintab(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "WinTab tip restores brush",
-            app.tool == ToolKind::Pencil,
+            app.tool.brush() == ToolKind::Pencil,
             "previous tool restored",
         );
         let mut config = app.ui_cfg.clone();
@@ -957,7 +1085,7 @@ fn stabilizer_mode_preferences(s: &mut Vec<Step>) {
         let set = 4 + app.extra_sets.len();
         app.extra_sets.push("修正测试".into());
         app.copy_tool(app.brush().clone(), "源笔", set, &[], None);
-        let source = app.active_custom.unwrap();
+        let source = app.tool.custom().unwrap();
         app.duplicate_custom_cell(source, set, &[], true);
         app.brush_mut().details.stabilizer_mode = StabilizerMode::Ver1;
         app.ui_cfg.ver1_stroke_taper = false;
@@ -1019,9 +1147,10 @@ pub(super) fn brush_input_controls(s: &mut Vec<Step>) {
     click(s, pos2(12.5, 12.5), Modifiers::ALT);
     s.push(Step::Do(|app| {
         let raw = app
+            .doc
             .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .unwrap()
             .pixel(12, 12);
         let (_, opacity) = sumi_core::brush::pixel_pen_sample(raw);
@@ -1049,7 +1178,12 @@ pub(super) fn brush_input_controls(s: &mut Vec<Step>) {
     }));
     drag_path(s, &[pos2(20.5, 52.5), pos2(84.5, 52.5), pos2(84.5, 116.5)]);
     s.push(Step::Do(|app| {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         let peak = (19..83)
             .flat_map(|x| (43..51).map(move |y| layer.pixel(x, y)[3]))
             .fold(0.0_f32, f32::max);
@@ -1118,7 +1252,7 @@ pub(super) fn brush_input_controls(s: &mut Vec<Step>) {
         );
         let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddPenLayer {
             name: None,
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
         }) else {
             return;
@@ -1227,7 +1361,12 @@ fn bristle_packet_direction(s: &mut Vec<Step>) {
         app.tablet.fake(packets.to_vec());
     }));
     s.push(Step::Context(|app, ctx| {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         // (22/31) * (40/2) * 1.13 ≈ 16 px down at 0°, left at 90°.
         check(
             "WinTab tip rotates the committed bristle during horizontal travel",
@@ -1272,7 +1411,12 @@ pub(super) fn brush_feel_controls(s: &mut Vec<Step>) {
     /// Mean red of the painted pixels around the 4th dab (x ≈ 126): dabs two
     /// diameters apart from x = 30, so it samples only empty canvas.
     fn carried_red(app: &App) -> f32 {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         let px: Vec<_> = (118..134)
             .flat_map(|x| (36..44).map(move |y| layer.pixel(x, y)))
             .filter(|p| p[3] > 0.5)
@@ -1284,7 +1428,12 @@ pub(super) fn brush_feel_controls(s: &mut Vec<Step>) {
         s.push(Step::Wait);
     }
     fn alphas(app: &App) -> Vec<f32> {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         (30..90)
             .flat_map(|y| (10..190).map(move |x| layer.pixel(x, y)[3]))
             .collect()

@@ -35,8 +35,8 @@ pub(super) fn layer_box(
     if app.focus == Focus::Layers {
         paint::focus_frame(&p, boxr);
     }
-    let doc = app.editor.document();
-    let active = app.active_layer;
+    let doc = app.doc.editor.document();
+    let active = app.doc.active_layer;
     let is_folder = info.kind == LayerKind::Folder;
     let is_raster = info.kind == LayerKind::Raster;
     let can_delete = deletable(doc, active);

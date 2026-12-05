@@ -150,7 +150,7 @@ fn pixel_side(px: f64) -> u32 {
 
 impl App {
     fn commit_canvas_size(&mut self, size: CanvasSizing, fields: &PrintFields) {
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let print = fields.changes(doc);
         if size.dimensions() != (doc.width, doc.height) {
             self.apply(size.command(print));

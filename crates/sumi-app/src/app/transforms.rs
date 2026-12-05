@@ -8,11 +8,11 @@ impl App {
 
     /// Why the active layer cannot be moved, or `None` if it can.
     pub(super) fn movable(&self) -> Option<&'static str> {
-        match self.editor.document().layer(self.active_layer) {
+        match self.doc.editor.document().layer(self.doc.active_layer) {
             Err(_) => Some(tr("⚠ 没有当前图层")),
             Ok(l) if l.is_folder() => Some(tr("⚠ 文件夹不能直接移动或变换，请选择其中的图层")),
             Ok(l) if l.foreign.is_some() => Some(tr("⚠ 此图层含未解析的数据，无法移动或变换")),
-            Ok(_) => self.adjustment_problem(self.active_layer, true, false),
+            Ok(_) => self.adjustment_problem(self.doc.active_layer, true, false),
         }
     }
 
@@ -23,12 +23,12 @@ impl App {
             // only a lock or hidden-layer objection depends on the kind of edit
             Some(_)
                 if self
-                    .adjustment_problem(self.active_layer, true, false)
+                    .adjustment_problem(self.doc.active_layer, true, false)
                     .is_some() =>
             {
-                self.adjustment_problem(self.active_layer, false, false)
+                self.adjustment_problem(self.doc.active_layer, false, false)
             }
-            None => self.adjustment_problem(self.active_layer, false, false),
+            None => self.adjustment_problem(self.doc.active_layer, false, false),
             other => other,
         }
     }
@@ -81,7 +81,8 @@ impl App {
     }
 
     pub(super) fn begin_move(&mut self, at: Pos2, pick: bool) {
-        let Some(target) = Self::move_target(self.editor.document(), at, self.active_layer, pick)
+        let Some(target) =
+            Self::move_target(self.doc.editor.document(), at, self.doc.active_layer, pick)
         else {
             return;
         };
@@ -99,15 +100,15 @@ impl App {
             self.ui_cfg.move_distance
         }
         .into();
-        self.move_drag = Some(MoveDrag::new(self.active_layer, at));
+        self.doc.drag = Some(Drag::Move(MoveDrag::new(self.doc.active_layer, at)));
     }
 
     pub(super) fn finish_move(&mut self) {
-        let Some(d) = self.move_drag.take() else {
+        let Some(d) = self.doc.drag.take_move_drag() else {
             return;
         };
         if let Some(p) = &d.preview {
-            self.stale_tiles.extend(p.touched.iter().copied());
+            self.doc.stale_tiles.extend(p.touched.iter().copied());
         }
         if let Some(cmd) = d.command() {
             self.apply(cmd);
@@ -117,7 +118,7 @@ impl App {
     /// Ctrl+T: put a transform frame around the selection (or the whole
     /// layer's painted area); with a frame already up, apply it.
     pub fn toggle_transform(&mut self) {
-        if self.transform.is_some() {
+        if self.doc.transform.is_some() {
             self.finish_transform(true);
         } else {
             self.begin_transform(XformKind::Free);
@@ -128,14 +129,14 @@ impl App {
         if self.busy() {
             return;
         }
-        if self.transform.is_some() {
+        if self.doc.transform.is_some() {
             self.finish_transform(true);
         }
         if let Some(why) = self.movable() {
             self.status = why.into();
             return;
         }
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let vector = self.pen_layer();
         let nodes = self.selected_pen_nodes();
         let bounds = if let Some(lines) = &vector {
@@ -151,7 +152,7 @@ impl App {
                 }
             }
         } else {
-            let Ok(layer) = doc.raster(self.active_layer) else {
+            let Ok(layer) = doc.raster(self.doc.active_layer) else {
                 return;
             };
             doc.selection_bounds()
@@ -161,7 +162,7 @@ impl App {
             self.status = tr("⚠ 图层上没有可变换的内容").into();
             return;
         };
-        let mut t = Transform::new(self.active_layer, b);
+        let mut t = Transform::new(self.doc.active_layer, b);
         t.nodes = nodes;
         t.perspective = f64::from(self.perspective / 100.0);
         match kind {
@@ -169,7 +170,7 @@ impl App {
             XformKind::Deform => t.make_deform(),
             XformKind::Grid => t.set_grid(self.grid_size.0, self.grid_size.1, self.grid_kind),
         }
-        self.transform = Some(t);
+        self.doc.transform = Some(t);
         self.status = if kind == XformKind::Scale {
             tr("拖动边或角缩放，Shift 保持比例。Enter 应用，Esc 取消")
         } else if kind == XformKind::Rotate {
@@ -188,7 +189,7 @@ impl App {
             self.status = tr("钢笔和形状图层可使用自由变换来平移、缩放和旋转").into();
             return;
         }
-        let Some(t) = self.transform.as_mut() else {
+        let Some(t) = self.doc.transform.as_mut() else {
             self.begin_transform(kind);
             return;
         };
@@ -236,19 +237,21 @@ impl App {
     /// Apply (one command, with the chosen resampling) or cancel the
     /// transform in progress.
     pub fn finish_transform(&mut self, apply: bool) {
-        let Some(t) = self.transform.take() else {
-            return;
-        };
-        if let Some(p) = &t.preview {
-            self.stale_tiles.extend(p.touched.iter().copied());
+        if let Some(t) = self.doc.take_transform() {
+            self.end_transform(&t, apply, None);
         }
+    }
+
+    /// Apply or cancel a transform taken from the active document (`parked`
+    /// `None`) or from the parked document slot `parked`.
+    pub(super) fn end_transform(&mut self, t: &Transform, apply: bool, parked: Option<usize>) {
         if !apply {
             self.status = tr("变换已取消").into();
             return;
         }
         match t.command(self.resample, self.tool_gestures.keep_line_width) {
             Some(cmd) => {
-                if self.apply(cmd).is_some() {
+                if self.apply_to(parked, cmd).is_some() {
                     self.status = tr("变换已应用").into();
                 }
             }

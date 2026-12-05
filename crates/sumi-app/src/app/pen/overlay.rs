@@ -7,7 +7,7 @@ impl App {
     /// Paths and nodes over the canvas for 编辑路径 / 笔压 (and Ctrl), the
     /// clicks of 曲线 / 折线.
     pub fn paint_pen_overlay(&self, painter: &Painter, area: Rect, ctrl: bool) {
-        if !self.pen_active() || !self.layer_shown(self.active_layer) {
+        if !self.pen_active() || !self.doc.layer_shown(self.doc.active_layer) {
             return;
         }
         let to = |x: f64, y: f64| self.view.to_screen(area, Pos2::new(x as f32, y as f32));
@@ -139,7 +139,7 @@ impl App {
                     .pen
                     .gestures
                     .figure_selection
-                    .contains(&(self.active_layer, p.id))
+                    .contains(&(self.doc.active_layer, p.id))
                 {
                     Color32::from_rgb(255, 128, 0)
                 } else {
@@ -161,7 +161,7 @@ impl App {
                                 .gestures
                                 .pressure_selection
                                 .contains(&PressureTarget {
-                                    layer: self.active_layer,
+                                    layer: self.doc.active_layer,
                                     path: p.id,
                                     node: p.points[i].id,
                                     point: Some(mark.id),
@@ -184,7 +184,7 @@ impl App {
                         && (ctrl || self.pen.tool == PenTool::Edit)
                         && self.pen.gestures.selected
                             == Some((
-                                self.active_layer,
+                                self.doc.active_layer,
                                 SelectedNode {
                                     path: p.id,
                                     id: cp.id,
@@ -199,7 +199,7 @@ impl App {
                         }
                     }
                     let at = to(n.point[0], n.point[1]);
-                    let selected = self.pen.gestures.group_layer == Some(self.active_layer)
+                    let selected = self.pen.gestures.group_layer == Some(self.doc.active_layer)
                         && self
                             .pen
                             .gestures

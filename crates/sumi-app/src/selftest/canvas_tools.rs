@@ -11,7 +11,7 @@ pub(super) fn canvas_dialog_operations(s: &mut Vec<Step>) {
     }
     s.push(Step::Context(|app, ctx| {
         app.new_document(40, 30, true);
-        let layer = app.active_layer;
+        let layer = app.doc.active_layer;
         app.apply(Command::SelectRect {
             x0: 10.,
             y0: 9.,
@@ -34,21 +34,21 @@ pub(super) fn canvas_dialog_operations(s: &mut Vec<Step>) {
     field(s, "cs-bottom", "5");
     keys(s, Key::Enter, Modifiers::NONE);
     s.push(Step::Context(|app, ctx| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "CanvasDialog four edges reposition content",
             (doc.width, doc.height) == (41, 31)
-                && doc.layer(app.active_layer).unwrap().pixel(13, 5)[3] == 1.0
+                && doc.layer(app.doc.active_layer).unwrap().pixel(13, 5)[3] == 1.0
                 && doc.selection_bounds().is_none(),
             format!("{} × {}", doc.width, doc.height),
         );
         app.run_act(Act::Undo, ctx);
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "CanvasDialog undo restores the selected pixels",
             (doc.width, doc.height) == (40, 30)
                 && doc.selection_bounds() == Some((10, 9, 12, 11))
-                && doc.layer(app.active_layer).unwrap().pixel(10, 9)[3] == 1.,
+                && doc.layer(app.doc.active_layer).unwrap().pixel(10, 9)[3] == 1.,
             "one undo",
         );
         app.run_act(Act::CanvasSize, ctx);
@@ -62,7 +62,7 @@ pub(super) fn canvas_dialog_operations(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "review04 cleared edge blocks crop after focus changes",
-            app.canvas_dlg.is_some() && app.editor.document().width == 40,
+            app.doc.canvas_dlg.is_some() && app.doc.editor.document().width == 40,
             "",
         )
     }));
@@ -72,7 +72,7 @@ pub(super) fn canvas_dialog_operations(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "CanvasDialog invalid total keeps the draft open",
-            app.canvas_dlg.is_some() && app.editor.document().height == 30,
+            app.doc.canvas_dlg.is_some() && app.doc.editor.document().height == 30,
             "zero height",
         );
     }));
@@ -106,7 +106,7 @@ pub(super) fn canvas_dialog_operations(s: &mut Vec<Step>) {
     s.push(Step::CanvasDialogChoosePreset("封面终稿"));
     keys(s, Key::Enter, Modifiers::NONE);
     s.push(Step::Context(|app, ctx| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "CanvasDialog chosen preset creates the requested document",
             (doc.width, doc.height) == (63, 39)
@@ -176,7 +176,7 @@ pub(super) fn canvas_size_operations(s: &mut Vec<Step>) {
             trim_enabled(app) == Some(false),
             "image menu",
         );
-        let layer = app.editor.document().layers[0].id;
+        let layer = app.doc.editor.document().layers[0].id;
         for (x, y) in [(0., 47.), (95., 0.)] {
             app.apply(Command::SelectRect {
                 x0: x,
@@ -191,14 +191,14 @@ pub(super) fn canvas_size_operations(s: &mut Vec<Step>) {
             dx: 2,
             dy: 2,
         });
-        let state = app.editor.state_id();
+        let state = app.doc.editor.state_id();
         app.run_act(Act::TrimCanvas, ctx);
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "trim rejects two selected pixels beyond different canvas edges",
             doc.selection_bounds() == Some((2, 2, 98, 50))
                 && (doc.width, doc.height) == (96, 48)
-                && app.editor.state_id() == state,
+                && app.doc.editor.state_id() == state,
             format!(
                 "{} x {}, {:?}",
                 doc.width,
@@ -214,21 +214,21 @@ pub(super) fn canvas_size_operations(s: &mut Vec<Step>) {
             combine: Default::default(),
             antialias: true,
         });
-        let selection = app.editor.document().selection().clone();
+        let selection = app.doc.editor.document().selection().clone();
         check(
             "trim enabled for ellipse",
             trim_enabled(app) == Some(true),
             "image menu",
         );
         app.run_act(Act::TrimCanvas, ctx);
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "trim to ellipse bounds",
             (doc.width, doc.height) == (24, 22) && doc.selection_bounds().is_none(),
             format!("{} x {}", doc.width, doc.height),
         );
         app.run_act(Act::Undo, ctx);
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "undo trim restores canvas and soft selection",
             (doc.width, doc.height) == (96, 48) && doc.selection() == &selection,
@@ -243,7 +243,7 @@ pub(super) fn canvas_size_operations(s: &mut Vec<Step>) {
     choice(s, "is-dpu", 1, 2);
     keys(s, Key::Enter, Modifiers::NONE);
     s.push(Step::Context(|app, ctx| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "image size locks pixels and saves print settings",
             (doc.width, doc.height, doc.resolution, doc.file_extra.flags)
@@ -269,7 +269,7 @@ pub(super) fn canvas_size_operations(s: &mut Vec<Step>) {
     number(s, "cs-w", "12.6");
     keys(s, Key::Enter, Modifiers::NONE);
     s.push(Step::Context(|app, ctx| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "canvas size converts millimetres at the edited pixels per cm",
             (doc.width, doc.height, doc.resolution, doc.file_extra.flags)
@@ -280,7 +280,7 @@ pub(super) fn canvas_size_operations(s: &mut Vec<Step>) {
             ),
         );
         app.run_act(Act::Undo, ctx);
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "one undo restores canvas size and DPI together",
             (doc.width, doc.height, doc.resolution, doc.file_extra.flags)
@@ -296,7 +296,7 @@ pub(super) fn canvas_size_operations(s: &mut Vec<Step>) {
     number(s, "is-dpi", "200");
     keys(s, Key::Enter, Modifiers::NONE);
     s.push(Step::Context(|app, ctx| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "unlocked image size resamples at the new DPI",
             (doc.width, doc.height, doc.resolution) == (192, 96, 13107200),
@@ -340,11 +340,11 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
                 check(
                     "ellipse uses live centered square",
                     near(
-                        app.editor.document().selection_bounds(),
+                        app.doc.editor.document().selection_bounds(),
                         (97, 77, 143, 123),
                         1,
                     ) && !selected(app, 98, 78),
-                    format!("{:?}", app.editor.document().selection_bounds()),
+                    format!("{:?}", app.doc.editor.document().selection_bounds()),
                 );
                 app.selection_ellipse = false;
             }
@@ -353,7 +353,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
                 check(
                     "live modifiers keep replace and constrain new rectangle",
                     near(
-                        app.editor.document().selection_bounds(),
+                        app.doc.editor.document().selection_bounds(),
                         (97, 77, 143, 123),
                         1,
                     ) && selected(app, 98, 78),
@@ -403,7 +403,12 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     }));
     click(s, pos2(80., 80.), NONE);
     s.push(Step::Do(|app| {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "marked bucket stops at foreground stripe",
             layer.pixel(80, 80)[3] == 1. && layer.pixel(220, 80)[3] == 0.,
@@ -418,7 +423,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
         }
         let Some(Outcome::LayerAdded { layer }) = app.apply(Command::PasteImage {
             name: Some("二值覆盖层".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             x: 75,
             y: 75,
             width: 11,
@@ -443,7 +448,12 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     }));
     drag(s, pos2(80., 80.), pos2(85., 80.), Modifiers::COMMAND, 2);
     s.push(Step::Do(|app| {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "Ctrl picks through transparency; subthreshold drag keeps pixels",
             layer.props.name != "透明覆盖层" && layer.pixel(0, 80)[3] == 1.,
@@ -493,7 +503,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "fixed magnifier with click None leaves the zoom unchanged",
-            app.canvas_tool == Some(CanvasTool::Zoom)
+            app.tool.canvas() == Some(CanvasTool::Zoom)
                 && app.tool_gestures.zoom_click == ClickZoom::None
                 && app.view.zoom == 1.,
             app.view.zoom,
@@ -512,6 +522,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
         );
         // Make picking necessary: start from the transparent layer above the paint.
         let id = app
+            .doc
             .editor
             .document()
             .layers
@@ -530,7 +541,12 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
         3,
     );
     s.push(Step::Do(|app| {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "Ctrl+Shift with magnifier picks and moves paint",
             layer.props.name != "透明覆盖层"
@@ -543,7 +559,12 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     }));
     drag(s, pos2(80., 80.), pos2(112., 80.), Modifiers::COMMAND, 3);
     s.push(Step::Do(|app| {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "Ctrl drag with magnifier moves the active layer",
             layer.pixel(10, 80)[3] == 0. && layer.pixel(165, 80)[3] == 1. && app.view.zoom == 1.,
@@ -630,11 +651,11 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "fixed rotate button selects the rotate tool",
-            app.canvas_tool == Some(CanvasTool::Rotate),
-            format!("{:?}", app.canvas_tool),
+            app.tool.canvas() == Some(CanvasTool::Rotate),
+            format!("{:?}", app.tool.canvas()),
         );
         app.view.center_on(app.canvas_area, pos2(150., 100.));
-        *VIEW_TOOL_MARK.lock().unwrap() = (app.editor.undo_label(), app.view.offset);
+        *VIEW_TOOL_MARK.lock().unwrap() = (app.doc.editor.undo_label(), app.view.offset);
     }));
     drag(s, pos2(220., 100.), pos2(150., 170.), NONE, 4);
     s.push(Step::Do(|app| {
@@ -642,7 +663,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
             "rotate tool drag turns the view only",
             app.view.angle.abs() > 0.3
                 && app.view.zoom == 1.
-                && app.editor.undo_label() == VIEW_TOOL_MARK.lock().unwrap().0,
+                && app.doc.editor.undo_label() == VIEW_TOOL_MARK.lock().unwrap().0,
             app.view.angle,
         );
         VIEW_TOOL_MARK.lock().unwrap().1 = egui::vec2(app.view.angle, 0.);
@@ -678,7 +699,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
         let before = VIEW_TOOL_MARK.lock().unwrap().1;
         check(
             "hand tool drag pans the view only",
-            app.canvas_tool == Some(CanvasTool::Hand)
+            app.tool.canvas() == Some(CanvasTool::Hand)
                 && app.view.offset.x > before.x + 20.
                 && (app.view.offset.y - before.y).abs() < 0.5
                 && app.view.angle == 0.
@@ -709,7 +730,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     click(s, pos2(80., 130.), NONE);
     keys(s, Key::Enter, NONE);
     s.push(Step::Do(|app| {
-        let mask = app.editor.document().selection();
+        let mask = app.doc.editor.document().selection();
         check(
             "polygon-only lasso commits hard edges",
             selected(app, 80, 70)
@@ -729,6 +750,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     s.extend((0..5).map(|_| Step::Wait));
     fn fractional_preview(app: &App) -> Option<bool> {
         let p = app
+            .doc
             .transform
             .as_ref()?
             .preview
@@ -774,6 +796,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     /// (every 4×4 block of the preview is one value, some pixel is drawn)
     fn blocks(app: &App) -> Option<(bool, bool)> {
         let p = app
+            .doc
             .transform
             .as_ref()?
             .preview
@@ -809,7 +832,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     s.push(Step::Wait);
     s.push(Step::WaitTransform);
     s.push(Step::Do(|app| {
-        let fast = app.transform.as_ref().map(|t| t.preview_fast);
+        let fast = app.doc.transform.as_ref().map(|t| t.preview_fast);
         check(
             "zooming in mid-drag redraws the drag preview at full resolution",
             fast == Some(true) && blocks(app).is_some_and(|(u, d)| !u && d),
@@ -820,7 +843,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     s.extend((0..3).map(|_| Step::Wait));
     s.push(Step::WaitTransform);
     s.push(Step::Do(|app| {
-        let fast = app.transform.as_ref().map(|t| t.preview_fast);
+        let fast = app.doc.transform.as_ref().map(|t| t.preview_fast);
         check(
             "released transform shows the full-resolution preview",
             fast == Some(false) && blocks(app).is_some_and(|(u, d)| !u && d),
@@ -852,7 +875,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     keys(s, Key::F8, NONE);
     keys(s, Key::Enter, NONE);
     s.push(Step::Do(|app| {
-        let id = app.custom_tools[app.active_custom.unwrap()].action_id();
+        let id = app.custom_tools[app.tool.custom().unwrap()].action_id();
         app.keymap = Keymap::load(&Keymap::path());
         check(
             "custom key dialog displaces owner and reloads",
@@ -862,7 +885,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
         );
         let restored = ToolsFile::load(&ToolsFile::path()).is_some_and(|saved| {
             app.restore_tools(saved);
-            app.active_custom.is_some_and(|i| {
+            app.tool.custom().is_some_and(|i| {
                 app.custom_tools[i].action_id() == id && app.custom_tools[i].link.is_some()
             }) && app.effective_stabilizer() == sumi_core::stabilizer::Level::S(2)
         });
@@ -886,7 +909,8 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "custom shortcut selects linked cell with independent stabilizer",
-            app.active_custom
+            app.tool
+                .custom()
                 .is_some_and(|i| app.custom_tools[i].link.is_some())
                 && app.effective_stabilizer() == sumi_core::stabilizer::Level::S(2),
             "",
@@ -897,7 +921,7 @@ pub(super) fn tool_details(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "releasing held custom shortcut restores wand",
-            app.canvas_tool == Some(CanvasTool::Wand),
+            app.tool.canvas() == Some(CanvasTool::Wand),
             "",
         );
         app.select_builtin_preset(3, 5);
@@ -984,7 +1008,8 @@ pub(super) fn review_tool_targets(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "released hold finds original cell after compaction",
-            app.active_custom
+            app.tool
+                .custom()
                 .is_some_and(|i| app.custom_tools[i].name == "原笔")
                 && app.brush().size == 17.,
             app.brush().size,
@@ -1009,7 +1034,7 @@ pub(super) fn review_tool_targets(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "detached tool panel accepts a click before the modal",
-            app.active_custom.is_none() && app.tool == ToolKind::Pencil,
+            app.tool.custom().is_none() && app.tool.brush() == ToolKind::Pencil,
             "",
         );
         let i = app
@@ -1030,7 +1055,7 @@ pub(super) fn review_tool_targets(s: &mut Vec<Step>) {
             .unwrap();
         check(
             "main modal blocks detached tool clicks",
-            app.modal_open() && app.active_custom == Some(i),
+            app.modal_open() && app.tool.custom() == Some(i),
             "",
         );
         app.delete_custom(i);
@@ -1080,7 +1105,7 @@ pub(super) fn basic_tool_defaults(s: &mut Vec<Step>) {
         let b = app.brush();
         check(
             "basic pencil has a 1 px tip with size pressure",
-            app.sel_pen.is_none()
+            app.tool.selection_pen().is_none()
                 && b.tool == ToolKind::Pencil
                 && b.size == 1.0
                 && b.size_by_pressure
@@ -1100,7 +1125,7 @@ pub(super) fn check_selection_default(app: &App, erase: bool) {
     };
     check(
         label,
-        app.sel_pen == Some(erase)
+        app.tool.selection_pen() == Some(erase)
             && b.tool == tool
             && b.size == 50.0
             && b.density == 1.0

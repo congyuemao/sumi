@@ -221,7 +221,7 @@ impl App {
             w: area.width(),
             m: self.metrics,
         };
-        if self.transform.is_some() {
+        if self.doc.transform.is_some() {
             self.transform_options(ui, &mut c);
             return c.y;
         }
@@ -255,7 +255,7 @@ impl App {
             }
             return c.y;
         }
-        match self.canvas_tool {
+        match self.tool.canvas() {
             Some(CanvasTool::Text) => {
                 if self.text_fonts.is_empty() {
                     self.text_fonts = sumi_core::text::system_fonts()
@@ -388,7 +388,7 @@ impl App {
             .and_then(|i| self.custom_tools.get_mut(i))
         {
             use super::tools_store::ToolRole;
-            match (&mut custom.role, self.canvas_tool) {
+            match (&mut custom.role, self.tool.canvas()) {
                 (Some(ToolRole::Bucket(b)), Some(CanvasTool::Bucket)) => {
                     b.tolerance = self.bucket.tolerance;
                     b.gap = self.bucket.gap;
@@ -511,7 +511,7 @@ impl App {
     /// The selection tool's transform controls (also shown while any
     /// transform is in progress).
     fn transform_options(&mut self, ui: &mut Ui, c: &mut Col) {
-        let active = self.transform.as_ref().map(|t| t.kind());
+        let active = self.doc.transform.as_ref().map(|t| t.kind());
         let vector = self.pen_layer().is_some();
         self.move_options(ui, c, true);
         c.sep(ui);
@@ -538,7 +538,7 @@ impl App {
             ui,
             tr("确定"),
             tr("中止"),
-            self.transform.is_some(),
+            self.doc.transform.is_some(),
             "tf-ok",
         ) {
             Some(true) => self.finish_transform(true),
@@ -548,7 +548,7 @@ impl App {
         c.sep(ui);
         if let Some(v) = c.number(ui, tr("透视"), f64::from(self.perspective), "", "tf-persp") {
             self.perspective = (v as f32).clamp(0.0, 100.0);
-            if let Some(t) = self.transform.as_mut() {
+            if let Some(t) = self.doc.transform.as_mut() {
                 t.perspective = f64::from(self.perspective / 100.0);
                 t.dirty = true;
             }
@@ -596,7 +596,7 @@ impl App {
                 id,
             ) {
                 *mode = Mode::ALL[i];
-                if let Some(t) = self.transform.as_mut() {
+                if let Some(t) = self.doc.transform.as_mut() {
                     t.dirty = true;
                 }
             }
@@ -611,7 +611,7 @@ impl App {
             "tf-keepw",
         ) {
             self.tool_gestures.keep_line_width = !self.tool_gestures.keep_line_width;
-            if let Some(t) = self.transform.as_mut() {
+            if let Some(t) = self.doc.transform.as_mut() {
                 t.dirty = true;
             }
         }
@@ -619,7 +619,7 @@ impl App {
         c.sep(ui);
         let on = active == Some(XformKind::Grid);
         if c.radio(ui, tr("网格变形（sumi）"), on, !vector, ("tf-grid", 0)) {
-            if self.transform.is_some() {
+            if self.doc.transform.is_some() {
                 self.set_transform_kind(XformKind::Grid);
             } else {
                 self.begin_transform(XformKind::Grid);
@@ -648,7 +648,7 @@ impl App {
                 };
             }
             let (size, kind) = (self.grid_size, self.grid_kind);
-            if let Some(t) = self.transform.as_mut()
+            if let Some(t) = self.doc.transform.as_mut()
                 && let Some(g) = &t.grid
                 && (g.cols, g.rows, g.kind) != (size.0, size.1, kind)
                 && t.untouched()
@@ -703,7 +703,7 @@ impl App {
             self.gradient.s_curve = !self.gradient.s_curve;
         }
         c.sep(ui);
-        let pending = self.grad.as_ref().is_some_and(|g| !g.dragging);
+        let pending = self.doc.grad.as_ref().is_some_and(|g| !g.dragging);
         if let Some(apply) = c.two_buttons(ui, tr("确定"), tr("中止"), pending, "grad-ok") {
             self.finish_gradient(apply);
         }

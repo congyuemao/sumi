@@ -14,7 +14,8 @@ pub(super) struct GridTestSaved {
 pub(super) static GRID_TEST: Mutex<Option<GridTestSaved>> = Mutex::new(None);
 
 pub(super) fn test_grid(app: &App) -> Option<&sumi_core::persgrid::PerspectiveGrid> {
-    app.editor
+    app.doc
+        .editor
         .document()
         .walk()
         .into_iter()
@@ -30,7 +31,7 @@ pub(super) fn grid_stroke_check(app: &App, constrained: bool, knots: bool) {
     };
     let (a, b) = ([200.0, 210.0], [280.0, 230.0]);
     let line = g.lock_line(a, b).unwrap();
-    let raster = &app.editor.document().layers[0];
+    let raster = &app.doc.editor.document().layers[0];
     let mut count = 0;
     let mut worst = 0.0_f64;
     let mut raw_worst = 0.0_f64;
@@ -81,9 +82,10 @@ pub(super) fn grid_box_steps(app: &App) -> Vec<Step> {
     use sumi_core::persgrid::{Axis, PerspectiveGrid};
     let mut s = Vec::new();
     let Some(g) = app
+        .doc
         .editor
         .document()
-        .layer(app.active_layer)
+        .layer(app.doc.active_layer)
         .ok()
         .and_then(|l| l.grid.as_deref())
         .filter(|g| g.points == 3)
@@ -104,7 +106,7 @@ pub(super) fn grid_box_steps(app: &App) -> Vec<Step> {
         expected: PerspectiveGrid,
     ) {
         s.push(Step::Do(|app| {
-            stash("box-before", app.editor.state_id() as f32)
+            stash("box-before", app.doc.editor.state_id() as f32)
         }));
         drag(s, a, b, m, 5);
         s.push(Step::GridGeometry(name, Box::new(expected)));
@@ -112,8 +114,8 @@ pub(super) fn grid_box_steps(app: &App) -> Vec<Step> {
         s.push(Step::Do(|app| {
             check(
                 "one undo restores the pre-drag history state",
-                app.editor.state_id() as f32 == stashed("box-before"),
-                app.editor.state_id(),
+                app.doc.editor.state_id() as f32 == stashed("box-before"),
+                app.doc.editor.state_id(),
             )
         }));
     }
@@ -131,9 +133,10 @@ pub(super) fn grid_box_steps(app: &App) -> Vec<Step> {
     keys(&mut s, Key::Y, ctrl);
     s.push(Step::Do(|app| {
         let Some(g) = app
+            .doc
             .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .ok()
             .and_then(|l| l.grid.as_deref())
         else {
@@ -283,9 +286,10 @@ pub(super) fn grid_box_steps(app: &App) -> Vec<Step> {
     s.push(Step::Do(|app| {
         check(
             "panel fixes grid vanishing points",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .ok()
                 .and_then(|l| l.grid.as_ref())
                 .is_some_and(|g| g.fixed),
@@ -322,11 +326,11 @@ pub(super) fn grid_box_steps(app: &App) -> Vec<Step> {
     }
     s.push(Step::Context(|app, ctx| {
         for axis in [Axis::Green, Axis::Blue, Axis::Red] {
-            let initial = app.editor.state_id();
+            let initial = app.doc.editor.state_id();
             app.run_act(crate::app::Act::GridShift(axis, true), ctx);
-            let shifted = app.editor.state_id();
+            let shifted = app.doc.editor.state_id();
             app.run_act(crate::app::Act::GridShift(axis, false), ctx);
-            let returned = app.editor.state_id();
+            let returned = app.doc.editor.state_id();
             check(
                 "far and near menu commands each make one edit",
                 initial != shifted && shifted != returned,
@@ -340,7 +344,7 @@ pub(super) fn grid_box_steps(app: &App) -> Vec<Step> {
             }
             check(
                 "undo both menu commands",
-                app.editor.state_id() == initial,
+                app.doc.editor.state_id() == initial,
                 format!("{axis:?}"),
             );
         }
@@ -366,7 +370,7 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
             stabilizer: app.stabilizer,
             color: app.color,
             original_doc: app.active,
-            original_state: app.editor.state_id(),
+            original_state: app.doc.editor.state_id(),
         };
         *GRID_TEST.lock().unwrap() = Some(saved);
         app.new_document(400, 400, true);
@@ -382,12 +386,17 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
     // Layer menu: the three perspective rulers precede the two grids.
     menu(s, Key::L, Key::ArrowDown, 6);
     s.push(Step::Do(|app| {
-        let selected = app.editor.document().layer(app.active_layer).unwrap();
+        let selected = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "menu creates and selects a two-point grid above the raster",
             selected.grid.as_ref().is_some_and(|g| g.points == 2)
-                && app.editor.document().layers.len() == 2
-                && app.editor.document().layers[1].id == app.active_layer,
+                && app.doc.editor.document().layers.len() == 2
+                && app.doc.editor.document().layers[1].id == app.doc.active_layer,
             &app.status,
         );
         // SAI's new grid: a square 400 screen pixels wide around the view
@@ -403,10 +412,10 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
             format!("{:?}", g.corners),
         );
         // The checks below were written for a footprint in perspective.
-        let layer = app.active_layer;
+        let layer = app.doc.active_layer;
         let grid = GRID_TEST.lock().unwrap().as_ref().unwrap().grid.clone();
         app.apply(Command::SetGrid { layer, grid });
-        stash("grid-id", app.active_layer as f32);
+        stash("grid-id", app.doc.active_layer as f32);
     }));
     drag(
         s,
@@ -521,7 +530,7 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         app.apply(
             serde_json::from_value(serde_json::json!({
-                "op":"set_layer", "layer":app.active_layer, "locks":{"all":true}
+                "op":"set_layer", "layer":app.doc.active_layer, "locks":{"all":true}
             }))
             .unwrap(),
         );
@@ -582,7 +591,7 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
         app.view.mirror = false;
         app.zoom_to(1.0);
         app.view.center_on(app.canvas_area, pos2(200.0, 200.0));
-        app.set_active(app.editor.document().layers[0].id, false);
+        app.set_active(app.doc.editor.document().layers[0].id, false);
     }));
     // The temporary symmetry switch follows the three grid snap modes.
     // "None" means no lattice quantization; enabled detection still locks an axis.
@@ -593,29 +602,30 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
             "perspective ruler and grid are both active",
             app.acting_grid().is_some()
                 && app
+                    .doc
                     .editor
                     .document()
-                    .layer(app.active_layer)
+                    .layer(app.doc.active_layer)
                     .is_ok_and(|l| l.props.visible && l.pers.is_some()),
             &app.status,
         );
-        app.set_active(app.editor.document().layers[0].id, false);
+        app.set_active(app.doc.editor.document().layers[0].id, false);
     }));
     s.push(Step::Do(|app| {
-        app.ruler.visible = true;
-        app.ruler.placed = true;
-        app.ruler.pivot = [0.0, 40.0];
-        app.ruler.angle = 0.0;
+        app.doc.ruler.visible = true;
+        app.doc.ruler.placed = true;
+        app.doc.ruler.pivot = [0.0, 40.0];
+        app.doc.ruler.angle = 0.0;
     }));
     pen_line(s, pos2(200.0, 210.0), pos2(280.0, 230.0), 0.7, 16);
     s.push(Step::Do(|app| {
-        let l = &app.editor.document().layers[0];
+        let l = &app.doc.editor.document().layers[0];
         check(
             "ordinary ruler takes priority over the active grid and perspective ruler",
             (201..278).any(|x| l.pixel(x, 40)[3] > 0. || l.pixel(x, 39)[3] > 0.),
             &app.status,
         );
-        app.ruler.visible = false;
+        app.doc.ruler.visible = false;
     }));
     keys(s, Key::Z, Modifiers::COMMAND);
     // Both guide layers are active. Inspect the committed pencil stroke.
@@ -624,11 +634,11 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
     keys(s, Key::Z, Modifiers::COMMAND);
     s.push(Step::Context(|app, ctx| {
         app.run_act(crate::app::Act::NewSymmetryRuler, ctx);
-        app.set_active(app.editor.document().layers[0].id, false);
+        app.set_active(app.doc.editor.document().layers[0].id, false);
     }));
     pen_line(s, pos2(200., 210.), pos2(280., 230.), 0.7, 16);
     s.push(Step::Do(|app| {
-        let l = &app.editor.document().layers[0];
+        let l = &app.doc.editor.document().layers[0];
         // Original diagonal and its reflection about the vertical x=200 axis.
         let hit = |x| (226..230).any(|y| l.pixel(x, y)[3] > 0.);
         check(
@@ -642,7 +652,7 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
     keys(s, Key::Z, Modifiers::COMMAND); // Remove the perspective ruler.
     pen_line(s, pos2(200.0, 210.0), pos2(205.0, 211.0), 0.7, 2);
     s.push(Step::Do(|app| {
-        let l = &app.editor.document().layers[0];
+        let l = &app.doc.editor.document().layers[0];
         check(
             "grid holds the origin below ten screen pixels",
             l.pixel(200, 210)[3] > 0.0 && l.pixel(204, 211)[3] == 0.0,
@@ -682,13 +692,13 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
     pen_line(s, pos2(200.0, 210.0), pos2(280.0, 230.0), 0.7, 16);
     s.push(Step::Do(|app| grid_stroke_check(app, true, true)));
     keys(s, Key::Z, Modifiers::COMMAND);
-    s.push(Step::Do(|app| app.ruler.visible = false));
+    s.push(Step::Do(|app| app.doc.ruler.visible = false));
     // The ignore checkbox follows Show Ruler and the five classic modes.
     menu(s, Key::R, Key::ArrowDown, 6);
     s.push(Step::Do(|app| {
         check(
             "ruler menu temporarily disables grid constraints",
-            app.ruler.ignore,
+            app.doc.ruler.ignore,
             &app.status,
         )
     }));
@@ -737,16 +747,17 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "menu creates and selects a three-point grid",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .is_ok_and(|l| l.grid.as_ref().is_some_and(|g| g.points == 3)),
             &app.status,
         );
         check(
             "topmost visible grid wins regardless of selection",
             app.acting_grid()
-                .is_some_and(|(id, g)| id == app.active_layer && g.points == 3),
+                .is_some_and(|(id, g)| id == app.doc.active_layer && g.points == 3),
             &app.status,
         );
     }));
@@ -756,7 +767,7 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
     s.push(Step::UiClick("sumi-grid-red"));
     s.push(Step::Wait);
     s.push(Step::Do(|app| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let original: Vec<_> = doc
             .walk()
             .into_iter()
@@ -779,21 +790,21 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
                 }),
             format!("{} grids", original.len()),
         );
-        while app.editor.can_undo() {
+        while app.doc.editor.can_undo() {
             app.undo();
         }
         check(
             "grid selftest undoes back to its empty document",
-            app.editor.document().layers.len() == 1
+            app.doc.editor.document().layers.len() == 1
                 && test_grid(app).is_none()
-                && app.editor.document().layers[0].tiles.is_empty(),
+                && app.doc.editor.document().layers[0].tiles.is_empty(),
             &app.status,
         );
     }));
     symmetry_layer_steps(s);
     perspective_ruler_steps(s);
     s.push(Step::Do(|app| {
-        while app.editor.can_undo() {
+        while app.doc.editor.can_undo() {
             app.undo();
         }
         let saved = GRID_TEST.lock().unwrap().take().unwrap();
@@ -804,7 +815,7 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
         app.color = saved.color;
         check(
             "grid selftest restores original document and history",
-            app.editor.state_id() == saved.original_state,
+            app.doc.editor.state_id() == saved.original_state,
             &app.status,
         );
     }));
@@ -814,26 +825,26 @@ pub(super) fn perspective_grids(s: &mut Vec<Step>) {
 pub(super) fn symmetry_layer_steps(s: &mut Vec<Step>) {
     use crate::app::Act;
     fn active(app: &App) -> Option<&Layer> {
-        app.editor.document().active_symmetry_ruler()
+        app.doc.editor.document().active_symmetry_ruler()
     }
     s.push(Step::Context(|app, ctx| {
         app.zoom_to(1.0 / ctx.pixels_per_point());
         app.view.center_on(app.canvas_area, pos2(200., 200.));
-        app.ruler.visible = false;
+        app.doc.ruler.visible = false;
         app.ignore_symmetry = false;
         app.run_act(Act::NewSymmetryRuler, ctx);
-        stash("first-symm", app.active_layer as f32);
+        stash("first-symm", app.doc.active_layer as f32);
         check(
             "new ruler selects and activates one vertical axis",
             active(app).is_some_and(|l| {
-                l.id == app.active_layer
+                l.id == app.doc.active_layer
                     && l.symm
                         .as_ref()
                         .is_some_and(|r| r.angle == 0. && r.divisions == 1 && r.mirror)
             }),
             &app.status,
         );
-        app.set_active(app.editor.document().layers[0].id, false);
+        app.set_active(app.doc.editor.document().layers[0].id, false);
     }));
     drag(s, pos2(200., 174.), pos2(222., 180.), Modifiers::COMMAND, 4);
     s.push(Step::Do(|app| {
@@ -870,7 +881,7 @@ pub(super) fn symmetry_layer_steps(s: &mut Vec<Step>) {
     }));
     pen_line(s, pos2(236., 170.), pos2(260., 170.), 1., 12);
     s.push(Step::Do(|app| {
-        let l = &app.editor.document().layers[0];
+        let l = &app.doc.editor.document().layers[0];
         let ink = |x| (168..=172).any(|y| l.pixel(x, y)[3] > 0.);
         check(
             "active line ruler paints both sides",
@@ -894,11 +905,11 @@ pub(super) fn symmetry_layer_steps(s: &mut Vec<Step>) {
                 .is_some_and(|r| r.divisions == 4 && !r.mirror),
             &app.status,
         );
-        app.set_active(app.editor.document().layers[0].id, false);
+        app.set_active(app.doc.editor.document().layers[0].id, false);
     }));
     pen_line(s, pos2(251., 219.), pos2(270., 219.), 1., 12);
     s.push(Step::Do(|app| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let raster = &doc.layers[0];
         let Some(l) = active(app) else {
             check("four-division ruler still active", false, &app.status);
@@ -922,15 +933,15 @@ pub(super) fn symmetry_layer_steps(s: &mut Vec<Step>) {
     s.push(Step::Screenshot("symmruler.png"));
     s.push(Step::Do(|app| {
         app.keymap.set("Pers_Reset", vec![crate::keymap::Chord::new(Key::F9, Modifiers::NONE)]);
-        app.apply(serde_json::from_value(serde_json::json!({"op":"set_layer","layer":app.active_layer,"locks":{"position":true}})).unwrap());
-        stash("symmetry-locked-state", app.editor.state_id() as f32);
+        app.apply(serde_json::from_value(serde_json::json!({"op":"set_layer","layer":app.doc.active_layer,"locks":{"position":true}})).unwrap());
+        stash("symmetry-locked-state", app.doc.editor.state_id() as f32);
     }));
     keys(s, Key::F9, Modifiers::NONE);
     s.push(Step::Do(|app| {
         check(
             "review15 position lock blocks symmetry reset",
             active(app).is_some_and(|l| l.props.locks.position)
-                && app.editor.state_id() as f32 == stashed("symmetry-locked-state"),
+                && app.doc.editor.state_id() as f32 == stashed("symmetry-locked-state"),
             "",
         );
         app.undo();
@@ -953,19 +964,33 @@ pub(super) fn symmetry_layer_steps(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         let first = stashed("first-symm") as LayerId;
         app.run_act(Act::NewSymmetryRuler, ctx);
-        let second = app.active_layer;
+        let second = app.doc.active_layer;
         check(
             "new symmetry ruler takes over",
             first != second
                 && active(app).map(|l| l.id) == Some(second)
-                && !app.editor.document().layer(first).unwrap().props.visible,
+                && !app
+                    .doc
+                    .editor
+                    .document()
+                    .layer(first)
+                    .unwrap()
+                    .props
+                    .visible,
             &app.status,
         );
         app.toggle_layer_visibility(first);
         check(
             "row activates the first guide and deactivates the second",
             active(app).map(|l| l.id) == Some(first)
-                && !app.editor.document().layer(second).unwrap().props.visible,
+                && !app
+                    .doc
+                    .editor
+                    .document()
+                    .layer(second)
+                    .unwrap()
+                    .props
+                    .visible,
             &app.status,
         );
         app.toggle_layer_visibility(first);
@@ -999,7 +1024,7 @@ pub(super) fn symmetry_layer_steps(s: &mut Vec<Step>) {
             app.stroke_symmetry().is_some() && active(app).map(|l| l.id) == Some(first),
             &app.status,
         );
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let path = PathBuf::from(std::env::var_os("SUMI_SELFTEST").unwrap()).join("symmruler.sai2");
         let loaded = sumi_format::save(doc, &path).and_then(|_| sumi_format::load(&path));
         check(
@@ -1031,7 +1056,7 @@ pub(super) fn symmetry_layer_steps(s: &mut Vec<Step>) {
     }));
     click(s, pos2(252., 155.), Modifiers::NONE);
     s.push(Step::Context(|app, ctx| {
-        let layer = app.active_layer;
+        let layer = app.doc.active_layer;
         let action = app
             .menus()
             .into_iter()
@@ -1053,7 +1078,8 @@ pub(super) fn symmetry_layer_steps(s: &mut Vec<Step>) {
             app.run_act(action, ctx);
         }
         let count = |app: &App| {
-            app.editor
+            app.doc
+                .editor
                 .document()
                 .layer(layer)
                 .ok()
@@ -1130,10 +1156,10 @@ pub(super) fn symmetry_layer_steps(s: &mut Vec<Step>) {
             enabled && app.pen_layer().is_some_and(|w| w.path_count() == 8),
             "",
         );
-        while app.editor.can_undo() {
+        while app.doc.editor.can_undo() {
             app.undo();
         }
-        app.set_active(app.editor.document().layers[0].id, false);
+        app.set_active(app.doc.editor.document().layers[0].id, false);
         app.set_brush_tool(ToolKind::Pencil);
     }));
 }
@@ -1144,7 +1170,8 @@ pub(super) fn perspective_ruler_steps(s: &mut Vec<Step>) {
         persruler::PerspectiveRuler,
     };
     fn ruler(app: &App) -> Option<&PerspectiveRuler> {
-        app.editor
+        app.doc
+            .editor
             .document()
             .walk()
             .into_iter()
@@ -1153,8 +1180,8 @@ pub(super) fn perspective_ruler_steps(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         app.zoom_to(1. / ctx.pixels_per_point());
         app.view.center_on(app.canvas_area, pos2(200., 200.));
-        app.ruler.visible = false;
-        app.ruler.ignore = false;
+        app.doc.ruler.visible = false;
+        app.doc.ruler.ignore = false;
         app.ignore_symmetry = false;
     }));
     // Use otherwise unbound chords in the isolated self-test keymap.
@@ -1195,19 +1222,20 @@ pub(super) fn perspective_ruler_steps(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "one-point shortcut creates the active ruler layer",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .is_ok_and(|l| l.props.visible && l.pers.as_ref().is_some_and(|r| r.points == 1)),
             &app.status,
         );
     }));
     keys(s, Key::F12, Modifiers::COMMAND | Modifiers::ALT);
     s.push(Step::Do(|app| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "three-point shortcut transfers the active ruler",
-            doc.layer(app.active_layer)
+            doc.layer(app.doc.active_layer)
                 .is_ok_and(|l| l.props.visible && l.pers.as_ref().is_some_and(|r| r.points == 3))
                 && doc
                     .walk()
@@ -1249,9 +1277,10 @@ pub(super) fn perspective_ruler_steps(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "layer menu creates an active two-point perspective ruler",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .is_ok_and(|l| l.props.visible && l.pers.as_ref().is_some_and(|r| r.points == 2)),
             &app.status,
         );
@@ -1372,11 +1401,11 @@ pub(super) fn perspective_ruler_steps(s: &mut Vec<Step>) {
     keys(s, Key::Z, Modifiers::COMMAND);
     s.push(Step::Screenshot("persruler.png"));
     s.push(Step::Do(|app| {
-        app.set_active(app.editor.document().layers[0].id, false)
+        app.set_active(app.doc.editor.document().layers[0].id, false)
     }));
     pen_line(s, pos2(190., 240.), pos2(285., 268.), 0.7, 16);
     s.push(Step::Do(|app| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let Some(r) = ruler(app) else {
             check("ruler stroke fixture exists", false, &app.status);
             return;
@@ -1425,12 +1454,12 @@ pub(super) fn guides_and_outline(s: &mut Vec<Step>) {
     use crate::app::filters::FilterKind;
     /// Alpha of the "guides" layer.
     fn ga(app: &App, x: i32, y: i32) -> f32 {
-        layer_named(app.editor.document(), "guides").map_or(-1.0, |l| l.pixel(x, y)[3])
+        layer_named(app.doc.editor.document(), "guides").map_or(-1.0, |l| l.pixel(x, y)[3])
     }
     s.push(Step::Do(|app| {
         if let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddLayer {
             name: Some("guides".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
         }) {
             app.set_active(layer, false);
@@ -1442,14 +1471,17 @@ pub(super) fn guides_and_outline(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "Ctrl+R shows the straight ruler",
-            app.ruler.visible && app.ruler.placed,
-            format!("pivot {:?} angle {}", app.ruler.pivot, app.ruler.angle),
+            app.doc.ruler.visible && app.doc.ruler.placed,
+            format!(
+                "pivot {:?} angle {}",
+                app.doc.ruler.pivot, app.doc.ruler.angle
+            ),
         );
     }));
     // a slanted stroke well above the ruler line
     pen_line(s, pos2(300.0, 300.0), pos2(500.0, 330.0), 1.0, 8);
     s.push(Step::Do(|app| {
-        let y = app.ruler.pivot[1].round() as i32;
+        let y = app.doc.ruler.pivot[1].round() as i32;
         let on = ga(app, 400, y);
         let off = ga(app, 400, 315);
         check(
@@ -1460,7 +1492,7 @@ pub(super) fn guides_and_outline(s: &mut Vec<Step>) {
         stash("ruler_y", y as f32);
     }));
     s.push(Step::Context(|app, ctx| {
-        let drawing = app.active_layer;
+        let drawing = app.doc.active_layer;
         app.run_act(crate::app::Act::NewSymmetryRuler, ctx);
         app.set_active(drawing, false);
     }));
@@ -1471,6 +1503,7 @@ pub(super) fn guides_and_outline(s: &mut Vec<Step>) {
     pen_line(s, pos2(200.0, 200.0), pos2(300.0, 250.0), 1.0, 8);
     s.push(Step::Do(|app| {
         let cx = app
+            .doc
             .editor
             .document()
             .active_symmetry_ruler()
@@ -1480,7 +1513,7 @@ pub(super) fn guides_and_outline(s: &mut Vec<Step>) {
         let (a, b) = (ga(app, 250, 225), ga(app, reflected, 225));
         check(
             "the line symmetry mirrors the stroke",
-            a > 0.5 && (a - b).abs() < 0.02 && !app.ruler.visible,
+            a > 0.5 && (a - b).abs() < 0.02 && !app.doc.ruler.visible,
             format!("{a} vs mirror {b}"),
         );
 
@@ -1499,15 +1532,15 @@ pub(super) fn guides_and_outline(s: &mut Vec<Step>) {
         let a = ga(app, 400, y);
         check(
             "描边 draws an outside band",
-            app.filter.is_none() && app.editor.undo_label() == Some("outline") && a > 0.5,
-            format!("{:?} alpha {a} at y {y}", app.editor.undo_label()),
+            app.filter.is_none() && app.doc.editor.undo_label() == Some("outline") && a > 0.5,
+            format!("{:?} alpha {a} at y {y}", app.doc.editor.undo_label()),
         );
         for _ in 0..5 {
             app.undo();
         }
         check(
             "the ruler/symmetry/outline steps undo cleanly",
-            layer_named(app.editor.document(), "guides").is_none(),
+            layer_named(app.doc.editor.document(), "guides").is_none(),
             "",
         );
     }));

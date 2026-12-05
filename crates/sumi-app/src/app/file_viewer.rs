@@ -283,9 +283,10 @@ impl FileViewer {
             (cfg.remember_open_folder, cfg.last_open_folder.as_deref())
         };
         let current = app
+            .doc
             .file
             .as_deref()
-            .or(app.imported_from.as_deref())
+            .or(app.doc.imported_from.as_deref())
             .and_then(Path::parent);
         let dir = (if prefer_last {
             [last, current]
@@ -304,7 +305,7 @@ impl FileViewer {
             .unwrap_or_default();
         let mut viewer = Self::new(ctx, destination, dir, name, cfg);
         viewer.after_save = after_save;
-        viewer.alpha = app.editor.document().background.is_none();
+        viewer.alpha = app.doc.editor.document().background.is_none();
         viewer
     }
 
@@ -328,7 +329,7 @@ impl FileViewer {
                 app.save_chosen_path_as(choice.ok(), self.after_save.take(), new);
             }
             (Destination::Export(format), Ok(path)) => {
-                let doc = app.editor.document();
+                let doc = app.doc.editor.document();
                 let result: Result<Vec<String>, String> = match format {
                     Export::Sai2 => sumi_format::save(doc, &path)
                         .map(|()| vec![])
@@ -750,8 +751,12 @@ impl FileViewer {
                 None => self.prompt = Some(prompt),
                 Some(Answer::Cancel) => {}
             }
-        } else if self.browser(ctx, &mut app.ui_cfg, &app.metrics, app.editor.document())
-            == Some(Answer::Cancel)
+        } else if self.browser(
+            ctx,
+            &mut app.ui_cfg,
+            &app.metrics,
+            app.doc.editor.document(),
+        ) == Some(Answer::Cancel)
         {
             return Some(Err(()));
         }

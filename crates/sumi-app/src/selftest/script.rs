@@ -60,14 +60,14 @@ pub(super) fn script() -> Vec<Step> {
             });
         }
         let mut undone = 0;
-        while app.editor.undo_label().is_some() {
+        while app.doc.editor.undo_label().is_some() {
             app.undo();
             undone += 1;
         }
         check(
             "settings history limit",
-            app.editor.history_limit == 3 && undone == 3,
-            format!("limit={}, undone={undone}", app.editor.history_limit),
+            app.doc.editor.history_limit == 3 && undone == 3,
+            format!("limit={}, undone={undone}", app.doc.editor.history_limit),
         );
         let normal = sumi_core::BlendMode::Normal;
         let mut config = app.ui_cfg.clone();
@@ -124,8 +124,8 @@ pub(super) fn script() -> Vec<Step> {
             "settings OK applies draft",
             app.settings.is_none()
                 && app.ui_cfg.history_steps == 17
-                && app.editor.history_limit == 17,
-            app.editor.history_limit,
+                && app.doc.editor.history_limit == 17,
+            app.doc.editor.history_limit,
         );
         let path =
             std::env::temp_dir().join(format!("sumi-settings-check-{}.json", std::process::id()));
@@ -200,7 +200,7 @@ pub(super) fn script() -> Vec<Step> {
         let path =
             PathBuf::from(std::env::var_os("SUMI_SELFTEST").unwrap()).join("menu-export.jpg");
         let bytes = std::fs::read(path).unwrap_or_default();
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "JPEG export menu writes a decodable full-size JPEG",
             bytes.starts_with(&[0xff, 0xd8, 0xff])
@@ -257,7 +257,7 @@ pub(super) fn script() -> Vec<Step> {
             above: None,
             parent: None,
         }) {
-            app.active_layer = layer;
+            app.doc.active_layer = layer;
         }
         app.color = Color([210, 50, 50]);
         app.brush_mut().size = 18.0;
@@ -293,7 +293,7 @@ pub(super) fn script() -> Vec<Step> {
     //    layer, across the dark S-curve: it drags and blurs the ink.
     s.push(Step::Keys(vec![(Key::C, Modifiers::NONE)]));
     s.push(Step::Do(|app| {
-        app.active_layer = app.editor.document().layers[0].id;
+        app.doc.active_layer = app.doc.editor.document().layers[0].id;
         app.color = Color([60, 120, 200]);
         app.brush_mut().size = 70.0;
     }));
@@ -302,8 +302,8 @@ pub(super) fn script() -> Vec<Step> {
     //    red line: it picks up the red and drags it along.
     s.push(Step::Keys(vec![(Key::V, Modifiers::NONE)]));
     s.push(Step::Do(|app| {
-        if let Some(l) = app.editor.document().layers.last() {
-            app.active_layer = l.id;
+        if let Some(l) = app.doc.editor.document().layers.last() {
+            app.doc.active_layer = l.id;
         }
         app.color = Color([240, 200, 40]);
         let b = app.brush_mut();
@@ -455,11 +455,11 @@ pub(super) fn script() -> Vec<Step> {
     s.push(Step::Do(|app| {
         check(
             "undo history moved to disk",
-            app.editor.spilled_steps() > 0 && app.editor.spill_error().is_none(),
+            app.doc.editor.spilled_steps() > 0 && app.doc.editor.spill_error().is_none(),
             format!(
                 "{} steps on disk, {} KB in memory",
-                app.editor.spilled_steps(),
-                app.editor.history_memory() / 1024
+                app.doc.editor.spilled_steps(),
+                app.doc.editor.history_memory() / 1024
             ),
         );
     }));
@@ -468,8 +468,8 @@ pub(super) fn script() -> Vec<Step> {
     s.push(Step::Do(|app| {
         let dir = PathBuf::from(std::env::var_os("SUMI_SELFTEST").unwrap_or_default());
         let path = dir.join("roundtrip.sai2");
-        let before = app.editor.document().render_rgba8();
-        let saved = sumi_format::save(app.editor.document(), &path);
+        let before = app.doc.editor.document().render_rgba8();
+        let saved = sumi_format::save(app.doc.editor.document(), &path);
         app.open_path(&path);
         check(
             "recent roundtrip first",
@@ -489,7 +489,7 @@ pub(super) fn script() -> Vec<Step> {
             app.ui_cfg.recent.first() == Some(&path),
             format!("{:?}", app.ui_cfg.recent),
         );
-        let after = app.editor.document().render_rgba8();
+        let after = app.doc.editor.document().render_rgba8();
         // .sai2 keeps 14-bit channels, so a few low-alpha edge pixels may
         // round differently in 8 bits; report how many and by how much.
         let (mut differ, mut worst) = (0usize, 0u8);
@@ -501,7 +501,7 @@ pub(super) fn script() -> Vec<Step> {
         println!(
             "selftest: sai2 save={} reopen_layers={} pixels_identical={} differing_pixels={differ} max_diff={worst}",
             saved.is_ok(),
-            app.editor.document().layers.len(),
+            app.doc.editor.document().layers.len(),
             before == after
         );
         check(
@@ -546,8 +546,8 @@ pub(super) fn script() -> Vec<Step> {
     s.push(Step::Do(|app| {
         check(
             "marching ants computed",
-            app.ants.segment_count() >= 4 && app.show_selection,
-            format!("{} segments", app.ants.segment_count()),
+            app.doc.ants.segment_count() >= 4 && app.show_selection,
+            format!("{} segments", app.doc.ants.segment_count()),
         );
     }));
     multiple_documents(&mut s);
@@ -653,6 +653,7 @@ fn showcase(s: &mut Vec<Step>) {
             app.doc_count(),
         );
         let painting = app
+            .doc
             .editor
             .document()
             .layer_infos()

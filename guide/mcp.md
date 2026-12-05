@@ -34,6 +34,8 @@ command = 'C:\path\to\sumi-mcp.exe'
 args = ["--attach"]
 ```
 
+Instead of `--attach`, you can set the environment variable `SUMI_MCP_ATTACH` to `true` or `1` (the bundle's option does this). With any other value, or when it is not set, the server starts in standalone mode.
+
 ## Attach Mode
 
 In the window, check **Others → Allow AI Connections (MCP)**. This option is off by default; while it is off, nothing listens for connections, and any connected clients are disconnected. When no window is listening, `--attach` exits with an error and does not fall back to a standalone canvas.

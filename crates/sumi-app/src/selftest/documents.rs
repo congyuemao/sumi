@@ -42,7 +42,7 @@ pub(super) fn wide_canvas_fit_and_stroke(s: &mut Vec<Step>) {
     }
     s.extend([Step::Wait, Step::Wait]);
     s.push(Step::FrameCheck(|app, ctx| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let tiles = &doc.layers[0].tiles;
         let area = app.canvas_area;
         check(
@@ -202,7 +202,7 @@ pub(super) fn newly_enabled_settings(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         app.ui_cfg.relative_brush_size = false;
         app.ui_cfg.modifier_suppress_ms = 0;
-        stash("size-drag-state", app.editor.state_id() as f32);
+        stash("size-drag-state", app.doc.editor.state_id() as f32);
     }));
     drag(
         s,
@@ -235,7 +235,7 @@ pub(super) fn newly_enabled_settings(s: &mut Vec<Step>) {
         );
         check(
             "size drag paints no pixels",
-            app.editor.state_id() as f32 == stashed("size-drag-state"),
+            app.doc.editor.state_id() as f32 == stashed("size-drag-state"),
             "no undo entry",
         );
         let path = crate::ui::config::UiConfig::path().with_file_name("settings-before.json");
@@ -265,7 +265,12 @@ pub(super) fn newly_enabled_settings(s: &mut Vec<Step>) {
     }));
     s.push(Step::Mouse(vec![MouseEvent::Up(pos2(220.0, 100.0))]));
     s.push(Step::Do(|app| {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "straight-line shortcut paints start to endpoint only",
             layer.pixel(125, 100)[3] > 0.5 && layer.pixel(300, 260)[3] == 0.0,
@@ -358,7 +363,7 @@ pub(super) fn gpu_compositing(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         app.selftest_display_pixels("GPU document switch restores pixels", true);
         app.apply(Command::AddMask {
-            layer: app.active_layer,
+            layer: app.doc.active_layer,
             init: MaskInit::RevealAll,
         });
     }));
@@ -366,7 +371,7 @@ pub(super) fn gpu_compositing(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         app.selftest_display_pixels("GPU composites a layer mask", true);
         app.undo();
-        let layer = app.active_layer;
+        let layer = app.doc.active_layer;
         app.apply(Command::SetLayerEffect {
             layer,
             fringe: None,
@@ -381,7 +386,7 @@ pub(super) fn gpu_compositing(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         app.selftest_display_pixels("GPU composites binary color", true);
         app.undo();
-        let layer = app.active_layer;
+        let layer = app.doc.active_layer;
         app.apply(Command::SetLayerEffect {
             layer,
             fringe: Some(sumi_core::layer::Fringe {
@@ -395,7 +400,7 @@ pub(super) fn gpu_compositing(s: &mut Vec<Step>) {
     s.push(Step::Wait);
     s.push(Step::Do(|app| {
         app.selftest_display_pixels("GPU composites a water fringe", true);
-        let layer = app.active_layer;
+        let layer = app.doc.active_layer;
         // found or not (SAI's textures may be missing here), the GPU draws it
         let name = sumi_core::texture::names(sumi_core::texture::Kind::Paper)
             .into_iter()
@@ -429,7 +434,7 @@ pub(super) fn gpu_compositing(s: &mut Vec<Step>) {
         std::fs::write(dir.join("gpu paper.bmp"), t.to_bmp()).unwrap();
         stash_assets(std::mem::replace(&mut app.ui_cfg.sai_assets, vec![root]));
         app.apply_asset_roots();
-        let layer = app.active_layer;
+        let layer = app.doc.active_layer;
         let Some(Outcome::LayerAdded { layer: folder }) = app.apply(Command::GroupLayers {
             layers: vec![layer],
             name: None,
@@ -450,7 +455,7 @@ pub(super) fn gpu_compositing(s: &mut Vec<Step>) {
     s.push(Step::Wait);
     s.push(Step::Do(|app| {
         app.selftest_display_pixels("GPU composites a folder's paper", true);
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let papered = doc.tile_program((0, 0), None).is_ok_and(|p| {
             p.ops
                 .iter()
@@ -526,7 +531,7 @@ pub(super) fn auto_choice(s: &mut Vec<Step>) {
         filled_layer(app, [40, 90, 200], BlendMode::Multiply, 0.8);
         filled_layer(app, [230, 200, 30], BlendMode::Normal, 0.6);
         // toggled below: a layer with pixels, so every toggle redraws
-        app.active_layer = filled_layer(app, [20, 160, 90], BlendMode::Screen, 0.7);
+        app.doc.active_layer = filled_layer(app, [20, 160, 90], BlendMode::Screen, 0.7);
     }));
     s.push(Step::Wait);
     // compiled on a worker thread (the unit tests check the frame does not
@@ -534,8 +539,9 @@ pub(super) fn auto_choice(s: &mut Vec<Step>) {
     s.push(Step::WaitGpu);
     for _ in 0..6 {
         s.push(Step::Do(|app| {
-            let layer = app.active_layer;
+            let layer = app.doc.active_layer;
             let visible = app
+                .doc
                 .editor
                 .document()
                 .layer(layer)
@@ -605,10 +611,10 @@ pub(super) fn sai1_import(s: &mut Vec<Step>) {
         check(
             "recent menu opens SAI1 as an unsaved new tab",
             app.doc_count() == count + 1
-                && app.file.is_none()
+                && app.doc.file.is_none()
                 && app.modified()
                 && app.doc_name() == "old-project"
-                && app.active_layer == app.editor.document().file_extra.current_layer,
+                && app.doc.active_layer == app.doc.editor.document().file_extra.current_layer,
             &app.status,
         );
     }));
@@ -618,7 +624,7 @@ pub(super) fn sai1_import(s: &mut Vec<Step>) {
         if app.doc_count() != count + 1 {
             return;
         }
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let layer = doc
             .layers
             .first()
@@ -636,14 +642,14 @@ pub(super) fn sai1_import(s: &mut Vec<Step>) {
                 }),
             app.doc_name(),
         );
-        let warnings = crate::i18n::notices(&app.open_warnings);
+        let warnings = crate::i18n::notices(&app.doc.open_warnings);
         check(
             "SAI1 skipped records reach open warnings",
             warnings.iter().any(|w| w.contains("zzzz"))
                 && warnings.iter().any(|w| w.contains("/future")),
             warnings.join(" · "),
         );
-        app.open_warnings.clear();
+        app.doc.open_warnings.clear();
         app.request_close_doc(app.active);
         check(
             "closing a fresh SAI1 import asks to save",
@@ -657,7 +663,7 @@ pub(super) fn sai1_import(s: &mut Vec<Step>) {
         check(
             "the SAI1 source cannot be overwritten",
             app.modified()
-                && app.file.is_none()
+                && app.doc.file.is_none()
                 && std::fs::read(&original).is_ok_and(|b| b == FIXTURE),
             &app.status,
         );
@@ -666,10 +672,10 @@ pub(super) fn sai1_import(s: &mut Vec<Step>) {
         app.save_to(dest.clone());
         check(
             "Save As adopts the new SAI2 path and clears the modified flag",
-            app.file.as_ref() == Some(&dest)
+            app.doc.file.as_ref() == Some(&dest)
                 && !app.modified()
                 && sumi_format::load(&dest).is_ok_and(|loaded| {
-                    loaded.doc.render_rgba8() == app.editor.document().render_rgba8()
+                    loaded.doc.render_rgba8() == app.doc.editor.document().render_rgba8()
                 }),
             &app.status,
         );
@@ -708,12 +714,12 @@ pub(super) fn multiple_documents(s: &mut Vec<Step>) {
     }));
     s.push(Step::Wait);
     s.push(Step::Do(|app| {
-        let pixels = app.editor.document().render_rgba8();
-        let state = app.editor.state_id();
-        let undo = app.editor.undo_label().map(str::to_owned);
-        let redo = app.editor.redo_label().map(str::to_owned);
+        let pixels = app.doc.editor.document().render_rgba8();
+        let state = app.doc.editor.state_id();
+        let undo = app.doc.editor.undo_label().map(str::to_owned);
+        let redo = app.doc.editor.redo_label().map(str::to_owned);
         app.undo();
-        let undone_pixels = app.editor.document().render_rgba8();
+        let undone_pixels = app.doc.editor.document().render_rgba8();
         app.redo();
         *VIEW_SNAPSHOT.lock().unwrap() = Some(ViewSnapshot {
             index: app.active,
@@ -725,9 +731,9 @@ pub(super) fn multiple_documents(s: &mut Vec<Step>) {
             redo,
             session: app.session_dir(),
             view: app.view,
-            layer: app.active_layer,
+            layer: app.doc.active_layer,
             color: app.color,
-            tool: app.tool,
+            tool: app.tool.brush(),
         });
         app.new_document(320, 240, false);
         {
@@ -791,7 +797,7 @@ pub(super) fn multiple_documents(s: &mut Vec<Step>) {
         // Check the actual second view even if a keyboard assertion failed.
         let second = snapshot.count;
         app.switch_doc(second);
-        let pixels = app.editor.document().render_rgba8();
+        let pixels = app.doc.editor.document().render_rgba8();
         check(
             "second canvas receives stroke",
             app.modified() && pixels.as_chunks::<4>().0.iter().any(|p| p[0] < 250),
@@ -805,14 +811,14 @@ pub(super) fn multiple_documents(s: &mut Vec<Step>) {
         app.switch_doc(snapshot.index);
         check(
             "first canvas pixels unchanged",
-            app.editor.document().render_rgba8() == snapshot.pixels,
+            app.doc.editor.document().render_rgba8() == snapshot.pixels,
             "pixel comparison",
         );
         check(
             "first canvas history intact",
-            app.editor.state_id() == snapshot.state
-                && app.editor.undo_label().map(str::to_owned) == snapshot.undo
-                && app.editor.redo_label().map(str::to_owned) == snapshot.redo,
+            app.doc.editor.state_id() == snapshot.state
+                && app.doc.editor.undo_label().map(str::to_owned) == snapshot.undo
+                && app.doc.editor.redo_label().map(str::to_owned) == snapshot.redo,
             "state and undo/redo labels",
         );
         check(
@@ -821,20 +827,20 @@ pub(super) fn multiple_documents(s: &mut Vec<Step>) {
                 && app.view.offset == snapshot.view.offset
                 && app.view.angle == snapshot.view.angle
                 && app.view.mirror == snapshot.view.mirror
-                && app.active_layer == snapshot.layer
+                && app.doc.active_layer == snapshot.layer
                 && app.session_dir() == snapshot.session,
             "view, layer, journal",
         );
         app.undo();
         check(
             "first canvas undo still works",
-            app.editor.document().render_rgba8() == snapshot.undone_pixels,
+            app.doc.editor.document().render_rgba8() == snapshot.undone_pixels,
             "undo pixels",
         );
         app.redo();
         check(
             "first canvas redo still works",
-            app.editor.document().render_rgba8() == snapshot.pixels,
+            app.doc.editor.document().render_rgba8() == snapshot.pixels,
             "redo pixels",
         );
         app.request_close_doc(second);
@@ -862,7 +868,7 @@ pub(super) fn multiple_documents(s: &mut Vec<Step>) {
         check(
             "second tab closes independently",
             app.doc_count() == snapshot.count
-                && app.editor.document().render_rgba8() == snapshot.pixels,
+                && app.doc.editor.document().render_rgba8() == snapshot.pixels,
             "remaining document",
         );
         // The hook temporarily takes SelfTest out of App, so prompts behave
@@ -914,7 +920,7 @@ pub(super) fn docked_views(s: &mut Vec<Step>) {
         stash("docked-tabs", app.doc_count() as f32);
         stash("docked-return", app.active as f32);
         stash("docked-floating", app.reference_views.len() as f32);
-        *DOCKED_SAVED.lock().unwrap() = Some((app.color, app.tool));
+        *DOCKED_SAVED.lock().unwrap() = Some((app.color, app.tool.brush()));
         app.new_document(200, 150, false);
         app.set_brush_tool(ToolKind::Pencil);
         app.color = Color::BLACK;
@@ -992,7 +998,7 @@ pub(super) fn docked_views(s: &mut Vec<Step>) {
             std::ptr::eq(doc_a, doc_b) && std::ptr::eq(tiles_a, tiles_b),
             "same editor document and tiles",
         );
-        let pixels = app.editor.document().render_rgba8();
+        let pixels = app.doc.editor.document().render_rgba8();
         check(
             "stroke drawn in one view is in the other",
             app.modified() && pixels.as_chunks::<4>().0.iter().any(|p| p[0] < 128),
@@ -1029,15 +1035,15 @@ pub(super) fn docked_views(s: &mut Vec<Step>) {
             format!("active {}", app.active),
         );
         // a layer dropped on the other view's tab is copied there
-        let layers = app.editor.document().walk().len();
-        app.copy_layer_to_view(app.active_layer, second);
+        let layers = app.doc.editor.document().walk().len();
+        app.copy_layer_to_view(app.doc.active_layer, second);
         check(
             "a layer dropped on another view's tab is copied to its canvas",
-            app.active == second && app.editor.document().walk().len() == layers + 1,
+            app.active == second && app.doc.editor.document().walk().len() == layers + 1,
             format!(
                 "active {}, layers {}",
                 app.active,
-                app.editor.document().walk().len()
+                app.doc.editor.document().walk().len()
             ),
         );
         app.undo();
@@ -1210,12 +1216,12 @@ pub(super) fn preview_cache(s: &mut Vec<Step>) {
         filled_layer(app, [20, 160, 90], BlendMode::Screen, 0.7);
         filled_layer(app, [120, 30, 160], BlendMode::Overlay, 0.5);
         filled_layer(app, [250, 250, 250], BlendMode::Multiply, 0.4);
-        app.active_layer = target;
+        app.doc.active_layer = target;
     }));
     s.push(Step::Wait);
     s.push(Step::Do(|app| {
         stash("cached-uploads", app.canvas_tiles().cached_uploads as f32);
-        let layer = app.active_layer;
+        let layer = app.doc.active_layer;
         // a drag on the opacity slider: the same merged change, three times
         for opacity in [0.5, 0.4, 0.3] {
             app.apply_merging(

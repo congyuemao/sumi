@@ -13,6 +13,7 @@ mod layers;
 mod panels;
 mod selecting;
 mod selftest;
+mod single_instance;
 mod startup_timing;
 mod tablet;
 mod ui;
@@ -43,11 +44,20 @@ fn main() -> eframe::Result {
     // Files given on the command line: a double-click in Explorer, "Open
     // with", or files dropped onto sumi.exe. They open like dropped files.
     let files = files_from_args(std::env::args_os().skip(1));
+    // sumi is already running: it opens the files instead.
+    let instance = match single_instance::claim(&files) {
+        single_instance::Claim::Handed => return Ok(()),
+        single_instance::Claim::First(instance) => Some(instance),
+        single_instance::Claim::Alone => None,
+    };
     eframe::run_native(
         "sumi",
         options,
         Box::new(move |cc| {
             let mut app = app::App::new(cc);
+            if let Some(instance) = instance {
+                instance.listen(cc.egui_ctx.clone());
+            }
             if !files.is_empty() {
                 app.open_paths(files);
             }

@@ -57,7 +57,7 @@ impl App {
                     .clamp(1.0, f64::from(u32::MAX)) as u32;
                 self.install(Editor::new(doc), None, None);
                 self.mark_saved();
-                self.doc_title = Some(name);
+                self.doc.doc_title = Some(name);
                 self.status = trf(
                     "新画布 {width}×{height}",
                     &[("width", &width), ("height", &height)],

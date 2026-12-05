@@ -4,10 +4,17 @@
 
 Versions before 1.0.0 were the author's own test builds and were not published.
 
-## Unreleased
+## 1.1.0 (2026-12-05)
 
+- **`SUMI_MCP_ATTACH`**: setting this environment variable to `true` or `1` starts `sumi-mcp.exe` in attach mode, the same as `--attach`.
+- **One sumi at a time**: opening a file while sumi is running (a double-click in Explorer, "Open with", or dropping files onto `sumi.exe`) opens it in the running sumi, which comes to the front, instead of starting a second sumi. Starting sumi again with no file brings the running one to the front.
+- **Straight line button**: the last button on the quick bar (the one with a "\") switches straight line mode on and off, the same as the "Switch to Straight Line Mode" shortcut. It used to do nothing.
+- **Resizable tool panel**: drag the bar under the tool grid to show more or fewer rows of tools (at least one). With Window → Show Brush Size List on Upper Side, the size list has the same bar. Both heights are kept.
 - **Version information**: `sumi.exe` and `sumi-mcp.exe` now carry a product name, version and copyright, shown under Properties → Details.
 - **Fixes**
+  - The tool-set tabs above the tool panel (Basic, Binary, Ver.1, Artistic and imported groups) now switch when clicked. A click used to do nothing; only the right-click menu worked.
+  - The vectorize options of the pen tools (Create Pressure CPs, Tolerance on Screen, Anti-Hook) sit one row apart instead of far apart.
+  - Long check box and radio labels in other interface languages no longer reach under the control next to them, where a click on the end of the label went to that control (perspective grid options, Anti-Hook, the eraser's crossing sources). Such labels wrap or are cut with "…".
   - The release zip separates folder names with `/`, as the zip format requires. Some unzip tools other than Windows Explorer used to create files with backslashes in their names.
 
 ## 1.0.0 (2026-11-29)

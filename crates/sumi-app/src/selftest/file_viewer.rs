@@ -185,7 +185,7 @@ fn save_before_closing(s: &mut Vec<Step>) {
         check(
             "File menu closes only the chosen document's docked and floating views",
             app.unsaved.is_none()
-                && app.editor.document().width == 20
+                && app.doc.editor.document().width == 20
                 && app.doc_count() == stashed("close-file-tabs") as usize + 1
                 && app.reference_views.len() == stashed("close-file-floats") as usize + 1
                 && app
@@ -213,9 +213,9 @@ fn save_before_closing(s: &mut Vec<Step>) {
         check(
             "cancelling Ctrl+S keeps the same unsaved canvas",
             app.settings.is_none()
-                && app.file.is_none()
+                && app.doc.file.is_none()
                 && app.modified()
-                && app.editor.document().width == 23
+                && app.doc.editor.document().width == 23
                 && app.doc_count() == stashed("viewer-prior-tabs") as usize + 1,
             app.doc_name(),
         );
@@ -243,7 +243,7 @@ fn save_before_closing(s: &mut Vec<Step>) {
             check_picker(ctx, "save before closing chooses a location", true);
             check(
                 "close waits for the write",
-                app.file.is_none()
+                app.doc.file.is_none()
                     && app.modified()
                     && app.doc_count() == stashed("viewer-prior-tabs") as usize + 1,
                 app.doc_name(),
@@ -256,7 +256,7 @@ fn save_before_closing(s: &mut Vec<Step>) {
                     "cancelled save cancels the close",
                     app.doc_count() == stashed("viewer-prior-tabs") as usize + 1
                         && app.modified()
-                        && app.file.is_none()
+                        && app.doc.file.is_none()
                         && app.unsaved.is_none()
                         && app.settings.is_none()
                         && !fixture().join(FOLDER).join("close-save.sai2").exists(),
@@ -270,7 +270,7 @@ fn save_before_closing(s: &mut Vec<Step>) {
                 check(
                     "saved canvas can be reopened after its tab closes",
                     app.doc_count() == stashed("viewer-prior-tabs") as usize
-                        && app.file == Some(fixture().join(FOLDER).join(COPY))
+                        && app.doc.file == Some(fixture().join(FOLDER).join(COPY))
                         && sumi_format::load(&path).is_ok_and(|f| {
                             (f.doc.width, f.doc.height, f.doc.layers.len()) == (23, 11, 2)
                         }),
@@ -297,7 +297,7 @@ fn batch_close_and_quit(s: &mut Vec<Step>) {
             "batch close saves one tab and asks about the next dirty tab",
             sumi_format::load(&path).is_ok_and(|f| (f.doc.width, f.doc.height) == (19, 9))
                 && matches!(app.unsaved, Some(Pending::CloseAllViews))
-                && app.editor.document().width == 17
+                && app.doc.editor.document().width == 17
                 && app.modified()
                 && app.doc_count() == stashed("viewer-prior-tabs") as usize + 1,
             path.display(),
@@ -310,16 +310,16 @@ fn batch_close_and_quit(s: &mut Vec<Step>) {
             "cancel stops the batch at the second tab",
             app.unsaved.is_none()
                 && app.settings.is_none()
-                && app.file.is_none()
+                && app.doc.file.is_none()
                 && app.modified()
-                && app.editor.document().width == 17
+                && app.doc.editor.document().width == 17
                 && app.doc_count() == stashed("viewer-prior-tabs") as usize + 1,
             app.doc_name(),
         );
         app.run_act(Act::Exit, ctx);
         check(
             "quit asks about the remaining dirty canvas",
-            matches!(app.unsaved, Some(Pending::Close)) && app.editor.document().width == 17,
+            matches!(app.unsaved, Some(Pending::Close)) && app.doc.editor.document().width == 17,
             app.doc_name(),
         );
     }));
@@ -332,7 +332,7 @@ fn batch_close_and_quit(s: &mut Vec<Step>) {
                 && app.settings.is_none()
                 && app.doc_count() == stashed("viewer-prior-tabs") as usize + 1
                 && app.modified()
-                && app.editor.document().width == 17,
+                && app.doc.editor.document().width == 17,
             app.doc_name(),
         );
         app.run_pending(Pending::CloseDoc);
@@ -346,7 +346,7 @@ fn save_before_reopening(s: &mut Vec<Step>) {
         app.open_path(&image);
         stash(
             "viewer-import-layers",
-            app.editor.document().layers.len() as f32,
+            app.doc.editor.document().layers.len() as f32,
         );
         app.new_layer();
         app.switch_doc(original_tab);
@@ -361,14 +361,83 @@ fn save_before_reopening(s: &mut Vec<Step>) {
         check(
             "reopen saves edits from the target tab then reloads the original image",
             sumi_format::load(&path).is_ok_and(|f| f.doc.layers.len() == original_layers + 1)
-                && app.file.is_none()
+                && app.doc.file.is_none()
                 && !app.modified()
                 && app.doc_name() == "export"
-                && app.editor.document().layers.len() == original_layers
+                && app.doc.editor.document().layers.len() == original_layers
                 && app.doc_count() == stashed("viewer-prior-tabs") as usize + 1,
             path.display(),
         );
         app.run_pending(Pending::CloseDoc);
+    }));
+}
+
+/// Files that another start of sumi handed over open on the next frame; a
+/// start without files changes nothing.
+fn handed_over_files_open(s: &mut Vec<Step>) {
+    s.push(Step::Do(|app| {
+        stash("handed-over-tabs", app.doc_count() as f32);
+        crate::single_instance::deliver(Vec::new());
+        crate::single_instance::deliver(vec![fixture().join(FOLDER).join("parked-gradient.sai2")]);
+    }));
+    s.push(Step::Wait);
+    s.push(Step::Do(|app| {
+        let path = fixture().join(FOLDER).join("parked-gradient.sai2");
+        check(
+            "a file handed over by another start of sumi opens",
+            app.doc_count() == stashed("handed-over-tabs") as usize + 1
+                && app.doc.file.as_deref() == Some(path.as_path())
+                && app.unsaved.is_none(),
+            format!("tabs={} file={:?}", app.doc_count(), app.doc.file),
+        );
+        app.run_pending(Pending::CloseDoc);
+    }));
+}
+
+/// Reopening a file whose document waits in another view with a gradient
+/// still open paints the gradient into that document without switching to it.
+fn reopen_paints_a_parked_gradient(s: &mut Vec<Step>) {
+    s.push(Step::Context(|app, ctx| {
+        stash("parked-gradient-return", app.active as f32);
+        app.new_document(64, 8, true);
+        app.doc.file = Some(fixture().join(FOLDER).join("parked-gradient.sai2"));
+        app.run_act(Act::Save, ctx);
+        app.begin_gradient(pos2(0., 0.));
+        app.drag_gradient(pos2(64., 0.));
+        app.release_gradient();
+        stash("parked-gradient-tab", app.active as f32);
+        app.switch_doc(stashed("parked-gradient-return") as usize);
+    }));
+    s.push(Step::Wait);
+    s.push(Step::Do(|app| {
+        let tab = stashed("parked-gradient-tab") as usize;
+        let back = stashed("parked-gradient-return") as usize;
+        let pending = app
+            .parked_doc(app.tab_document(tab))
+            .is_some_and(|d| d.grad.is_some() && d.editor.undo_label().is_none());
+        app.open_path(&fixture().join(FOLDER).join("parked-gradient.sai2"));
+        let painted = app
+            .parked_doc(app.tab_document(tab))
+            .is_some_and(|d| d.grad.is_none() && d.editor.undo_label().is_some());
+        check(
+            "reopening paints a parked document's gradient and stays in the current view",
+            pending
+                && painted
+                && app.active == back
+                && matches!(app.unsaved, Some(Pending::Reopen(i, _)) if i == tab),
+            format!("pending={pending} painted={painted} active={}", app.active),
+        );
+    }));
+    s.push(Step::Wait);
+    keys(s, Key::Escape, Modifiers::NONE);
+    s.push(Step::Do(|app| {
+        app.switch_doc(stashed("parked-gradient-tab") as usize);
+        app.run_pending(Pending::CloseDoc);
+        check(
+            "closing the gradient document returns to the view before it",
+            app.unsaved.is_none() && app.active == stashed("parked-gradient-return") as usize,
+            app.active,
+        );
     }));
 }
 
@@ -391,8 +460,8 @@ pub(super) fn file_viewer(s: &mut Vec<Step>) {
     s.push(Step::UiClick("viewer-accept"));
     s.push(Step::Context(|app, ctx| {
         let path = fixture().join(FOLDER).join(SOURCE);
-        let doc = app.editor.document();
-        let opened = app.file.as_ref() == Some(&path) && (doc.width, doc.height) == (13, 7);
+        let doc = app.doc.editor.document();
+        let opened = app.doc.file.as_ref() == Some(&path) && (doc.width, doc.height) == (13, 7);
         check(
             "file viewer opens selected canvas in subdirectory",
             opened,
@@ -415,10 +484,10 @@ pub(super) fn file_viewer(s: &mut Vec<Step>) {
             .is_ok_and(|loaded| (loaded.doc.width, loaded.doc.height) == (13, 7));
         check(
             "file viewer Save As writes a readable canvas with the chosen name",
-            valid && app.file.as_ref() == Some(&path),
+            valid && app.doc.file.as_ref() == Some(&path),
             path.display(),
         );
-        if valid && app.file.as_ref() == Some(&path) {
+        if valid && app.doc.file.as_ref() == Some(&path) {
             app.ui_cfg.remember_export_folder = true;
             app.ui_cfg.last_export_folder = path.parent().map(Path::to_owned);
             app.run_act(Act::ExportJpeg, ctx);
@@ -438,7 +507,7 @@ pub(super) fn file_viewer(s: &mut Vec<Step>) {
         let bytes = std::fs::read(parent.join("export.jpg")).unwrap_or_default();
         check(
             "file viewer JPEG export preserves the editable file",
-            app.file == Some(parent.join(COPY))
+            app.doc.file == Some(parent.join(COPY))
                 && io::decode_image(&bytes).is_ok_and(|(w, h, _)| (w, h) == (13, 7)),
             bytes.len(),
         );
@@ -516,6 +585,8 @@ pub(super) fn file_viewer(s: &mut Vec<Step>) {
     save_before_closing(s);
     batch_close_and_quit(s);
     save_before_reopening(s);
+    reopen_paints_a_parked_gradient(s);
+    handed_over_files_open(s);
     s.push(Step::Context(|app, ctx| {
         let child = fixture().join(FOLDER);
         let copy = child.join(COPY);
@@ -524,7 +595,12 @@ pub(super) fn file_viewer(s: &mut Vec<Step>) {
             copy.is_file() && !child.join("renamed.sai2").exists(),
             copy.display(),
         );
-        if app.file.as_ref().is_some_and(|p| p.starts_with(fixture())) {
+        if app
+            .doc
+            .file
+            .as_ref()
+            .is_some_and(|p| p.starts_with(fixture()))
+        {
             app.run_pending(Pending::CloseDoc);
         }
         if let Some(original) =

@@ -8,7 +8,7 @@ use eframe::egui::{self, Color32, Id, Rect, Ui, pos2, vec2};
 use super::App;
 use super::migrate::{MigrationDialog, MigrationOutcome};
 use crate::i18n::{LanguageSetting, tr};
-use crate::ui::config::{ProcessPriority, Rendering, TabletApi};
+use crate::ui::config::{ProcessPriority, Rendering, TabletApi, UiConfig};
 use crate::ui::dialog::{self as dlg, Answer, NOTE};
 use crate::ui::paint::{self, BoxStyle, px, r};
 use crate::ui::theme::{self as t, Metrics};
@@ -615,7 +615,7 @@ impl App {
             }
             return;
         }
-        if matches!(destination, Destination::Save { .. }) && self.transform.is_some() {
+        if matches!(destination, Destination::Save { .. }) && self.doc.transform.is_some() {
             self.finish_transform(true);
         }
         let mut modal = SettingsDialog::new(&self.ui_cfg);
@@ -881,6 +881,142 @@ impl App {
     }
 }
 
+/// The configuration flag behind a check box.
+fn bool_field(c: &mut UiConfig, key: Key) -> Option<&mut bool> {
+    Some(match key {
+        Key::TailEraser => &mut c.pen_tail_eraser,
+        Key::Spill => &mut c.history_spill,
+        Key::KeepHistory => &mut c.keep_history,
+        Key::KeepUnsaved => &mut c.keep_unsaved_history,
+        Key::Reopen => &mut c.reopen_history,
+        Key::SpacePan => &mut c.space_pan,
+        Key::AltPick => &mut c.alt_pick,
+        Key::SpringTool => &mut c.spring_tool,
+        Key::SpringGroup => &mut c.spring_group,
+        Key::SpringColor => &mut c.spring_color,
+        Key::SpringFunction => &mut c.spring_function,
+        Key::SpringDrag => &mut c.spring_drag,
+        Key::RepeatTool => &mut c.repeat_tool,
+        Key::RepeatGroup => &mut c.repeat_group,
+        Key::AltSpaceMenu => &mut c.alt_space_system_menu,
+        Key::HiddenAdjustments => &mut c.allow_hidden_layer_adjustments,
+        Key::MergeClipping => &mut c.merge_clipping_without_mask,
+        Key::LegacyScroll => &mut c.legacy_scroll_range,
+        Key::Ver1StrokeTaper => &mut c.ver1_stroke_taper,
+        Key::StabilizedCircle => &mut c.stabilized_brush_circle,
+        Key::ActualCircle => &mut c.actual_brush_circle,
+        Key::RelativeSize => &mut c.relative_brush_size,
+        Key::FileViewer => &mut c.use_file_viewer,
+        Key::FilesystemPaths => &mut c.filesystem_paths,
+        Key::OpenFolder => &mut c.remember_open_folder,
+        Key::ExportFolder => &mut c.remember_export_folder,
+        Key::CommonNames => &mut c.common_blend_names,
+        Key::ExtraBlend => &mut c.extra_blend_modes,
+        Key::NoDouble => &mut c.disable_double_click,
+        Key::KeepFloating => &mut c.keep_floating_panels,
+        Key::ReverseWheel => &mut c.reverse_wheel,
+        Key::WheelCenter => &mut c.wheel_center,
+        Key::ResetFit => &mut c.reset_view_fit,
+        Key::HideNav => &mut c.hide_nav_frame,
+        _ => return None,
+    })
+}
+
+/// A number box: how it reads and writes the configuration, and the range
+/// its typed value is clamped to first.
+#[derive(Clone, Copy)]
+struct NumberSpec {
+    get: fn(&UiConfig) -> f64,
+    set: fn(&mut UiConfig, f64),
+    min: f64,
+    max: f64,
+}
+
+fn number_spec(key: Key) -> Option<NumberSpec> {
+    let n = |get, set, min, max| Some(NumberSpec { get, set, min, max });
+    match key {
+        Key::MinPressure => n(
+            |c| c.min_pressure as f64 * 100.0,
+            |c, v| c.min_pressure = (v / 100.0) as _,
+            0.0,
+            50.0,
+        ),
+        Key::SpringMin => n(
+            |c| c.spring_min_ms as f64,
+            |c, v| c.spring_min_ms = v as _,
+            0.0,
+            10000.0,
+        ),
+        Key::ModifierSuppress => n(
+            |c| c.modifier_suppress_ms as f64,
+            |c, v| c.modifier_suppress_ms = v as _,
+            0.0,
+            10000.0,
+        ),
+        Key::MoveDistance => n(
+            |c| c.move_distance.into(),
+            |c, v| c.move_distance = v as _,
+            0.0,
+            100.0,
+        ),
+        Key::PickDistance => n(
+            |c| c.pick_distance.into(),
+            |c, v| c.pick_distance = v as _,
+            0.0,
+            100.0,
+        ),
+        Key::ZoomDistance => n(
+            |c| c.zoom_distance.into(),
+            |c, v| c.zoom_distance = v as _,
+            0.0,
+            100.0,
+        ),
+        Key::Steps => n(
+            |c| c.history_steps as f64,
+            |c, v| c.history_steps = v as _,
+            1.0,
+            100000.0,
+        ),
+        Key::Budget => n(
+            |c| c.history_memory_mb as f64,
+            |c, v| c.history_memory_mb = v as _,
+            1.0,
+            65536.0,
+        ),
+        Key::Days => n(
+            |c| c.history_days as f64,
+            |c, v| c.history_days = v as _,
+            0.0,
+            36500.0,
+        ),
+        Key::UnsavedDays => n(
+            |c| c.unsaved_history_days as f64,
+            |c, v| c.unsaved_history_days = v as _,
+            0.0,
+            36500.0,
+        ),
+        Key::Margin => n(
+            |c| c.fit_margin as f64,
+            |c, v| c.fit_margin = v as _,
+            0.0,
+            1000.0,
+        ),
+        Key::NavWidth => n(
+            |c| c.navigator_max_width as f64,
+            |c, v| c.navigator_max_width = v as _,
+            512.0,
+            4096.0,
+        ),
+        Key::NavHeight => n(
+            |c| c.navigator_max_height as f64,
+            |c, v| c.navigator_max_height = v as _,
+            512.0,
+            4096.0,
+        ),
+        _ => None,
+    }
+}
+
 /// Lay out one page from `top`; returns the bottom of its content.
 fn page(
     ui: &mut Ui,
@@ -971,45 +1107,7 @@ fn page(
                 } else {
                     id
                 };
-                let value = match key {
-                    Some(Key::TailEraser) => Some(&mut d.config.pen_tail_eraser),
-                    Some(Key::Spill) => Some(&mut d.config.history_spill),
-                    Some(Key::KeepHistory) => Some(&mut d.config.keep_history),
-                    Some(Key::KeepUnsaved) => Some(&mut d.config.keep_unsaved_history),
-                    Some(Key::Reopen) => Some(&mut d.config.reopen_history),
-                    Some(Key::SpacePan) => Some(&mut d.config.space_pan),
-                    Some(Key::AltPick) => Some(&mut d.config.alt_pick),
-                    Some(Key::SpringTool) => Some(&mut d.config.spring_tool),
-                    Some(Key::SpringGroup) => Some(&mut d.config.spring_group),
-                    Some(Key::SpringColor) => Some(&mut d.config.spring_color),
-                    Some(Key::SpringFunction) => Some(&mut d.config.spring_function),
-                    Some(Key::SpringDrag) => Some(&mut d.config.spring_drag),
-                    Some(Key::RepeatTool) => Some(&mut d.config.repeat_tool),
-                    Some(Key::RepeatGroup) => Some(&mut d.config.repeat_group),
-                    Some(Key::AltSpaceMenu) => Some(&mut d.config.alt_space_system_menu),
-                    Some(Key::HiddenAdjustments) => {
-                        Some(&mut d.config.allow_hidden_layer_adjustments)
-                    }
-                    Some(Key::MergeClipping) => Some(&mut d.config.merge_clipping_without_mask),
-                    Some(Key::LegacyScroll) => Some(&mut d.config.legacy_scroll_range),
-                    Some(Key::Ver1StrokeTaper) => Some(&mut d.config.ver1_stroke_taper),
-                    Some(Key::StabilizedCircle) => Some(&mut d.config.stabilized_brush_circle),
-                    Some(Key::ActualCircle) => Some(&mut d.config.actual_brush_circle),
-                    Some(Key::RelativeSize) => Some(&mut d.config.relative_brush_size),
-                    Some(Key::FileViewer) => Some(&mut d.config.use_file_viewer),
-                    Some(Key::FilesystemPaths) => Some(&mut d.config.filesystem_paths),
-                    Some(Key::OpenFolder) => Some(&mut d.config.remember_open_folder),
-                    Some(Key::ExportFolder) => Some(&mut d.config.remember_export_folder),
-                    Some(Key::CommonNames) => Some(&mut d.config.common_blend_names),
-                    Some(Key::ExtraBlend) => Some(&mut d.config.extra_blend_modes),
-                    Some(Key::NoDouble) => Some(&mut d.config.disable_double_click),
-                    Some(Key::KeepFloating) => Some(&mut d.config.keep_floating_panels),
-                    Some(Key::ReverseWheel) => Some(&mut d.config.reverse_wheel),
-                    Some(Key::WheelCenter) => Some(&mut d.config.wheel_center),
-                    Some(Key::ResetFit) => Some(&mut d.config.reset_view_fit),
-                    Some(Key::HideNav) => Some(&mut d.config.hide_nav_frame),
-                    _ => None,
-                };
+                let value = key.and_then(|key| bool_field(&mut d.config, key));
                 // a label too long for the page wraps onto up to three lines
                 let (resp, size) = widgets::check_box_lines(
                     ui,
@@ -1134,22 +1232,8 @@ fn page(
                 };
                 let bx = r(bx_x, bx_y, box_w, h);
                 if let Some(key) = key {
-                    let value = match key {
-                        Key::MinPressure => d.config.min_pressure as f64 * 100.0,
-                        Key::SpringMin => d.config.spring_min_ms as f64,
-                        Key::ModifierSuppress => d.config.modifier_suppress_ms as f64,
-                        Key::MoveDistance => d.config.move_distance.into(),
-                        Key::PickDistance => d.config.pick_distance.into(),
-                        Key::ZoomDistance => d.config.zoom_distance.into(),
-                        Key::Steps => d.config.history_steps as f64,
-                        Key::Budget => d.config.history_memory_mb as f64,
-                        Key::Days => d.config.history_days as f64,
-                        Key::UnsavedDays => d.config.unsaved_history_days as f64,
-                        Key::Margin => d.config.fit_margin as f64,
-                        Key::NavWidth => d.config.navigator_max_width as f64,
-                        Key::NavHeight => d.config.navigator_max_height as f64,
-                        _ => 0.0,
-                    };
+                    let spec = number_spec(key);
+                    let value = spec.map_or(0.0, |n| (n.get)(&d.config));
                     let tid = id.with("text");
                     let focused = ui.memory(|mem| mem.has_focus(tid));
                     let text = d.text.entry(tid).or_default();
@@ -1160,35 +1244,9 @@ fn page(
                     if resp.changed()
                         && let Ok(v) = text.trim().trim_end_matches('%').trim().parse::<f64>()
                         && v.is_finite()
+                        && let Some(n) = spec
                     {
-                        match key {
-                            Key::MinPressure => {
-                                d.config.min_pressure = (v.clamp(0.0, 50.0) / 100.0) as _
-                            }
-                            Key::SpringMin => d.config.spring_min_ms = v.clamp(0.0, 10000.0) as u32,
-                            Key::MoveDistance => d.config.move_distance = v.clamp(0.0, 100.0) as u8,
-                            Key::PickDistance => d.config.pick_distance = v.clamp(0.0, 100.0) as u8,
-                            Key::ZoomDistance => d.config.zoom_distance = v.clamp(0.0, 100.0) as u8,
-                            Key::ModifierSuppress => {
-                                d.config.modifier_suppress_ms = v.clamp(0.0, 10000.0) as u32
-                            }
-                            Key::Steps => d.config.history_steps = (v.clamp(1.0, 100000.0)) as _,
-                            Key::Budget => {
-                                d.config.history_memory_mb = (v.clamp(1.0, 65536.0)) as _
-                            }
-                            Key::Days => d.config.history_days = (v.clamp(0.0, 36500.0)) as _,
-                            Key::UnsavedDays => {
-                                d.config.unsaved_history_days = (v.clamp(0.0, 36500.0)) as _
-                            }
-                            Key::NavWidth => {
-                                d.config.navigator_max_width = v.clamp(512.0, 4096.0) as f32
-                            }
-                            Key::NavHeight => {
-                                d.config.navigator_max_height = v.clamp(512.0, 4096.0) as f32
-                            }
-                            Key::Margin => d.config.fit_margin = (v.clamp(0.0, 1000.0)) as _,
-                            _ => {}
-                        }
+                        (n.set)(&mut d.config, v.clamp(n.min, n.max));
                     }
                 } else {
                     paint::sai_box(
@@ -1393,6 +1451,33 @@ fn page(
         first = false;
     }
     y
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+
+    /// Every check box and number box with a key is wired to the
+    /// configuration (an unwired one would show greyed out or 0).
+    #[test]
+    fn every_keyed_control_reads_and_writes_the_config() {
+        let mut c = UiConfig::default();
+        for page in 0..5 {
+            for item in page_items(page) {
+                match item {
+                    Cb(label, _, Some(key)) => {
+                        assert!(bool_field(&mut c, key).is_some(), "check box {label}");
+                    }
+                    N(label, _, _, Some(key)) => {
+                        let n = number_spec(key).unwrap_or_else(|| panic!("number box {label}"));
+                        (n.set)(&mut c, n.max);
+                        assert_eq!((n.get)(&c), n.max, "{label}");
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

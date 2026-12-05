@@ -20,7 +20,7 @@ fn check(label: &str, key: &'static str, on: bool, act: Act) -> Entry<Act> {
 
 impl App {
     pub fn menus(&self) -> Vec<Menu<Act>> {
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let background_mode = doc.canvas_background().mode;
         let paper = |label, mode| {
             Entry::radio(
@@ -31,7 +31,7 @@ impl App {
             )
         };
         let has_sel = self.has_selection();
-        let active = doc.layer(self.active_layer).ok();
+        let active = doc.layer(self.doc.active_layer).ok();
         let is_raster = active.is_some_and(|l| l.is_raster());
         let is_vector_layer = active.is_some_and(|l| l.linework.is_some());
         let c = &self.ui_cfg;
@@ -167,7 +167,7 @@ impl App {
     }
 
     fn edit_menu(&self, is_raster: bool) -> Menu<Act> {
-        let can_undo = self.editor.undo_label().is_some() || self.transform.is_some();
+        let can_undo = self.doc.editor.undo_label().is_some() || self.doc.transform.is_some();
         Menu {
             title: tr("编辑(&E)"),
             entries: vec![
@@ -176,13 +176,13 @@ impl App {
                 Entry::item(
                     tr("重做整批"),
                     "Ctrl+Alt+Y",
-                    self.editor.can_redo(),
+                    self.doc.editor.can_redo(),
                     Act::RedoBatch,
                 ),
                 Entry::item(
                     tr("重做(&R)"),
                     "Ctrl+Y",
-                    self.editor.redo_label().is_some(),
+                    self.doc.editor.redo_label().is_some(),
                     Act::Redo,
                 ),
                 Entry::Sep,
@@ -404,7 +404,7 @@ impl App {
     }
 
     fn ruler_menu(&self) -> Menu<Act> {
-        let r = &self.ruler;
+        let r = &self.doc.ruler;
         let kind =
             |label: &str, k: RulerKind| Entry::radio(label, r.kind == k, true, Act::RulerKind(k));
         let acting_grid = self.acting_grid();

@@ -20,7 +20,7 @@ impl App {
         let Some(Drag::Geometry(d)) = &mut self.pen.gestures.drag else {
             return;
         };
-        if d.layer != self.active_layer {
+        if d.layer != self.doc.active_layer {
             self.pen.gestures.drag = None;
             return;
         }

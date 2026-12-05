@@ -19,7 +19,7 @@ pub(super) fn pressure_edit_steps(s: &mut Vec<Step>) {
         app.new_document(400, 256, true);
         let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddPenLayer {
             name: Some("笔压".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
         }) else {
             return;
@@ -102,14 +102,14 @@ pub(super) fn pressure_edit_steps(s: &mut Vec<Step>) {
             }),
             format!("{point:?}"),
         );
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let saved = sumi_format::save_bytes(doc).and_then(|b| sumi_format::load_bytes(&b));
         let expected = app.pen_layer();
         check(
             "edited pressure handles survive saving and reopening",
             saved.is_ok_and(|f| {
                 f.doc
-                    .layer(app.active_layer)
+                    .layer(app.doc.active_layer)
                     .ok()
                     .and_then(|l| l.linework.clone())
                     == expected
@@ -202,7 +202,7 @@ pub(super) fn pen_eraser_sources(s: &mut Vec<Step>) {
         ] {
             let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddPenLayer {
                 name: Some(name.into()),
-                above: Some(app.active_layer),
+                above: Some(app.doc.active_layer),
                 parent: None,
             }) else {
                 return;
@@ -221,7 +221,7 @@ pub(super) fn pen_eraser_sources(s: &mut Vec<Step>) {
                 });
             }
         }
-        let layer = layer_named(app.editor.document(), "erase target")
+        let layer = layer_named(app.doc.editor.document(), "erase target")
             .unwrap()
             .id;
         app.set_active(layer, false);
@@ -232,8 +232,8 @@ pub(super) fn pen_eraser_sources(s: &mut Vec<Step>) {
     }));
     click(s, pos2(400.0, 500.0), Modifiers::NONE);
     s.push(Step::Do(|app| {
-        let doc = app.editor.document();
-        let layer = doc.layer(app.active_layer).unwrap();
+        let doc = app.doc.editor.document();
+        let layer = doc.layer(app.doc.active_layer).unwrap();
         check(
             "line eraser stops at crossings on another layer",
             layer.pixel(250, 500)[3] > 0.9
@@ -253,16 +253,17 @@ pub(super) fn pen_eraser_sources(s: &mut Vec<Step>) {
         app.undo();
         check(
             "cross-layer erase undoes in one step",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .unwrap()
                 .pixel(400, 500)[3]
                 > 0.9,
             "",
         );
         for name in ["erase target", "crossing source"] {
-            if let Some(l) = layer_named(app.editor.document(), name) {
+            if let Some(l) = layer_named(app.doc.editor.document(), name) {
                 app.apply(Command::DeleteLayer { layer: l.id });
             }
         }
@@ -273,15 +274,15 @@ pub(super) fn pen_eraser_sources(s: &mut Vec<Step>) {
 
 pub(super) fn pen_layer(s: &mut Vec<Step>) {
     fn pen(app: &App) -> Option<std::sync::Arc<sumi_core::linework::Linework>> {
-        layer_named(app.editor.document(), "pen-test").and_then(|l| l.linework.clone())
+        layer_named(app.doc.editor.document(), "pen-test").and_then(|l| l.linework.clone())
     }
     fn pa(app: &App, x: i32, y: i32) -> f32 {
-        layer_named(app.editor.document(), "pen-test").map_or(-1.0, |l| l.pixel(x, y)[3])
+        layer_named(app.doc.editor.document(), "pen-test").map_or(-1.0, |l| l.pixel(x, y)[3])
     }
     s.push(Step::Do(|app| {
         if let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddPenLayer {
             name: Some("pen-test".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
         }) {
             app.set_active(layer, false);
@@ -344,20 +345,33 @@ pub(super) fn pen_layer(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "linework selection pen survives raster cell reorder",
-            app.sel_pen == Some(false)
+            app.tool.selection_pen() == Some(false)
                 && app
-                    .active_custom
+                    .tool
+                    .custom()
                     .is_some_and(|i| app.custom_tools[i].cell == 7),
             "",
+        );
+    }));
+    // The shortcut picks the same Ver.1 selection pen as the tool cell.
+    s.push(Step::Context(|app, ctx| {
+        let panel = (app.tool, app.tool_ui.set);
+        app.set_brush_tool(ToolKind::Pencil);
+        let handled = app.run_action("Tool_selpen", ctx);
+        check(
+            "the selection pen shortcut picks the tool cell's linework selection pen",
+            handled && (app.tool, app.tool_ui.set) == panel,
+            format!("{:?} set {} vs {panel:?}", app.tool, app.tool_ui.set),
         );
     }));
     s.push(Step::ToolCell(2, 7));
     s.push(Step::Do(|app| {
         check(
             "linework selection eraser survives raster cell reorder",
-            app.sel_pen == Some(true)
+            app.tool.selection_pen() == Some(true)
                 && app
-                    .active_custom
+                    .tool
+                    .custom()
                     .is_some_and(|i| app.custom_tools[i].cell == 6),
             "",
         );
@@ -403,7 +417,9 @@ pub(super) fn pen_layer(s: &mut Vec<Step>) {
         let paths = pen(app).map_or(0, |w| w.path_count());
         check(
             "the pen draws a vector line",
-            paths == 1 && pa(app, 400, 300) > 0.9 && app.editor.undo_label() == Some("pen line"),
+            paths == 1
+                && pa(app, 400, 300) > 0.9
+                && app.doc.editor.undo_label() == Some("pen line"),
             format!("{paths} paths, alpha {}", pa(app, 400, 300)),
         );
         app.select_pen_tool(
@@ -523,7 +539,7 @@ pub(super) fn pen_layer(s: &mut Vec<Step>) {
         a.handle_out = Some([260.0, 200.0]);
         app.apply(Command::PenPath {
             symmetry: None,
-            layer: app.active_layer,
+            layer: app.doc.active_layer,
             nodes: vec![a, PenNode::at(600.0, 200.0)],
             closed: false,
             style: PenStyle::default(),
@@ -650,7 +666,7 @@ pub(super) fn pen_layer(s: &mut Vec<Step>) {
     }));
     s.push(Step::Wait);
     s.push(Step::Do(|app| {
-        if let Some(l) = layer_named(app.editor.document(), "pen-test") {
+        if let Some(l) = layer_named(app.doc.editor.document(), "pen-test") {
             let id = l.id;
             app.apply(Command::DeleteLayer { layer: id });
         }
@@ -683,7 +699,7 @@ pub(super) fn pen_geometry_tools(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         let Some(Outcome::LayerAdded { layer: parent }) = app.apply(Command::AddFolder {
             name: Some("pen review folder".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
             pass_through: false,
         }) else {
@@ -716,9 +732,10 @@ pub(super) fn pen_geometry_tools(s: &mut Vec<Step>) {
         if hidden {
             s.push(Step::Do(|app| {
                 let folder = app
+                    .doc
                     .editor
                     .document()
-                    .location(app.active_layer)
+                    .location(app.doc.active_layer)
                     .unwrap()
                     .parent
                     .unwrap();
@@ -727,9 +744,10 @@ pub(super) fn pen_geometry_tools(s: &mut Vec<Step>) {
         } else {
             s.push(Step::Do(|app| {
                 let folder = app
+                    .doc
                     .editor
                     .document()
-                    .location(app.active_layer)
+                    .location(app.doc.active_layer)
                     .unwrap()
                     .parent
                     .unwrap();
@@ -873,7 +891,7 @@ pub(super) fn pen_geometry_tools(s: &mut Vec<Step>) {
         let p = positions(app);
         check(
             "cancelled vector selection transform leaves all points untouched",
-            app.transform.is_none()
+            app.doc.transform.is_none()
                 && p.len() == 4
                 && near(p[1], [440.0, 320.0])
                 && near(p[2], [520.0, 440.0]),
@@ -943,7 +961,7 @@ pub(super) fn pen_geometry_tools(s: &mut Vec<Step>) {
             format!("{p:?}"),
         );
         app.pen.edit_mode = PathEditMode::Edit;
-        if let Some(l) = layer_named(app.editor.document(), "pen review folder") {
+        if let Some(l) = layer_named(app.doc.editor.document(), "pen review folder") {
             let layer = l.id;
             app.apply(Command::DeleteLayer { layer });
         }
@@ -1015,7 +1033,7 @@ pub(super) fn vector_layer_transform_steps(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "Ctrl+T frames editable shapes",
-            app.transform.is_some(),
+            app.doc.transform.is_some(),
             &app.status,
         );
     }));
@@ -1024,10 +1042,12 @@ pub(super) fn vector_layer_transform_steps(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "scale mode previews editable shapes before commit",
-            app.transform
+            app.doc
+                .transform
                 .as_ref()
                 .is_some_and(|t| t.kind() == crate::xform::XformKind::Scale)
                 && app
+                    .doc
                     .transform
                     .as_ref()
                     .and_then(|t| t.preview.as_ref())
@@ -1041,7 +1061,7 @@ pub(super) fn vector_layer_transform_steps(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "rotation mode rotates a corner of the scaled frame",
-            app.transform.as_ref().is_some_and(|t| {
+            app.doc.transform.as_ref().is_some_and(|t| {
                 t.kind() == crate::xform::XformKind::Rotate
                     && t.matrix()[0].abs() < 0.05
                     && (t.matrix()[3] - 2.).abs() < 0.1
@@ -1095,7 +1115,7 @@ pub(super) fn vector_layer_transform_steps(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "the width checkbox updates the active transform before Enter",
-            app.transform.is_some() && app.tool_gestures.keep_line_width,
+            app.doc.transform.is_some() && app.tool_gestures.keep_line_width,
             &app.status,
         );
     }));

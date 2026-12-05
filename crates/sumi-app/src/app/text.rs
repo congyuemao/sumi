@@ -384,9 +384,10 @@ impl App {
             }
         }
         let hit = self
+            .doc
             .editor
             .document()
-            .layer(self.active_layer)
+            .layer(self.doc.active_layer)
             .ok()
             .and_then(|l| l.text.clone())
             .filter(|t| text_hit(t, c, self.view.zoom));
@@ -394,22 +395,22 @@ impl App {
         // (locks; hidden layers unless the preference allows them).
         if hit.is_some()
             && let Some(why) =
-                self.adjustment_problem(self.active_layer, m.ctrl || m.command, false)
+                self.adjustment_problem(self.doc.active_layer, m.ctrl || m.command, false)
         {
             self.status = why.into();
             return;
         }
-        self.text_seq += 1;
+        self.doc.text_seq += 1;
         if m.ctrl || m.command {
             if let Some(t) = hit {
-                self.text_drag = Some(TextDrag {
-                    layer: self.active_layer,
+                self.doc.drag = Some(Drag::Text(TextDrag {
+                    layer: self.doc.active_layer,
                     from: c,
                     to: c,
                     origin: t.origin,
-                    key: 0x5445_0000_0000_0000 | self.text_seq,
+                    key: 0x5445_0000_0000_0000 | self.doc.text_seq,
                     changed: false,
-                });
+                }));
             }
             return;
         }
@@ -432,16 +433,16 @@ impl App {
             caret,
             anchor: caret,
             options,
-            layer: hit.as_ref().map(|_| self.active_layer),
+            layer: hit.as_ref().map(|_| self.doc.active_layer),
             origin: hit
                 .as_ref()
                 .map_or([f64::from(c.x), f64::from(c.y)], |t| t.origin),
             color: self.color,
             seen_color: self.color,
             original: hit,
-            above: self.active_layer,
-            mask: self.edit_mask,
-            key: 0x5449_0000_0000_0000 | self.text_seq,
+            above: self.doc.active_layer,
+            mask: self.doc.edit_mask,
+            key: 0x5449_0000_0000_0000 | self.doc.text_seq,
             changed: false,
             blink: Instant::now(),
             preedit: String::new(),
@@ -460,7 +461,7 @@ impl App {
             return;
         }
         if !edit.changed {
-            self.editor.begin_history_batch();
+            self.doc.editor.begin_history_batch();
             self.journal(Entry::BeginBatch);
         }
         let o = &edit.options;
@@ -526,14 +527,14 @@ impl App {
             }
         } else {
             if !edit.changed {
-                self.editor.end_history_batch();
+                self.doc.editor.end_history_batch();
                 self.journal(Entry::EndBatch);
             }
             // Locked layers and invalid commands leave the document unchanged.
             // Keep the buffer, attributes and scalar offsets in that same state.
             if let Some(t) = edit
                 .layer
-                .and_then(|id| self.editor.document().layer(id).ok())
+                .and_then(|id| self.doc.editor.document().layer(id).ok())
                 .and_then(|l| l.text.as_ref())
             {
                 edit.runs = t.runs.clone();
@@ -569,19 +570,19 @@ impl App {
             if !commit || (edit.original.is_none() && edit.is_empty()) {
                 // Roll back before ending the batch: even a full history must
                 // retain all steps that preceded this cancelled edit.
-                match self.editor.undo() {
+                match self.doc.editor.undo() {
                     Ok(_) => {
                         self.journal(Entry::Undo);
-                        self.editor.clear_redo();
+                        self.doc.editor.clear_redo();
                         self.journal(Entry::ClearRedo);
                         self.set_active(edit.above, edit.mask);
                     }
                     Err(e) => self.status = format!("⚠ {}", crate::i18n::error_text(&e)),
                 }
             }
-            self.editor.end_history_batch();
+            self.doc.editor.end_history_batch();
             self.journal(Entry::EndBatch);
-            self.fix_active_layer();
+            self.doc.fix_active_layer();
         }
     }
 
@@ -910,7 +911,7 @@ impl App {
                     text: edit.preedit.clone(),
                     ..edit.insertion_style()
                 }];
-                let source = self.editor.document();
+                let source = self.doc.editor.document();
                 if let Ok(mut doc) = Document::new(source.width, source.height, None) {
                     doc.layers[0].tiles =
                         sumi_core::text::render(&preedit, (source.width, source.height));
@@ -966,7 +967,7 @@ impl App {
     }
 
     pub(super) fn drag_text(&mut self, c: Pos2) -> bool {
-        let Some(mut d) = self.text_drag.take() else {
+        let Some(mut d) = self.doc.drag.take_text_drag() else {
             return false;
         };
         if c != d.to {
@@ -992,12 +993,12 @@ impl App {
                 .is_some();
             d.to = c;
         }
-        self.text_drag = Some(d);
+        self.doc.drag = Some(Drag::Text(d));
         true
     }
 
     pub(super) fn cancel_text_drag(&mut self) {
-        if let Some(d) = self.text_drag.take()
+        if let Some(d) = self.doc.drag.take_text_drag()
             && d.changed
         {
             self.undo();

@@ -22,6 +22,7 @@ impl SelfTest {
             frame_check: None,
             settle: None,
             click_target: None,
+            drag_anchor: None,
             digest,
         })
     }
@@ -121,11 +122,11 @@ impl SelfTest {
             && !app.mcp_running()
             && !client_running
         {
-            let key = (app.editor.instance(), app.editor.state_id());
+            let key = (app.doc.editor.instance(), app.doc.editor.state_id());
             if key != *last {
                 *last = key;
                 use std::io::Write;
-                let _ = writeln!(file, "{}	{}", self.next, digest(app.editor.document()));
+                let _ = writeln!(file, "{}	{}", self.next, digest(app.doc.editor.document()));
             }
         }
         self.next += 1;
@@ -198,9 +199,10 @@ impl SelfTest {
             }
             Step::GridGeometry(name, expected) => {
                 let grid = app
+                    .doc
                     .editor
                     .document()
-                    .layer(app.active_layer)
+                    .layer(app.doc.active_layer)
                     .ok()
                     .and_then(|l| l.grid.as_deref());
                 let ok = grid.is_some_and(|g| {
@@ -320,7 +322,7 @@ impl SelfTest {
                         true,
                         format!("{}/{}", p.completed, p.total),
                     );
-                    let layers = app.editor.document().layers.len();
+                    let layers = app.doc.editor.document().layers.len();
                     let tabs = app.doc_count();
                     check(
                         "MCP blocks direct user command",
@@ -341,7 +343,7 @@ impl SelfTest {
                     app.switch_doc(0);
                     check(
                         "MCP blocks editing menus and tab swap",
-                        layers == app.editor.document().layers.len()
+                        layers == app.doc.editor.document().layers.len()
                             && tabs == app.doc_count()
                             && app.active == stashed("mcp-live-tab") as usize,
                         "unchanged",
@@ -423,7 +425,12 @@ impl SelfTest {
             }
             Step::WaitTransform => {
                 let start = self.filter_wait.get_or_insert_with(std::time::Instant::now);
-                if app.transform.as_ref().is_none_or(|t| t.preview_settled()) {
+                if app
+                    .doc
+                    .transform
+                    .as_ref()
+                    .is_none_or(|t| t.preview_settled())
+                {
                     self.filter_wait = None;
                 } else if start.elapsed().as_secs() < 20 {
                     self.next -= 1;
@@ -456,7 +463,7 @@ impl SelfTest {
             }
             Step::WaitAnts => {
                 let start = self.ants_wait.get_or_insert_with(std::time::Instant::now);
-                if app.ants.poll() && start.elapsed() < std::time::Duration::from_secs(10) {
+                if app.doc.ants.poll() && start.elapsed() < std::time::Duration::from_secs(10) {
                     self.next -= 1;
                 } else {
                     self.ants_wait = None;
@@ -602,7 +609,7 @@ impl SelfTest {
                         "custom shortcut row",
                         egui::Id::unique((
                             "sumi-keys-row",
-                            crate::keymap::actions().len() + app.active_custom.unwrap(),
+                            crate::keymap::actions().len() + app.tool.custom().unwrap(),
                         )),
                     ),
                     Step::ToolCell(set, cell) => (
@@ -728,6 +735,28 @@ impl SelfTest {
                     }
                 }
             }
+            Step::UiDragV(id, dy, pressed) => {
+                // a hover (no button, no offset) or a press finds the widget
+                // again; hover first, or the press frame's pointer jump
+                // counts as drag distance
+                if *pressed == Some(true) || (pressed.is_none() && *dy == 0.0) {
+                    let response = ctx.read_response(egui::Id::unique(*id));
+                    check("UI drag control is present", response.is_some(), id);
+                    self.drag_anchor = response.map(|r| r.rect.center());
+                }
+                if let Some(anchor) = self.drag_anchor {
+                    let pos = anchor + egui::vec2(0.0, *dy);
+                    raw.events.push(Event::PointerMoved(pos));
+                    if let Some(pressed) = pressed {
+                        raw.events.push(Event::PointerButton {
+                            pos,
+                            button: PointerButton::Primary,
+                            pressed: *pressed,
+                            modifiers: Modifiers::NONE,
+                        });
+                    }
+                }
+            }
             Step::OpenMenu(key) => {
                 // Menu mnemonics inspect the frame's held modifiers. Keep Alt
                 // down until the next Hold step, unlike ordinary shortcut taps.
@@ -816,7 +845,7 @@ impl SelfTest {
                         app.canvas_area.size(),
                     );
                 });
-                let doc = app.editor.document();
+                let doc = app.doc.editor.document();
                 let path = self.dir.join("canvas.png");
                 let saved = io::write_png(doc, &path).is_ok();
                 println!(
@@ -831,8 +860,8 @@ impl SelfTest {
                 }
                 println!(
                     "selftest: undo={:?} redo={:?} status={:?}",
-                    app.editor.undo_label(),
-                    app.editor.redo_label(),
+                    app.doc.editor.undo_label(),
+                    app.doc.editor.redo_label(),
                     app.status
                 );
                 let failures = FAILURES.lock().unwrap_or_else(|e| e.into_inner()).clone();

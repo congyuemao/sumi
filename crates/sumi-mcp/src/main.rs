@@ -6,7 +6,8 @@ use sumi_mcp::SumiServer;
 fn main() -> anyhow::Result<()> {
     sumi_core::crashlog::install("sumi-mcp");
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    if args.len() == 1 && args[0] == "--attach" {
+    let attach_env = std::env::var_os(ATTACH_ENV);
+    if wants_attach(&args, attach_env.as_deref()) {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()?;
@@ -20,6 +21,22 @@ fn main() -> anyhow::Result<()> {
         anyhow::bail!("usage: sumi-mcp [--attach]");
     }
     standalone()
+}
+
+/// Environment variable that selects attach mode without the `--attach`
+/// argument: `true` or `1` attaches, anything else runs standalone. The MCP
+/// bundle (`.mcpb`) sets it from its "paint in the open window" option,
+/// because a bundle's arguments cannot depend on that option.
+const ATTACH_ENV: &str = "SUMI_MCP_ATTACH";
+
+fn wants_attach(args: &[std::ffi::OsString], env: Option<&std::ffi::OsStr>) -> bool {
+    match args {
+        [arg] => arg == "--attach",
+        [] => env
+            .and_then(|v| v.to_str())
+            .is_some_and(|v| v.trim() == "1" || v.trim().eq_ignore_ascii_case("true")),
+        _ => false,
+    }
 }
 
 #[tokio::main]
@@ -59,4 +76,29 @@ async fn standalone() -> anyhow::Result<()> {
     }
     server.close_recovery();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wants_attach;
+    use std::ffi::{OsStr, OsString};
+
+    #[test]
+    fn attach_from_argument_or_environment() {
+        let attach = [OsString::from("--attach")];
+        assert!(wants_attach(&attach, None));
+        assert!(wants_attach(&attach, Some(OsStr::new("false"))));
+        for on in ["true", "TRUE", "1", " true "] {
+            assert!(wants_attach(&[], Some(OsStr::new(on))), "{on:?}");
+        }
+        for off in ["false", "0", "", "yes"] {
+            assert!(!wants_attach(&[], Some(OsStr::new(off))), "{off:?}");
+        }
+        assert!(!wants_attach(&[], None));
+        // A wrong argument stays a usage error, whatever the variable says.
+        assert!(!wants_attach(
+            &[OsString::from("-x")],
+            Some(OsStr::new("1"))
+        ));
+    }
 }

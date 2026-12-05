@@ -175,8 +175,8 @@ pub fn layer_panel(app: &mut App, ui: &mut Ui, rect: Rect) {
     let ui = &mut locked;
     let m = app.metrics;
     let s = m.scale;
-    let infos = app.editor.document().layer_infos();
-    let Some(info) = infos.iter().find(|i| i.id == app.active_layer).cloned() else {
+    let infos = app.doc.editor.document().layer_infos();
+    let Some(info) = infos.iter().find(|i| i.id == app.doc.active_layer).cloned() else {
         return;
     };
     let x0 = rect.min.x;
@@ -205,14 +205,14 @@ pub fn layer_panel(app: &mut App, ui: &mut Ui, rect: Rect) {
         ui,
         hdr,
         tr("特殊效果"),
-        app.layer_ui.effects_open,
+        app.doc.layer_ui.effects_open,
         Id::unique("sumi-fx"),
         &m,
     ) {
-        app.layer_ui.effects_open = !app.layer_ui.effects_open;
+        app.doc.layer_ui.effects_open = !app.doc.layer_ui.effects_open;
     }
     let mut y = hdr.max.y + 2.0;
-    if app.layer_ui.effects_open {
+    if app.doc.layer_ui.effects_open {
         y = effects(
             app,
             ui,

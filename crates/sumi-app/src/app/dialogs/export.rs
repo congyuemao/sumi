@@ -123,10 +123,10 @@ impl App {
                     }
                 }
                 sampling = Subsampling::from_axes(hor, vert);
-                let doc = self.editor.document();
+                let doc = self.doc.editor.document();
                 let key = (
-                    self.editor.instance(),
-                    self.editor.state_id(),
+                    self.doc.editor.instance(),
+                    self.doc.editor.state_id(),
                     quality,
                     sampling,
                 );

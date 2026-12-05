@@ -77,7 +77,7 @@ impl App {
 
     pub(in crate::app) fn edit_canvas_color(&mut self) {
         self.color_ui.dialog = Some(ColorDialog::new(
-            self.editor.document().canvas_background().color,
+            self.doc.editor.document().canvas_background().color,
             ColorTarget::Canvas,
             self.ui_cfg.hsv_mode,
         ));
@@ -207,7 +207,7 @@ impl App {
                     }
                     ColorTarget::Canvas => {
                         // Apply the custom RGB with the original canvas background mode, as in SAI 2.
-                        let mut background = self.editor.document().canvas_background();
+                        let mut background = self.doc.editor.document().canvas_background();
                         if background.color != draft.rgb {
                             background.color = draft.rgb;
                             self.apply(sumi_core::Command::SetCanvasBackground { background });

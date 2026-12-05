@@ -178,67 +178,119 @@ impl Tabs {
     }
 }
 
-macro_rules! doc_parts {
-    ($ed:ident, $active_layer:ident; $($field:ident: $ty:ty = $value:expr,)*) => {
-        pub(super) struct DocParts { $( $field: $ty, )* pen_gestures: pen::PenGestures }
-        impl DocParts {
-            fn new($ed: Editor) -> Self {
-                // Evaluate the metadata before moving the editor.
-                let $active_layer = top_raster($ed.document());
-                Self { $($field: $value,)* pen_gestures: Default::default() }
-            }
-            fn swap(&mut self, app: &mut App) {
-                $(std::mem::swap(&mut self.$field, &mut app.$field);)*
-                std::mem::swap(&mut self.pen_gestures, &mut app.pen.gestures);
-            }
-        }
-    };
+/// Everything that belongs to one document rather than to the window. The
+/// active document is `App::doc`; switching documents swaps the whole
+/// struct, so a field added here can never leak into another document.
+pub(crate) struct DocState {
+    pub(crate) editor: Editor,
+    pub(super) mcp_tools: sumi_mcp::SumiServer,
+    pub(super) tiles: TileTextures,
+    /// Tiles a finished preview left on screen; redrawn next frame.
+    pub(super) stale_tiles: HashSet<TileKey>,
+    /// The press-to-release drag on the canvas, if any.
+    pub(super) drag: Option<drag::Drag>,
+    /// `Editor::state_id` when the document was last saved or opened.
+    pub(super) saved_state: u64,
+    /// The journal of the current document (crash recovery, disk history).
+    pub(super) session: Option<Session>,
+    pub(super) session_record: bool,
+    /// The 尺子 menu's ruler (not saved with the document, as in SAI).
+    pub(crate) ruler: Ruler,
+    /// Perspective grid editing state.
+    pub(super) grids: persgrid::GridState,
+    pub(super) pers_rulers: persruler::RulerState,
+    pub(crate) active_layer: LayerId,
+    /// Paint on the active layer's mask instead of its pixels (SAI: the
+    /// mask thumbnail is clicked).
+    pub(crate) edit_mask: bool,
+    /// Folders shown closed in the layer panel.
+    pub(crate) collapsed: HashSet<LayerId>,
+    /// Layers picked with Shift+click besides the active one (for 组合).
+    pub(crate) multi: HashSet<LayerId>,
+    /// A layer being dragged in the layer panel.
+    pub(crate) layer_drag: Option<LayerId>,
+    // 单独显示 / marked folders belong to each canvas
+    pub(crate) visibility: crate::layers::visibility::Visibility,
+    pub(crate) sel_drag: Option<SelDrag>,
+    pub(crate) transform: Option<Transform>,
+    pub(crate) ants: Ants,
+    /// Latest pressure from the active backend (None = mouse, use 1.0).
+    pub(super) pen_force: Option<f32>,
+    /// Only the viewport that began a gesture may feed it pointer samples.
+    pub(super) canvas_gesture: Option<egui::ViewportId>,
+    pub(super) cursor_canvas: Option<Pos2>,
+    pub(crate) grad: Option<gradient::GradDrag>,
+    pub(super) shape_seq: u64,
+    pub(super) text_seq: u64,
+    pub(crate) grow_dlg: Option<GrowDialog>,
+    pub(crate) canvas_dlg: Option<CanvasSizeDialog>,
+    pub(crate) image_dlg: Option<ImageSizeDialog>,
+    /// Text being edited in the layer-name field.
+    pub(crate) rename_buf: Option<(LayerId, String)>,
+    /// The .sai2 file the document was opened from or last saved to.
+    pub(super) imported_from: Option<std::path::PathBuf>,
+    pub(crate) file: Option<std::path::PathBuf>,
+    /// Notes from the last open (approximated or skipped parts), shown in a window.
+    /// Kept as notices so they follow a language change while shown.
+    pub(crate) open_warnings: Vec<sumi_core::Notice>,
+    /// The layer panel's own state.
+    pub(crate) layer_ui: crate::layers::LayerPanel,
+    /// Where the last brush stroke ended (layer and point): Shift+click
+    /// draws a straight line from there, as in SAI.
+    pub(super) last_stroke_end: Option<(LayerId, StrokePoint)>,
+    /// The name of a new, never saved document (新建画布N) and how many
+    /// were made.
+    pub(crate) doc_title: Option<String>,
+    /// The pen-layer drags of this document while it is parked (the active
+    /// document's are in `App::pen`).
+    pen_gestures: pen::PenGestures,
 }
 
-doc_parts! { ed, active_layer;
-    editor: Editor = ed,
-    mcp_tools: sumi_mcp::SumiServer = sumi_mcp::SumiServer::default()
-        .with_preset_file(UiConfig::path().with_file_name("mcp-brush-presets.json")),
-    tiles: TileTextures = TileTextures::default(),
-    stale_tiles: HashSet<TileKey> = HashSet::new(),
-    picking: bool = false,
-    saved_state: u64 = 0,
-    session: Option<Session> = None,
-    session_record: bool = true,
-    ruler: Ruler = Ruler::default(),
-    guide_drag: Option<rulers::GuideDrag> = None,
-    grids: persgrid::GridState = persgrid::GridState::default(),
-    pers_rulers: persruler::RulerState = Default::default(),
-    active_layer: LayerId = active_layer,
-    edit_mask: bool = false,
-    collapsed: HashSet<LayerId> = HashSet::new(),
-    multi: HashSet<LayerId> = HashSet::new(),
-    layer_drag: Option<LayerId> = None,
-    stroke: Option<ActiveStroke> = None,
-    // 单独显示 / marked folders belong to each canvas
-    visibility: crate::layers::visibility::Visibility = Default::default(),
-    sel_drag: Option<SelDrag> = None,
-    move_drag: Option<MoveDrag> = None,
-    transform: Option<Transform> = None,
-    ants: Ants = Ants::default(),
-    pen_force: Option<f32> = None,
-    canvas_gesture: Option<egui::ViewportId> = None,
-    cursor_canvas: Option<Pos2> = None,
-    grad: Option<gradient::GradDrag> = None,
-    shape_drag: Option<shape::ShapeDrag> = None,
-    shape_seq: u64 = 0,
-    text_drag: Option<text::TextDrag> = None,
-    text_seq: u64 = 0,
-    grow_dlg: Option<GrowDialog> = None,
-    canvas_dlg: Option<CanvasSizeDialog> = None,
-    image_dlg: Option<ImageSizeDialog> = None,
-    rename_buf: Option<(LayerId, String)> = None,
-    imported_from: Option<std::path::PathBuf> = None,
-    file: Option<std::path::PathBuf> = None,
-    open_warnings: Vec<sumi_core::Notice> = Vec::new(),
-    layer_ui: crate::layers::LayerPanel = crate::layers::LayerPanel::default(),
-    last_stroke_end: Option<(LayerId, StrokePoint)> = None,
-    doc_title: Option<String> = None,
+impl DocState {
+    pub(super) fn new(ed: Editor) -> Self {
+        // Evaluate the metadata before moving the editor.
+        let active_layer = top_raster(ed.document());
+        Self {
+            editor: ed,
+            mcp_tools: sumi_mcp::SumiServer::default()
+                .with_preset_file(UiConfig::path().with_file_name("mcp-brush-presets.json")),
+            tiles: TileTextures::default(),
+            stale_tiles: HashSet::new(),
+            drag: None,
+            saved_state: 0,
+            session: None,
+            session_record: true,
+            ruler: Ruler::default(),
+            grids: persgrid::GridState::default(),
+            pers_rulers: Default::default(),
+            active_layer,
+            edit_mask: false,
+            collapsed: HashSet::new(),
+            multi: HashSet::new(),
+            layer_drag: None,
+            visibility: Default::default(),
+            sel_drag: None,
+            transform: None,
+            ants: Ants::default(),
+            pen_force: None,
+            canvas_gesture: None,
+            cursor_canvas: None,
+            grad: None,
+            shape_seq: 0,
+            text_seq: 0,
+            grow_dlg: None,
+            canvas_dlg: None,
+            image_dlg: None,
+            rename_buf: None,
+            imported_from: None,
+            file: None,
+            open_warnings: Vec::new(),
+            layer_ui: crate::layers::LayerPanel::default(),
+            last_stroke_end: None,
+            doc_title: None,
+            pen_gestures: Default::default(),
+        }
+    }
 }
 
 struct ViewerPathChange<'a> {
@@ -294,7 +346,7 @@ impl ViewerPathChange<'_> {
     }
 }
 
-impl DocParts {
+impl DocState {
     /// Refresh the visible restored tabs of a parked document together.
     pub(super) fn sync_parked_regions(
         &mut self,
@@ -307,9 +359,9 @@ impl DocParts {
         self.tiles
             .invalidate_document(&mut self.editor, &mut self.stale_tiles);
         let preview = super::navigator::display_preview(
-            self.stroke.as_ref(),
+            self.drag.stroke(),
             None,
-            super::canvas_view::layer_preview(&self.move_drag, &self.transform, &self.grad),
+            super::canvas_view::layer_preview(self.drag.move_drag(), &self.transform, &self.grad),
         );
         self.tiles.ensure_views(
             ctx,
@@ -331,9 +383,9 @@ impl DocParts {
         self.tiles
             .invalidate_document(&mut self.editor, &mut self.stale_tiles);
         let preview = super::navigator::display_preview(
-            self.stroke.as_ref(),
+            self.drag.stroke(),
             None,
-            super::canvas_view::layer_preview(&self.move_drag, &self.transform, &self.grad),
+            super::canvas_view::layer_preview(self.drag.move_drag(), &self.transform, &self.grad),
         );
         let doc = self.editor.document();
         let region = crate::canvas::ViewRegion::new(doc, area, view, ctx.pixels_per_point());
@@ -348,6 +400,11 @@ impl DocParts {
 }
 
 impl App {
+    /// A parked document (for the self-test); `None` for the active one.
+    pub(crate) fn parked_doc(&self, document: usize) -> Option<&DocState> {
+        self.docs.get(document)?.as_ref()
+    }
+
     /// The document slot of the active view.
     pub(crate) fn active_doc(&self) -> usize {
         self.tabs.document(self.active)
@@ -373,13 +430,13 @@ impl App {
     ) -> (&sumi_core::Document, &TileTextures) {
         match &self.docs[document] {
             Some(d) => (d.editor.document(), &d.tiles),
-            None => (self.editor.document(), &self.tiles),
+            None => (self.doc.editor.document(), &self.doc.tiles),
         }
     }
 
     pub(super) fn clear_document_tiles(&mut self) {
         self.gpu_display.reset_document();
-        self.tiles.clear();
+        self.doc.tiles.clear();
         for doc in self.docs.iter_mut().flatten() {
             doc.tiles.clear();
         }
@@ -387,7 +444,7 @@ impl App {
 
     pub(super) fn set_document_history_limits(&mut self) {
         let limit = self.ui_cfg.history_steps.clamp(1, 100000);
-        self.editor.set_history_limit(limit);
+        self.doc.editor.set_history_limit(limit);
         for doc in self.docs.iter_mut().flatten() {
             doc.editor.set_history_limit(limit);
         }
@@ -437,7 +494,7 @@ impl App {
         if let Some(new) = new {
             // keep crash-recovery history linked to the renamed file: the
             // open documents' sessions and the ended ones on disk
-            let sessions = std::iter::once(&mut self.session)
+            let sessions = std::iter::once(&mut self.doc.session)
                 .chain(self.docs.iter_mut().flatten().map(|d| &mut d.session));
             for session in sessions.flatten() {
                 let _ = session.moved(&old, new);
@@ -445,7 +502,11 @@ impl App {
             sumi_format::history::moved(&self.history_root, &old, new);
         }
         let change = ViewerPathChange { old: &old, new };
-        change.document(&mut self.file, &mut self.imported_from, &mut self.doc_title);
+        change.document(
+            &mut self.doc.file,
+            &mut self.doc.imported_from,
+            &mut self.doc.doc_title,
+        );
         for doc in self.docs.iter_mut().flatten() {
             change.document(&mut doc.file, &mut doc.imported_from, &mut doc.doc_title);
         }
@@ -482,7 +543,11 @@ impl App {
         let document = self.docs.iter().position(|d| {
             let file = match d {
                 Some(d) => d.file.as_deref().or(d.imported_from.as_deref()),
-                None => self.file.as_deref().or(self.imported_from.as_deref()),
+                None => self
+                    .doc
+                    .file
+                    .as_deref()
+                    .or(self.doc.imported_from.as_deref()),
             };
             file.is_some_and(matches)
         })?;
@@ -498,16 +563,16 @@ impl App {
         let original = self.tabs.document(index);
         debug_assert_eq!(loaded + 1, self.tabs.len());
         debug_assert_eq!(self.tabs.document(loaded) + 1, self.docs.len());
-        self.activate_doc(index);
-        // The old editor goes away: its batches must not keep limiting undo.
-        super::mcp::forget_mcp_batches(&mut self.mcp_clients, self.editor.instance());
-        reference_views::ReferenceView::close_for_document(
-            &mut self.reference_views,
-            original,
-            &mut self.tiles,
-        );
-        self.close_session();
-        self.activate_doc(loaded);
+        if let Some(old) = self.docs[original].as_mut() {
+            // The old editor goes away: its batches must not keep limiting undo.
+            super::mcp::forget_mcp_batches(&mut self.mcp_clients, old.editor.instance());
+            reference_views::ReferenceView::close_for_document(
+                &mut self.reference_views,
+                original,
+                &mut old.tiles,
+            );
+        }
+        self.close_parked_session(original);
         // The active (None) slot at the end replaces the old document.
         drop(self.docs.swap_remove(original));
         let mut tab = self.tabs.0.pop().expect("reopened view");
@@ -555,10 +620,13 @@ impl App {
         let new = self.tabs.document(index);
         if old != new {
             self.cancel_filter();
-            let mut next = self.docs[new].take().expect("inactive document");
+            let mut parked = self.docs[new].take().expect("inactive document");
             self.gpu_display.reset_document();
-            next.swap(self);
-            self.docs[old] = Some(next);
+            std::mem::swap(&mut self.doc, &mut parked);
+            // the pen-layer drags live in `pen` while a document is active
+            std::mem::swap(&mut parked.pen_gestures, &mut self.pen.gestures);
+            std::mem::swap(&mut self.doc.pen_gestures, &mut self.pen.gestures);
+            self.docs[old] = Some(parked);
         }
         self.park_navigation();
         self.active = index;
@@ -622,11 +690,11 @@ impl App {
         if target >= self.tabs.len() || target == self.active || self.modal_open() || self.busy() {
             return;
         }
-        let Ok(data) = self.editor.document().layer_data(layer) else {
+        let Ok(data) = self.doc.editor.document().layer_data(layer) else {
             return;
         };
         self.show_view(target);
-        let above = Some(self.active_layer);
+        let above = Some(self.doc.active_layer);
         if let Some(Outcome::LayerAdded { layer }) =
             self.apply(Command::InsertLayerData { above, data })
         {
@@ -645,11 +713,11 @@ impl App {
 
     pub(super) fn push_doc(&mut self, ed: Editor) {
         let document = self.docs.len();
-        self.docs.push(Some(DocParts::new(ed)));
+        self.docs.push(Some(DocState::new(ed)));
         let index = self.tabs.push(document);
         self.activate_doc(index);
         self.new_count += 1;
-        self.doc_title = Some(trf("新建画布{n}", &[("n", &self.new_count)]));
+        self.doc.doc_title = Some(trf("新建画布{n}", &[("n", &self.new_count)]));
     }
 
     /// The New View command (as in SAI 2) adds a view of the active
@@ -676,21 +744,31 @@ impl App {
         self.remove_tab(index);
     }
 
+    /// Apply the pending transform and gradient of the document in view
+    /// `index`, the active one or a parked one (without switching to it).
     pub(super) fn finish_reopen_edits(&mut self, index: usize) {
-        if let Some(parked) = &self.docs[self.tabs.document(index)] {
-            if parked.grad.is_some() || parked.transform.is_some() {
-                let previous = self.active;
-                self.activate_doc(index);
-                self.finish_document_edits();
-                self.activate_doc(previous);
-            }
-        } else {
+        let document = self.tabs.document(index);
+        if self.docs[document].is_none() {
             self.finish_document_edits();
+            return;
+        }
+        let parked = Some(document);
+        if let Some(t) = self.docs[document]
+            .as_mut()
+            .and_then(DocState::take_transform)
+        {
+            self.end_transform(&t, true, parked);
+        }
+        if let Some(g) = self.docs[document]
+            .as_mut()
+            .and_then(DocState::take_gradient)
+        {
+            self.end_gradient(&g, true, parked);
         }
     }
 
     fn finish_document_edits(&mut self) {
-        if self.transform.is_some() {
+        if self.doc.transform.is_some() {
             self.finish_transform(true);
         }
         self.finish_gradient(true);
@@ -721,7 +799,7 @@ impl App {
         reference_views::ReferenceView::close_for_document(
             &mut self.reference_views,
             document,
-            &mut self.tiles,
+            &mut self.doc.tiles,
         );
         let first = self
             .tabs
@@ -751,7 +829,7 @@ impl App {
                 self.close_view_tab(self.active);
                 continue;
             }
-            if self.transform.is_some() {
+            if self.doc.transform.is_some() {
                 self.finish_transform(true);
             }
             self.finish_gradient(true);
@@ -778,12 +856,12 @@ impl App {
             return;
         }
         let document = self.tabs.document(closed);
-        super::mcp::forget_mcp_batches(&mut self.mcp_clients, self.editor.instance());
+        super::mcp::forget_mcp_batches(&mut self.mcp_clients, self.doc.editor.instance());
         // Slots above the removed document shift down; views keep their owner.
         reference_views::ReferenceView::close_for_document(
             &mut self.reference_views,
             document,
-            &mut self.tiles,
+            &mut self.doc.tiles,
         );
         for view in &mut self.reference_views {
             if view.document > document {
@@ -827,7 +905,7 @@ impl App {
                 "“{name}” 有未保存的更改。\n要在重新打开文件前保存吗？",
                 &[("name", &name)],
             )
-        } else if self.file.is_none() && self.ui_cfg.use_file_viewer {
+        } else if self.doc.file.is_none() && self.ui_cfg.use_file_viewer {
             trf(
                 "“{name}” 有未保存的更改。\n要在关闭前保存吗？",
                 &[("name", &self.doc_name())],
@@ -892,7 +970,7 @@ impl App {
         let mut next = self.quit_next.unwrap_or(0);
         while next < self.docs.len() {
             self.activate_doc(self.tabs.view_of(next, self.active));
-            if self.transform.is_some() {
+            if self.doc.transform.is_some() {
                 self.finish_transform(true);
             }
             self.finish_gradient(true);
@@ -1010,7 +1088,7 @@ mod tests {
     #[test]
     fn parked_tiles_show_the_documents_move_and_transform() {
         let ctx = egui::Context::default();
-        let mut parked = DocParts::new(Editor::new(Document::new(16, 16, None).unwrap()));
+        let mut parked = DocState::new(Editor::new(Document::new(16, 16, None).unwrap()));
         let area = Rect::from_min_max(Pos2::ZERO, egui::pos2(16., 16.));
         let view = View::default();
         let layer = parked.active_layer;
@@ -1025,7 +1103,7 @@ mod tests {
 
         let mut moving = MoveDrag::new(layer, Pos2::ZERO);
         moving.preview = Some(preview([1., 0., 0., 1.]));
-        parked.move_drag = Some(moving);
+        parked.drag = Some(Drag::Move(moving));
         parked.tiles.invalidate(&Dirty::Tiles([key].into()));
         parked.sync_parked_view(&ctx, area, &view);
         assert_eq!(
@@ -1033,7 +1111,7 @@ mod tests {
             Some(Color32::RED)
         );
 
-        parked.move_drag = None;
+        parked.drag = None;
         let mut transform = Transform::new(layer, (0, 0, 16, 16));
         transform.preview = Some(preview([0., 0., 1., 1.]));
         parked.transform = Some(transform);

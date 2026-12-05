@@ -9,9 +9,10 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
         ..NONE
     };
     fn content(app: &App) -> String {
-        app.editor
+        app.doc
+            .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .ok()
             .and_then(|l| l.text.as_ref())
             .map_or_else(String::new, |t| t.plain_text())
@@ -20,17 +21,17 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
         app.set_canvas_tool(CanvasTool::Text);
         app.text_defaults.size = 24.0;
         app.color = Color([255, 0, 0]);
-        stash("text-before", app.editor.state_id() as f32);
+        stash("text-before", app.doc.editor.state_id() as f32);
         stash(
             "text-layers",
-            app.editor.document().layer_infos().len() as f32,
+            app.doc.editor.document().layer_infos().len() as f32,
         );
     }));
     click(s, pos2(100.0, 100.0), NONE);
     s.push(Step::Do(|app| {
         check(
             "Text blank click starts inline without a layer",
-            app.text_edit.is_some() && app.editor.state_id() == stashed("text-before") as u64,
+            app.text_edit.is_some() && app.doc.editor.state_id() == stashed("text-before") as u64,
             "",
         );
     }));
@@ -40,9 +41,10 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
             "Text input creates a rendered layer",
             content(app) == "abcd"
                 && app
+                    .doc
                     .editor
                     .document()
-                    .layer(app.active_layer)
+                    .layer(app.doc.active_layer)
                     .is_ok_and(|l| !l.tiles.is_empty()),
             content(app),
         );
@@ -50,7 +52,7 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| app.new_reference_view()));
     s.extend((0..3).map(|_| Step::Wait));
     s.push(Step::Context(|app, ctx| {
-        stash("text-floating-state", app.editor.state_id() as f32);
+        stash("text-floating-state", app.doc.editor.state_id() as f32);
         ctx.with_plugin(|p: &mut ViewInput| {
             p.focused = Some(app.reference_views[0].viewport_id());
         });
@@ -75,8 +77,8 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
             app.text_edit
                 .as_ref()
                 .is_some_and(|e| e.plain_text() == "abcd")
-                && app.canvas_tool == Some(CanvasTool::Text)
-                && app.editor.state_id() == stashed("text-floating-state") as u64,
+                && app.tool.canvas() == Some(CanvasTool::Text)
+                && app.doc.editor.state_id() == stashed("text-floating-state") as u64,
             content(app),
         );
         ctx.with_plugin(|p: &mut ViewInput| p.focused = None);
@@ -105,9 +107,10 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
             format!("{ime:?}"),
         );
         let mut t = (**app
+            .doc
             .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .unwrap()
             .text
             .as_ref()
@@ -193,7 +196,7 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "Text Enter inserts newline and B stays in text tool",
-            content(app) == "abX中文\nB" && app.canvas_tool == Some(CanvasTool::Text),
+            content(app) == "abX中文\nB" && app.tool.canvas() == Some(CanvasTool::Text),
             content(app),
         );
         check(
@@ -217,9 +220,10 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
     keys(s, Key::ArrowUp, Modifiers::SHIFT);
     s.push(Step::FrameCheck(|app, ctx| {
         let t = app
+            .doc
             .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .unwrap()
             .text
             .as_ref()
@@ -291,12 +295,12 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "Text creation and all changes undo in one step",
-            app.editor.state_id() == stashed("text-before") as u64
-                && app.editor.document().layer_infos().len() == stashed("text-layers") as usize,
+            app.doc.editor.state_id() == stashed("text-before") as u64
+                && app.doc.editor.document().layer_infos().len() == stashed("text-layers") as usize,
             "",
         );
         // Cancellation must not create a redo branch.
-        app.editor.clear_redo();
+        app.doc.editor.clear_redo();
     }));
     click(s, pos2(100.0, 100.0), NONE);
     s.push(Step::Events(vec![Event::Text("取消🙂文字".into())]));
@@ -305,9 +309,9 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
         check(
             "Text Escape restores document and history without redo",
             app.text_edit.is_none()
-                && app.editor.state_id() == stashed("text-before") as u64
-                && !app.editor.can_redo()
-                && app.editor.document().layer_infos().len() == stashed("text-layers") as usize,
+                && app.doc.editor.state_id() == stashed("text-before") as u64
+                && !app.doc.editor.can_redo()
+                && app.doc.editor.document().layer_infos().len() == stashed("text-layers") as usize,
             "",
         );
     }));
@@ -319,9 +323,9 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "Empty new text removes layer and history",
-            app.editor.state_id() == stashed("text-before") as u64
-                && !app.editor.can_redo()
-                && app.editor.document().layer_infos().len() == stashed("text-layers") as usize,
+            app.doc.editor.state_id() == stashed("text-before") as u64
+                && !app.doc.editor.can_redo()
+                && app.doc.editor.document().layer_infos().len() == stashed("text-layers") as usize,
             "",
         );
     }));
@@ -330,7 +334,7 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
     keys(s, Key::Enter, CTRL);
     s.push(Step::Do(|app| {
         app.color = Color([0, 0, 255]);
-        stash("text-existing", app.editor.state_id() as f32);
+        stash("text-existing", app.doc.editor.state_id() as f32);
     }));
     click(s, pos2(114.0, 110.0), NONE);
     s.push(Step::Do(|app| {
@@ -349,16 +353,17 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
         // and applies to what is typed next.
         check(
             "Text options without a selection leave the text and history alone",
-            app.editor.state_id() == stashed("text-existing") as u64 && app.text_edit.is_some(),
+            app.doc.editor.state_id() == stashed("text-existing") as u64 && app.text_edit.is_some(),
             "",
         );
     }));
     s.push(Step::Events(vec![Event::Text("Z".into())]));
     s.push(Step::Do(|app| {
         let t = app
+            .doc
             .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .unwrap()
             .text
             .as_ref()
@@ -385,7 +390,7 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
         app.undo();
         check(
             "Undo restores text options",
-            app.editor.state_id() == stashed("text-existing") as u64,
+            app.doc.editor.state_id() == stashed("text-existing") as u64,
             "",
         );
         app.set_canvas_tool(CanvasTool::Text);
@@ -393,9 +398,10 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
     drag(s, pos2(110.0, 110.0), pos2(150.0, 140.0), CTRL, 4);
     s.push(Step::Do(|app| {
         let t = app
+            .doc
             .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .unwrap()
             .text
             .as_ref()
@@ -408,7 +414,7 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
         app.undo();
         check(
             "Text drag is one undo step",
-            app.editor.state_id() == stashed("text-existing") as u64,
+            app.doc.editor.state_id() == stashed("text-existing") as u64,
             "",
         );
     }));
@@ -419,9 +425,10 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "Empty existing text retains text layer per SetText",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .is_ok_and(|l| {
                     l.text.as_ref().is_some_and(|t| t.plain_text().is_empty()) && l.tiles.is_empty()
                 }),
@@ -436,8 +443,8 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
         check(
             "Cancel existing text restores exact content",
             content(app) == "Hello\n文字"
-                && app.editor.state_id() == stashed("text-existing") as u64
-                && !app.editor.can_redo(),
+                && app.doc.editor.state_id() == stashed("text-existing") as u64
+                && !app.doc.editor.can_redo(),
             content(app),
         );
     }));
@@ -458,7 +465,7 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
             app.undo();
             check(
                 "Text focus handoff commits one undo step",
-                app.editor.state_id() == stashed("text-existing") as u64,
+                app.doc.editor.state_id() == stashed("text-existing") as u64,
                 "",
             );
         }));
@@ -466,8 +473,9 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
     click(s, pos2(114.0, 110.0), NONE);
     s.push(Step::Events(vec![Event::Text("L".into())]));
     s.push(Step::Do(|app| {
-        let text_layer = app.active_layer;
+        let text_layer = app.doc.active_layer;
         let other = app
+            .doc
             .editor
             .document()
             .layer_infos()
@@ -488,7 +496,7 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
     s.push(Step::Events(vec![Event::Text("D".into())]));
     s.push(Step::Do(|app| {
         let active = app.active;
-        let text_layer = app.active_layer;
+        let text_layer = app.doc.active_layer;
         app.new_document(64, 64, false);
         check(
             "New canvas commits inline edit before swapping",
@@ -507,7 +515,7 @@ pub(super) fn text_tools(s: &mut Vec<Step>) {
     }));
     s.push(Step::Do(|app| {
         app.apply(Command::SetLayer {
-            layer: app.active_layer,
+            layer: app.doc.active_layer,
             name: None,
             opacity: None,
             visible: None,
@@ -574,9 +582,10 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
         .collect()
     }
     fn runs(app: &App) -> &[TextRun] {
-        &app.editor
+        &app.doc
+            .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .unwrap()
             .text
             .as_ref()
@@ -594,7 +603,7 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
         let first = original().remove(0);
         let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddTextLayer {
             name: Some("多段文字自测".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
             x: 100.0,
             y: 100.0,
@@ -623,7 +632,7 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
             x: None,
             y: None,
         });
-        stash("text-runs-original", app.editor.state_id() as f32);
+        stash("text-runs-original", app.doc.editor.state_id() as f32);
     }));
     if sumi_core::text::system_fonts()
         .iter()
@@ -634,7 +643,12 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
         s.push(Step::Events(vec![Event::Text("「".into())]));
         s.push(Step::TextOptionClick("竖排"));
         s.push(Step::Do(|app| {
-            let layer = app.editor.document().layer(app.active_layer).unwrap();
+            let layer = app
+                .doc
+                .editor
+                .document()
+                .layer(app.doc.active_layer)
+                .unwrap();
             let ink = sumi_core::selection::content_bounds(&layer.tiles);
             check(
                 "Vertical text option renders the typed corner bracket wider than tall",
@@ -716,7 +730,7 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
             runs(app) == expected,
             format!("{:?}", runs(app)),
         );
-        stash("text-runs-styled", app.editor.state_id() as f32);
+        stash("text-runs-styled", app.doc.editor.state_id() as f32);
     }));
     keys(s, Key::End, NONE);
     s.push(Step::Do(|app| {
@@ -734,8 +748,12 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
                 && app.text_defaults.italic
                 && !app.text_defaults.bold
                 && runs(app) == expected
-                && app.editor.state_id() == stashed("text-runs-styled") as u64
-                && app.editor.steps_to(stashed("text-runs-original") as u64) == Some(-1),
+                && app.doc.editor.state_id() == stashed("text-runs-styled") as u64
+                && app
+                    .doc
+                    .editor
+                    .steps_to(stashed("text-runs-original") as u64)
+                    == Some(-1),
             "",
         );
     }));
@@ -746,7 +764,7 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
             "Mixed text session undoes to exact original runs",
             app.text_edit.is_none()
                 && runs(app) == original()
-                && app.editor.state_id() == stashed("text-runs-original") as u64,
+                && app.doc.editor.state_id() == stashed("text-runs-original") as u64,
             "",
         );
     }));
@@ -757,8 +775,8 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
             "Mixed text unchanged commit preserves history and redo",
             app.text_edit.is_none()
                 && runs(app) == original()
-                && app.editor.state_id() == stashed("text-runs-original") as u64
-                && app.editor.steps_to(stashed("text-runs-styled") as u64) == Some(1),
+                && app.doc.editor.state_id() == stashed("text-runs-original") as u64
+                && app.doc.editor.steps_to(stashed("text-runs-styled") as u64) == Some(1),
             "",
         );
     }));
@@ -777,7 +795,7 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
     keys(s, Key::Backspace, NONE);
     position(s, 5);
     s.push(Step::Do(|app| {
-        stash("text-runs-preedit", app.editor.state_id() as f32)
+        stash("text-runs-preedit", app.doc.editor.state_id() as f32)
     }));
     s.push(Step::Events(vec![Event::Ime(egui::ImeEvent::Preedit {
         text: "中".into(),
@@ -785,9 +803,10 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
     })]));
     s.push(Step::FrameCheck(|app, ctx| {
         let source = app
+            .doc
             .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .unwrap()
             .text
             .as_ref()
@@ -809,7 +828,7 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
                     i.cursor_rect == egui::Rect::from_two_pos(expected[0], expected[1]).expand(0.5)
                 })
             }) && runs(app) == original()
-                && app.editor.state_id() == stashed("text-runs-preedit") as u64,
+                && app.doc.editor.state_id() == stashed("text-runs-preedit") as u64,
             "",
         );
     }));
@@ -882,8 +901,8 @@ pub(super) fn text_run_tools(s: &mut Vec<Step>) {
         check(
             "Mixed cancellation restores exact original runs and history",
             runs(app) == original()
-                && app.editor.state_id() == stashed("text-runs-original") as u64
-                && !app.editor.can_redo(),
+                && app.doc.editor.state_id() == stashed("text-runs-original") as u64
+                && !app.doc.editor.can_redo(),
             "",
         );
         app.undo();

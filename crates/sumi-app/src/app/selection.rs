@@ -7,7 +7,7 @@ impl App {
     // ---- selection ----
 
     pub fn has_selection(&self) -> bool {
-        !self.editor.document().selection().tiles.is_empty()
+        !self.doc.editor.document().selection().tiles.is_empty()
     }
 
     pub fn select_all(&mut self) {
@@ -49,7 +49,7 @@ impl App {
 
     /// Select by the opacity of `layer` (SAI: Ctrl+click on the layer).
     pub fn select_from_layer(&mut self, layer: LayerId, combine: Combine) {
-        if self.editor.document().raster(layer).is_err() {
+        if self.doc.editor.document().raster(layer).is_err() {
             self.status = tr("⚠ 文件夹不含自身的像素，请选择普通图层").into();
             return;
         }
@@ -57,11 +57,11 @@ impl App {
     }
 
     pub(super) fn wand_click(&mut self, at: Pos2, combine: Combine) {
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let source = if self.wand.marked {
             SampleSource::Marked
-        } else if !self.wand.merged && doc.raster(self.active_layer).is_ok() {
-            SampleSource::Layer(self.active_layer)
+        } else if !self.wand.merged && doc.raster(self.doc.active_layer).is_ok() {
+            SampleSource::Layer(self.doc.active_layer)
         } else {
             SampleSource::Flattened
         };
@@ -83,7 +83,7 @@ impl App {
 
     /// The rectangle / ellipse / lasso is done: turn it into one selection command.
     pub fn finish_selection(&mut self) {
-        let Some(d) = self.sel_drag.take() else {
+        let Some(d) = self.doc.sel_drag.take() else {
             return;
         };
         match d.shape {

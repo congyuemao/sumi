@@ -23,7 +23,9 @@ type Opener = fn(&mut App, &egui::Context);
 const SCREENS: &[(&str, Opener)] = &[
     ("main", |_, _| {}),
     // the side panels in their longer states
-    ("main-effects", |app, _| app.layer_ui.effects_open = true),
+    ("main-effects", |app, _| {
+        app.doc.layer_ui.effects_open = true
+    }),
     ("main-brush", |app, _| pick(app, &["画笔", "笔"])),
     ("main-watercolor", |app, _| pick(app, &["水彩笔", "水彩"])),
     ("main-blur", |app, _| pick(app, &["模糊"])),
@@ -132,12 +134,12 @@ fn pick(app: &mut App, names: &[&str]) {
 
 /// Whatever the screen left open, before the next one.
 fn close_all(app: &mut App) {
-    if app.layer_ui.effects_open
+    if app.doc.layer_ui.effects_open
         || SCREENS[SCREEN.load(Ordering::Relaxed)]
             .0
             .starts_with("main-")
     {
-        app.layer_ui.effects_open = false;
+        app.doc.layer_ui.effects_open = false;
         app.tool_ui.set_grain_open(false);
         pick(app, &["铅笔"]);
         app.tool_ui.set_grain_open(false);

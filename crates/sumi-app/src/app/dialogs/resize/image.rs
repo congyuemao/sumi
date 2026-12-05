@@ -12,13 +12,13 @@ use crate::ui::widgets::{self, DropItem};
 
 impl App {
     pub(in crate::app::dialogs) fn image_size_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut d) = self.image_dlg.take() else {
+        let Some(mut d) = self.doc.image_dlg.take() else {
             return;
         };
         let m = self.metrics;
         let s = m.scale;
         let q = |v: f32| (v * s).round();
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let (ow, oh) = (doc.width, doc.height);
         let before = PrintFields::for_doc(doc);
         let e = dlg::left_labels(
@@ -224,7 +224,7 @@ impl App {
                 self.commit_canvas_size(size, &d.print);
             }
             Some(Answer::Cancel) => {}
-            None => self.image_dlg = Some(d),
+            None => self.doc.image_dlg = Some(d),
         }
     }
 }

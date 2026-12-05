@@ -30,7 +30,7 @@ use crate::ui::icons::{Icon, Icons};
 use crate::ui::paint::{self, px, r};
 use crate::ui::theme as t;
 use crate::ui::widgets;
-use eframe::egui::{Color32, Id, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{Color32, Id, Rect, Sense, Ui, pos2};
 use std::collections::HashMap;
 use sumi_core::ToolKind;
 
@@ -65,6 +65,17 @@ fn group_names(shape: bool, pen: bool, extra: &[String]) -> Vec<String> {
         .map(String::from)
         .chain(extra.iter().cloned())
         .collect()
+    }
+}
+
+/// A tool grid height at 100% scale within its limits: one row at least,
+/// and not so high that the tool options below it have no room.
+pub(crate) fn tool_grid_height(h: f32) -> f32 {
+    use crate::ui::config::{TOOL_GRID_HEIGHT, TOOL_GRID_MIN};
+    if h.is_finite() {
+        h.clamp(TOOL_GRID_MIN, 600.0)
+    } else {
+        TOOL_GRID_HEIGHT
     }
 }
 
@@ -185,8 +196,11 @@ impl App {
                 tw,
                 th,
             );
-            if widgets::flat_button(ui, rect, shown == i, Id::unique(("sumi-toolset", i))).clicked()
-            {
+            // One response for both buttons: a second widget on the same
+            // rect would take every click (egui gives it to the top one).
+            let tab_resp =
+                widgets::flat_button(ui, rect, shown == i, Id::unique(("sumi-toolset", i)));
+            if tab_resp.clicked() {
                 if on_pen {
                     self.pen.tab = i;
                 } else {
@@ -195,7 +209,6 @@ impl App {
                 self.tool_ui.grid_scroll = 0.0;
             }
             // SAI: 新建组 / 删除组 / 属性 on a tab
-            let tab_resp = ui.interact(rect, Id::unique(("sumi-toolset-ctx", i)), Sense::click());
             if !on_pen
                 && tab_resp.secondary_clicked()
                 && let Some(pos) = tab_resp.interact_pointer_pos()
@@ -246,25 +259,27 @@ impl App {
         self.colour_squares(ui, &icons, x0 + (150.0 * s).round(), y);
         y += 2.0 * fb + 1.0 + (3.0 * s).round();
 
-        // the tool grid
-        let grid_h = (135.0 * s).round();
+        // the tool grid, as high as its splitter was dragged (at least
+        // one row)
+        let grid_h = (tool_grid_height(self.ui_cfg.tool_grid_height) * s).round();
         let grid = r(x0, y, w, grid_h);
         self.tool_grid(ui, &icons, grid, &names);
         y = grid.max.y + (3.0 * s).round();
-        // the splitter under the grid (not draggable yet)
-        px(&p, x0, y, w, 1.0, t::SEPARATOR);
-        let gc = pos2((x0 + w / 2.0).round(), y);
-        paint::fill(
-            &p,
-            Rect::from_center_size(gc, vec2(m.grip_len + 6.0, 3.0)),
-            t::PANEL,
+        let delta = widgets::splitter(
+            ui,
+            r(x0, y, w, 1.0),
+            Id::unique("sumi-tool-grid-resize"),
+            false,
+            &m,
         );
-        widgets::grip(&p, gc, false, &m);
+        if delta != 0.0 {
+            self.ui_cfg.tool_grid_height = tool_grid_height((grid_h + delta) / s);
+        }
         y += (4.0 * s).round();
 
         let pressure_options =
             self.pen_active() && self.path_tool() == super::pen::PenTool::Pressure;
-        let brush_tool = self.canvas_tool.is_none() && !pressure_options;
+        let brush_tool = self.tool.canvas().is_none() && !pressure_options;
         if self.selected_perspective_ruler().is_some() {
             y = self.perspective_ruler_options(
                 ui,
@@ -272,7 +287,7 @@ impl App {
             );
         } else if self.selected_grid().is_some() {
             y = self.grid_options(ui, Rect::from_min_max(pos2(x0, y), pos2(x0 + w, bottom)));
-        } else if brush_tool && self.transform.is_none() {
+        } else if brush_tool && self.doc.transform.is_none() {
             y = self.brush_area(ui, &icons, x0, y, w, bottom);
         } else {
             let area = Rect::from_min_max(pos2(x0, y), pos2(x0 + w, bottom));

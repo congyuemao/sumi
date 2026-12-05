@@ -57,7 +57,8 @@ impl App {
                 .then_some(c.last_open_folder.as_deref())
                 .flatten()
         };
-        let folder = remembered.or_else(|| self.file.as_deref().and_then(std::path::Path::parent));
+        let folder =
+            remembered.or_else(|| self.doc.file.as_deref().and_then(std::path::Path::parent));
         let dialog = rfd::FileDialog::new();
         match folder {
             Some(p) => dialog.set_directory(p),
@@ -93,6 +94,14 @@ impl App {
             }
             self.open_paths(paths);
         }
+    }
+
+    /// Another start of sumi handed over its files (a double-click in
+    /// Explorer while sumi runs): come to the front and open them like
+    /// picked files. A start without files only brings sumi to the front.
+    pub(super) fn open_handed_over(&mut self, frame: &eframe::Frame, files: Vec<PathBuf>) {
+        crate::single_instance::bring_to_front(frame);
+        self.open_paths(files);
     }
 
     /// SAI opens several picked files one after another. A file that is
@@ -151,8 +160,8 @@ impl App {
                 Ok(editor) => {
                     self.install(editor, None, None);
                     self.mark_saved();
-                    self.imported_from = Some(path.to_owned());
-                    self.doc_title = path.file_stem().map(|n| n.to_string_lossy().into_owned());
+                    self.doc.imported_from = Some(path.to_owned());
+                    self.doc.doc_title = path.file_stem().map(|n| n.to_string_lossy().into_owned());
                     self.ui_cfg.add_recent(path);
                     self.status = trf("已打开 {path}", &[("path", &path.display())]);
                 }
@@ -172,16 +181,16 @@ impl App {
                     self.install(Editor::new(loaded.doc), None, None);
                     if ext.as_deref() == Some("sai") {
                         // Imported SAI1 layers need a first save to a new .sai2.
-                        self.saved_state = u64::MAX;
-                        let current = self.editor.document().file_extra.current_layer;
+                        self.doc.saved_state = u64::MAX;
+                        let current = self.doc.editor.document().file_extra.current_layer;
                         self.set_active(current, false);
                     } else {
                         self.mark_saved();
                     }
-                    self.imported_from = Some(path.to_owned());
-                    self.doc_title = path.file_stem().map(|n| n.to_string_lossy().into_owned());
+                    self.doc.imported_from = Some(path.to_owned());
+                    self.doc.doc_title = path.file_stem().map(|n| n.to_string_lossy().into_owned());
                     self.status = trf("已打开 {path}", &[("path", &path.display())]);
-                    self.open_warnings = loaded.warnings;
+                    self.doc.open_warnings = loaded.warnings;
                     self.ui_cfg.add_recent(path);
                 }
                 Err(e) => {
@@ -209,7 +218,7 @@ impl App {
                     ),
                     _ => trf("已打开 {path}", &[("path", &path.display())]),
                 };
-                self.open_warnings = loaded.warnings;
+                self.doc.open_warnings = loaded.warnings;
                 self.ui_cfg.add_recent(path);
             }
             Err(e) => {
@@ -222,7 +231,7 @@ impl App {
     }
 
     fn sai1_source(&self) -> Option<&std::path::Path> {
-        self.imported_from.as_deref().filter(|source| {
+        self.doc.imported_from.as_deref().filter(|source| {
             source
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("sai"))
@@ -236,7 +245,7 @@ impl App {
         after_save: Option<Pending>,
     ) {
         let as_new = *act != Act::Save;
-        if (as_new || self.file.is_none())
+        if (as_new || self.doc.file.is_none())
             && (self.ui_cfg.use_file_viewer || *act == Act::SaveInViewer)
         {
             self.show_file_viewer(ctx, Destination::Save { as_new }, after_save);
@@ -253,13 +262,14 @@ impl App {
     }
 
     fn native_save_path(&mut self, save_as: bool) -> Option<PathBuf> {
-        if self.transform.is_some() {
+        if self.doc.transform.is_some() {
             self.finish_transform(true);
         }
-        Some(match (&self.file, save_as) {
+        Some(match (&self.doc.file, save_as) {
             (Some(p), false) => p.clone(),
             _ => {
                 let name = self
+                    .doc
                     .file
                     .as_ref()
                     .and_then(|p| p.file_name())
@@ -317,16 +327,16 @@ impl App {
             return false;
         }
         let saved = if new {
-            sumi_format::save_new(self.editor.document(), &path)
+            sumi_format::save_new(self.doc.editor.document(), &path)
         } else {
-            sumi_format::save(self.editor.document(), &path)
+            sumi_format::save(self.doc.editor.document(), &path)
         };
         match saved {
             Ok(()) => {
                 self.status = trf("已保存 {path}", &[("path", &path.display())]);
                 self.journal_saved(&path);
                 self.ui_cfg.add_recent(&path);
-                self.file = Some(path);
+                self.doc.file = Some(path);
                 self.mark_saved();
                 true
             }
@@ -395,7 +405,7 @@ impl App {
             }
         };
         self.remember_folder(&path, true);
-        self.status = match write(self.editor.document(), &path) {
+        self.status = match write(self.doc.editor.document(), &path) {
             Ok(()) => {
                 self.ui_cfg.add_recent(&path);
                 trf("已导出 {path}", &[("path", &path.display())])
@@ -417,7 +427,7 @@ impl App {
             return;
         };
         self.remember_folder(&path, true);
-        self.status = match io::write_png(self.editor.document(), &path) {
+        self.status = match io::write_png(self.doc.editor.document(), &path) {
             Ok(()) => {
                 self.ui_cfg.add_recent(&path);
                 trf("已导出 {path}", &[("path", &path.display())])

@@ -8,7 +8,6 @@ use sumi_core::persgrid::{Axis, Line, PerspectiveGrid, Point, project};
 
 #[derive(Default)]
 pub(super) struct GridState {
-    pub drag: Option<GridDrag>,
     stroke: Option<GridStroke>,
     sequence: u64,
     pub pixels_per_point: f32,
@@ -188,9 +187,10 @@ fn clip_segment(a: Pos2, b: Pos2, rect: Rect) -> Option<[Pos2; 2]> {
 
 impl App {
     pub(super) fn selected_grid(&self) -> Option<&PerspectiveGrid> {
-        self.editor
+        self.doc
+            .editor
             .document()
-            .layer(self.active_layer)
+            .layer(self.doc.active_layer)
             .ok()?
             .grid
             .as_deref()
@@ -199,7 +199,7 @@ impl App {
     /// Sumi chooses the topmost effectively visible grid. SAI's separately
     /// persisted active-grid reference is not currently decoded.
     pub(crate) fn acting_grid(&self) -> Option<(LayerId, &PerspectiveGrid)> {
-        let l = visible_grids(&self.editor.document().layers)
+        let l = visible_grids(&self.doc.editor.document().layers)
             .into_iter()
             .next()?;
         Some((l.id, l.grid.as_deref()?))
@@ -209,7 +209,7 @@ impl App {
         if self.mcp_running() {
             return false;
         }
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let mut next = Some(layer);
         while let Some(id) = next {
             let Ok(l) = doc.layer(id) else { return false };
@@ -243,7 +243,7 @@ impl App {
                 }
                 .into(),
             ),
-            above: Some(self.active_layer),
+            above: Some(self.doc.active_layer),
             parent: None,
             points,
             grid: Some(Box::new(grid)),
@@ -254,12 +254,12 @@ impl App {
 
     pub(super) fn paint_grids(&self, painter: &Painter, area: Rect) {
         let pixel = 1.0 / painter.ctx().pixels_per_point();
-        for l in visible_grids(&self.editor.document().layers)
+        for l in visible_grids(&self.doc.editor.document().layers)
             .into_iter()
             .rev()
         {
             let Some(g) = l.grid.as_deref() else { continue };
-            let active = l.id == self.active_layer;
+            let active = l.id == self.doc.active_layer;
             let mut lines = g.lines();
             if active {
                 lines.extend(g.red_divisions());
@@ -321,12 +321,12 @@ impl App {
     }
 
     pub(super) fn grab_grid(&mut self, area: Rect, at: Pos2, m: Modifiers) -> bool {
-        if !self.grid_editable(self.active_layer) {
+        if !self.grid_editable(self.doc.active_layer) {
             return false;
         }
-        let Some(g) = visible_grids(&self.editor.document().layers)
+        let Some(g) = visible_grids(&self.doc.editor.document().layers)
             .into_iter()
-            .find(|l| l.id == self.active_layer)
+            .find(|l| l.id == self.doc.active_layer)
             .and_then(|l| l.grid.as_deref())
         else {
             return false;
@@ -425,20 +425,20 @@ impl App {
         let Some(action) = hit.or_else(|| inside().then_some(GridAction::Translate)) else {
             return false;
         };
-        self.grids.sequence += 1;
-        self.grids.drag = Some(GridDrag {
-            layer: self.active_layer,
+        self.doc.grids.sequence += 1;
+        self.doc.drag = Some(Drag::Grid(GridDrag {
+            layer: self.doc.active_layer,
             original: g.clone(),
             from,
             action,
-            key: 0x4752_0000_0000_0000 | self.grids.sequence,
+            key: 0x4752_0000_0000_0000 | self.doc.grids.sequence,
             changed: false,
-        });
+        }));
         true
     }
 
     pub(super) fn drag_grid(&mut self, c: Pos2, shift: bool) -> bool {
-        let Some(mut d) = self.grids.drag.take() else {
+        let Some(mut d) = self.doc.drag.take_grid_drag() else {
             return false;
         };
         if self.grid_editable(d.layer) {
@@ -449,6 +449,7 @@ impl App {
             };
             if let Some(grid) = grid
                 && self
+                    .doc
                     .editor
                     .document()
                     .layer(d.layer)
@@ -467,7 +468,7 @@ impl App {
                     .is_some();
             }
         }
-        self.grids.drag = Some(d);
+        self.doc.drag = Some(Drag::Grid(d));
         true
     }
 
@@ -475,7 +476,7 @@ impl App {
         if self.mcp_running() {
             return;
         }
-        if let Some(d) = self.grids.drag.take()
+        if let Some(d) = self.doc.drag.take_grid_drag()
             && d.changed
         {
             self.undo();
@@ -487,12 +488,13 @@ impl App {
     ) -> Option<(&PerspectiveGrid, &sumi_core::persruler::PerspectiveRuler)> {
         let (id, grid) = self.acting_grid()?;
         let ruler = self
+            .doc
             .editor
             .document()
             .active_perspective_ruler()?
             .pers
             .as_deref()?;
-        (id == self.active_layer && self.grid_editable(id) && ruler.points >= 2 && !self.busy())
+        (id == self.doc.active_layer && self.grid_editable(id) && ruler.points >= 2 && !self.busy())
             .then_some((grid, ruler))
     }
 
@@ -501,7 +503,7 @@ impl App {
             && let Some(grid) = grid.on_ruler_plane(ruler, plane)
         {
             self.apply(Command::SetGrid {
-                layer: self.active_layer,
+                layer: self.doc.active_layer,
                 grid,
             });
         }
@@ -563,7 +565,7 @@ impl App {
         let Some(mut g) = self.selected_grid().cloned() else {
             return area.top();
         };
-        let layer = self.active_layer;
+        let layer = self.doc.active_layer;
         let enabled = self.grid_editable(layer) && !self.busy();
         let m = self.metrics;
         let s = m.scale;
@@ -593,7 +595,7 @@ impl App {
                 && (resp.clicked()
                     || (resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.any_pressed())))
             {
-                self.grids.sequence += 1;
+                self.doc.grids.sequence += 1;
             }
             if let Some(v) = value {
                 let mut divisions = g.divisions;
@@ -606,7 +608,7 @@ impl App {
                             layer,
                             grid: grid.clone(),
                         },
-                        0x4753_0000_0000_0000 | self.grids.sequence,
+                        0x4753_0000_0000_0000 | self.doc.grids.sequence,
                     );
                     g = grid;
                 }
@@ -659,7 +661,8 @@ impl App {
         .enumerate()
         {
             let mask = 1 << i;
-            let response = widgets::check_box(
+            // each label ends before the next box
+            let response = widgets::check_box_lines(
                 ui,
                 pos2(x + i as f32 * 60.0 * s, y),
                 label,
@@ -667,6 +670,8 @@ impl App {
                 enabled && (i != 2 || g.points == 3),
                 Id::unique(id),
                 &m,
+                ((60.0 - 15.0 - 4.0 - 4.0) * s).round(),
+                1,
             )
             .0;
             if enabled
@@ -688,7 +693,8 @@ impl App {
             }
         }
         y += 26.0 * s;
-        if widgets::check_box(
+        // the label wraps before 暂停吸附 rather than running under it
+        if widgets::check_box_lines(
             ui,
             pos2(x, y),
             tr("固定消失点"),
@@ -696,6 +702,8 @@ impl App {
             enabled,
             Id::unique("sumi-grid-fixed"),
             &m,
+            ((100.0 - 15.0 - 4.0 - 4.0) * s).round(),
+            2,
         )
         .0
         .clicked()
@@ -760,12 +768,12 @@ impl App {
 
     pub(super) fn snap_to_grid(&mut self, p: StrokePoint, first: bool) -> Option<StrokePoint> {
         if first {
-            self.grids.stroke = None;
-            if !self.ruler.ignore
+            self.doc.grids.stroke = None;
+            if !self.doc.ruler.ignore
                 && let Some((_, g)) = self.acting_grid()
                 && g.detect[0] & 7 != 0
             {
-                self.grids.stroke = Some(GridStroke {
+                self.doc.grids.stroke = Some(GridStroke {
                     grid: g.clone(),
                     origin: [p.x.into(), p.y.into()],
                     line: None,
@@ -773,17 +781,17 @@ impl App {
                 });
             }
         }
-        if self.ruler.ignore {
+        if self.doc.ruler.ignore {
             return None;
         }
-        let st = self.grids.stroke.as_mut()?;
+        let st = self.doc.grids.stroke.as_mut()?;
         let raw = [f64::from(p.x), f64::from(p.y)];
         // Simplified SAI §§6.2-6.4: hold the origin for ten screen pixels,
         // choose an axis once, project, then optionally quantize to knots.
         // This omits SAI's secondary threshold and full surface mapping.
         if !st.attempted
             && (raw[0] - st.origin[0]).hypot(raw[1] - st.origin[1])
-                * f64::from(self.view.zoom * self.grids.pixels_per_point.max(1.0))
+                * f64::from(self.view.zoom * self.doc.grids.pixels_per_point.max(1.0))
                 >= 10.0
         {
             st.line = st.grid.lock_line(st.origin, raw);

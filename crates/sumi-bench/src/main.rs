@@ -2,6 +2,7 @@ use std::{hint::black_box, time::Instant};
 use sumi_core::{resample::Mode, selection::Combine, *};
 
 mod gpu;
+mod guard;
 
 #[cfg(windows)]
 fn peak() -> u64 {
@@ -159,6 +160,8 @@ struct Bench {
     quick: bool,
     filter: String,
     rows: Vec<Row>,
+    /// How busy the machine was when the run started.
+    busy: Option<f64>,
 }
 impl Bench {
     fn wants(&self, name: &str) -> bool {
@@ -217,8 +220,10 @@ impl Bench {
         std::fs::write(
             path,
             format!(
-                "{{\"quick\":{},\"warmups\":1,\"repetitions\":3,\"results\":[{}]}}",
+                "{{\"quick\":{},\"warmups\":1,\"repetitions\":3,{}\"results\":[{}]}}",
                 self.quick,
+                self.busy
+                    .map_or(String::new(), |b| format!("\"cpu_busy_percent\":{b:.1},")),
                 rows.join(",")
             ),
         )
@@ -238,10 +243,14 @@ fn main() {
         black_box(e);
         return;
     }
+    if args.first().map(String::as_str) == Some("--compare") {
+        std::process::exit(guard::compare(&args[1..]));
+    }
     let mut b = Bench {
         quick: false,
         filter: String::new(),
         rows: Vec::new(),
+        busy: None,
     };
     let mut json = None;
     let mut i = 0;
@@ -260,11 +269,23 @@ fn main() {
             }
             "--help" => {
                 println!("sumi-bench [--quick] [--filter <case substring>] [--json <path>]");
+                println!(
+                    "sumi-bench --compare <old.json[,...]> <new.json[,...]> [--limit 2] [--floor-ms 2]"
+                );
                 return;
             }
             x => panic!("unknown option {x}"),
         }
         i += 1;
+    }
+    // Other programs using the CPU make every timing unreliable.
+    b.busy = guard::cpu_busy_percent();
+    if let Some(busy) = b.busy
+        && busy > guard::BUSY_PERCENT
+    {
+        eprintln!(
+            "warning: the machine is {busy:.0}% busy; close other programs, the timings are unreliable"
+        );
     }
     let (w, h, npoints, length, area) = if b.quick {
         (800, 600, 201, 400., 400)

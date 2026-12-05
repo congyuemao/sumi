@@ -33,9 +33,10 @@ fn shape_rect(from: Pos2, to: Pos2, m: Modifiers) -> Rect {
 impl App {
     pub fn begin_shape(&mut self, c: Pos2, m: Modifiers) {
         let hit = self
+            .doc
             .editor
             .document()
-            .layer(self.active_layer)
+            .layer(self.doc.active_layer)
             .ok()
             .and_then(|l| l.linework.as_ref())
             .filter(|w| w.kind == LineworkKind::Shape)
@@ -48,9 +49,9 @@ impl App {
         if (m.ctrl || m.command) && hit.is_none() {
             return;
         }
-        self.shape_seq += 1;
-        self.shape_drag = Some(ShapeDrag {
-            layer: self.active_layer,
+        self.doc.shape_seq += 1;
+        self.doc.drag = Some(Drag::Shape(ShapeDrag {
+            layer: self.doc.active_layer,
             from: c,
             to: c,
             rect: Rect::from_two_pos(c, c),
@@ -61,12 +62,12 @@ impl App {
             alt_click: m.alt,
             travelled: false,
             changed: false,
-            key: 0x5348_0000_0000_0000 | self.shape_seq,
-        });
+            key: 0x5348_0000_0000_0000 | self.doc.shape_seq,
+        }));
     }
 
     pub fn drag_shape(&mut self, c: Pos2, m: Modifiers) -> bool {
-        let Some(mut d) = self.shape_drag.take() else {
+        let Some(mut d) = self.doc.drag.take_shape_drag() else {
             return false;
         };
         d.travelled |= c.distance(d.from) * self.view.zoom > 3.0;
@@ -89,12 +90,12 @@ impl App {
             d.rect = shape_rect(d.from, c, m);
         }
         d.to = c;
-        self.shape_drag = Some(d);
+        self.doc.drag = Some(Drag::Shape(d));
         true
     }
 
     pub fn shape_modifiers(&mut self, m: Modifiers) {
-        if let Some(d) = self.shape_drag.as_mut()
+        if let Some(d) = self.doc.drag.shape_drag_mut()
             && !d.moving
         {
             d.rect = shape_rect(d.from, d.to, m);
@@ -102,7 +103,7 @@ impl App {
     }
 
     pub fn cancel_shape(&mut self) {
-        if let Some(d) = self.shape_drag.take()
+        if let Some(d) = self.doc.drag.take_shape_drag()
             && d.moving
             && d.changed
         {
@@ -111,7 +112,7 @@ impl App {
     }
 
     pub fn finish_shape(&mut self) {
-        let Some(d) = self.shape_drag.take() else {
+        let Some(d) = self.doc.drag.take_shape_drag() else {
             return;
         };
         if d.moving {
@@ -131,7 +132,7 @@ impl App {
             return;
         }
         let mut layer = d.layer;
-        let shape = self.editor.document().layer(layer).is_ok_and(|l| {
+        let shape = self.doc.editor.document().layer(layer).is_ok_and(|l| {
             l.linework
                 .as_ref()
                 .is_some_and(|w| w.kind == LineworkKind::Shape)
@@ -163,7 +164,7 @@ impl App {
     }
 
     pub fn paint_shape(&self, painter: &egui::Painter, area: Rect) {
-        let Some(d) = &self.shape_drag else {
+        let Some(d) = self.doc.drag.shape_drag() else {
             return;
         };
         if d.moving {

@@ -120,11 +120,11 @@ pub(super) fn languages(s: &mut Vec<Step>) {
         // default names follow the language
         i18n::set_lang(Lang::En);
         app.new_document(16, 16, false);
-        let en = app.editor.document().layers[0].props.name.clone();
+        let en = app.doc.editor.document().layers[0].props.name.clone();
         app.run_pending(crate::app::Pending::CloseDoc);
         i18n::set_lang(Lang::Zh);
         app.new_document(16, 16, false);
-        let zh = app.editor.document().layers[0].props.name.clone();
+        let zh = app.doc.editor.document().layers[0].props.name.clone();
         app.run_pending(crate::app::Pending::CloseDoc);
         check(
             "new layers are named in the interface language",

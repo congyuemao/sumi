@@ -322,7 +322,8 @@ impl App {
             }
         }
         let scroll = self
-            .active_custom
+            .tool
+            .custom()
             .and_then(|i| {
                 let target = actions().len() + i;
                 sections

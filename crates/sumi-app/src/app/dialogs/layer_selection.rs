@@ -10,7 +10,7 @@ use crate::ui::widgets;
 
 impl App {
     pub(super) fn grow_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut d) = self.grow_dlg.take() else {
+        let Some(mut d) = self.doc.grow_dlg.take() else {
             return;
         };
         let m = self.metrics;
@@ -116,13 +116,13 @@ impl App {
             }
             Some(Answer::Ok) => self.grow_selection(d.pixels, d.grow),
             Some(Answer::Cancel) => {}
-            None => self.grow_dlg = Some(d),
+            None => self.doc.grow_dlg = Some(d),
         }
     }
 
     pub fn open_layer_props(&mut self, id: LayerId) {
-        if let Ok(l) = self.editor.document().layer(id) {
-            self.layer_ui.props = Some(crate::layers::LayerProperties {
+        if let Ok(l) = self.doc.editor.document().layer(id) {
+            self.doc.layer_ui.props = Some(crate::layers::LayerProperties {
                 id,
                 name: l.props.name.clone(),
                 symmetry: l.symm.as_ref().map(|r| (r.divisions, r.mirror)),
@@ -131,7 +131,7 @@ impl App {
     }
 
     pub(super) fn layer_props_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut props) = self.layer_ui.props.take() else {
+        let Some(mut props) = self.doc.layer_ui.props.take() else {
             return;
         };
         let editable = self.ruler_editable(props.id, false);
@@ -220,6 +220,7 @@ impl App {
                     let n = props.name.trim();
                     if !n.is_empty()
                         && self
+                            .doc
                             .editor
                             .document()
                             .layer(id)
@@ -228,7 +229,7 @@ impl App {
                         self.rename_layer(id, n.to_owned());
                     }
                     if let Some((divisions, mirror)) = props.symmetry
-                        && let Ok(layer) = self.editor.document().layer(id)
+                        && let Ok(layer) = self.doc.editor.document().layer(id)
                         && let Some(r) = layer.symm.as_deref()
                         && (r.divisions != divisions || r.mirror != mirror)
                         && self.ruler_editable(id, false)
@@ -240,7 +241,7 @@ impl App {
                     }
                 }
             }
-            None => self.layer_ui.props = Some(props),
+            None => self.doc.layer_ui.props = Some(props),
         }
     }
 }

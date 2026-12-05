@@ -80,7 +80,7 @@ pub(super) fn close_all_views(s: &mut Vec<Step>) {
         check(
             "batch close advances to the last view of a dirty canvas",
             app.doc_count() + 1 == count
-                && app.editor.document().width == 19
+                && app.doc.editor.document().width == 19
                 && matches!(app.unsaved, Some(Pending::CloseAllViews)),
             app.doc_count(),
         );
@@ -90,7 +90,7 @@ pub(super) fn close_all_views(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         check(
             "cancel stops batch close at the unsaved canvas",
-            app.modified() && app.editor.document().width == 19 && app.unsaved.is_none(),
+            app.modified() && app.doc.editor.document().width == 19 && app.unsaved.is_none(),
             app.doc_count(),
         );
         app.run_act(Act::CloseAllViews, ctx);
@@ -103,7 +103,7 @@ pub(super) fn close_all_views(s: &mut Vec<Step>) {
             app.doc_count() == 1
                 && app.reference_views.is_empty()
                 && !app.modified()
-                && app.editor.document().width == 1600
+                && app.doc.editor.document().width == 1600
                 && app.unsaved.is_none(),
             app.doc_count(),
         );
@@ -392,7 +392,7 @@ pub(super) fn canvas_background_color(s: &mut Vec<Step>) {
     s.push(Step::Events(vec![Event::Text("192A3B".into())]));
     s.push(Step::Keys(vec![(Key::Enter, Modifiers::NONE)]));
     s.push(Step::Context(|app, ctx| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let bg = doc.canvas_background();
         check(
             "custom canvas colour preserves transparent mode",
@@ -404,15 +404,15 @@ pub(super) fn canvas_background_color(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "opaque custom paper uses the saved colour",
-            app.editor.document().background == Some(PAPER),
+            app.doc.editor.document().background == Some(PAPER),
             "custom paper",
         );
         app.undo();
         check(
             "undo restores transparent paper and its RGB",
-            app.editor.document().canvas_background().mode == 0x40
-                && app.editor.document().background.is_none()
-                && app.editor.document().canvas_background().color == PAPER,
+            app.doc.editor.document().canvas_background().mode == 0x40
+                && app.doc.editor.document().background.is_none()
+                && app.doc.editor.document().canvas_background().color == PAPER,
             "document undo",
         );
         app.undo();
@@ -525,7 +525,7 @@ pub(super) fn scratchpad(s: &mut Vec<Step>) {
         app.color = Color([220, 35, 65]);
         stash("pad_canvas_size", app.brush().size);
         app.apply(Command::Stroke {
-            layer: app.active_layer,
+            layer: app.doc.active_layer,
             brush: ToolKind::Pencil.preset(),
             points: vec![StrokePoint {
                 x: 20.0,
@@ -536,8 +536,8 @@ pub(super) fn scratchpad(s: &mut Vec<Step>) {
             target: Target::Pixels,
             symmetry: None,
         });
-        stash("pad_doc_state", app.editor.state_id() as f32);
-        stash("pad_doc_history", app.editor.history_memory() as f32);
+        stash("pad_doc_state", app.doc.editor.state_id() as f32);
+        stash("pad_doc_history", app.doc.editor.history_memory() as f32);
         app.scratch_pad.clear();
     }));
     s.push(Step::Wait);
@@ -565,10 +565,10 @@ pub(super) fn scratchpad(s: &mut Vec<Step>) {
         );
         check(
             "scratch pad leaves document history alone",
-            app.editor.state_id() as f32 == stashed("pad_doc_state")
-                && app.editor.history_memory() as f32 == stashed("pad_doc_history")
-                && app.editor.can_undo()
-                && !app.editor.can_redo(),
+            app.doc.editor.state_id() as f32 == stashed("pad_doc_state")
+                && app.doc.editor.history_memory() as f32 == stashed("pad_doc_history")
+                && app.doc.editor.can_undo()
+                && !app.doc.editor.can_redo(),
             "state and history unchanged",
         );
         let narrow = (15..46)
@@ -677,8 +677,8 @@ pub(super) fn scratchpad(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "Ctrl+Z still undoes document",
-            !app.editor.can_undo()
-                && app.editor.can_redo()
+            !app.doc.editor.can_undo()
+                && app.doc.editor.can_redo()
                 && app.scratch_pad.pick(pos2(55.0, 30.0)) != Some(Color::WHITE),
             "pad unchanged",
         );
@@ -768,10 +768,10 @@ pub(super) static REFERENCE_SNAPSHOT: Mutex<Option<ReferenceSnapshot>> = Mutex::
 pub(super) fn reference_images(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         *REFERENCE_SNAPSHOT.lock().unwrap() = Some(ReferenceSnapshot {
-            pixels: app.editor.document().render_rgba8(),
-            state: app.editor.state_id(),
-            undo: app.editor.undo_label().map(str::to_owned),
-            redo: app.editor.redo_label().map(str::to_owned),
+            pixels: app.doc.editor.document().render_rgba8(),
+            state: app.doc.editor.state_id(),
+            undo: app.doc.editor.undo_label().map(str::to_owned),
+            redo: app.doc.editor.redo_label().map(str::to_owned),
             color: app.color,
             transparent: app.transparent_paint,
             documents: app.doc_count(),
@@ -903,10 +903,10 @@ pub(super) fn reference_images(s: &mut Vec<Step>) {
         let snapshot = REFERENCE_SNAPSHOT.lock().unwrap().take().unwrap();
         check(
             "reference images never change the document or its history",
-            app.editor.document().render_rgba8() == snapshot.pixels
-                && app.editor.state_id() == snapshot.state
-                && app.editor.undo_label() == snapshot.undo.as_deref()
-                && app.editor.redo_label() == snapshot.redo.as_deref()
+            app.doc.editor.document().render_rgba8() == snapshot.pixels
+                && app.doc.editor.state_id() == snapshot.state
+                && app.doc.editor.undo_label() == snapshot.undo.as_deref()
+                && app.doc.editor.redo_label() == snapshot.redo.as_deref()
                 && app.doc_count() == snapshot.documents,
             "",
         );
@@ -938,7 +938,7 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
         reference.needs_fit = false;
         reference.view.zoom = 2.0;
         reference.view.offset = egui::vec2(24.0, 18.0);
-        stash("floating_doc_state", app.editor.state_id() as f32);
+        stash("floating_doc_state", app.doc.editor.state_id() as f32);
     }));
     s.push(Step::ViewPen(vec![PenEvent::Down(pos2(35.0, 40.0), 0.2)]));
     s.push(Step::ViewPen(vec![PenEvent::Move(pos2(55.0, 40.0), 0.2)]));
@@ -950,7 +950,7 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "main pointer cannot finish floating stroke",
-            app.busy() && app.editor.state_id() as f32 == stashed("floating_doc_state"),
+            app.busy() && app.doc.editor.state_id() as f32 == stashed("floating_doc_state"),
             "stroke still uncommitted",
         );
         app.selftest_reference_preview();
@@ -961,7 +961,12 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
     ]));
     s.push(Step::ViewPen(vec![PenEvent::Up(pos2(135.0, 40.0))]));
     s.push(Step::Do(|app| {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "floating pen paints at its own canvas coordinates",
             layer.pixel(40, 40)[3] > 0.0 && layer.pixel(125, 40)[3] > 0.0,
@@ -990,11 +995,12 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "floating shortcut undoes shared stroke",
-            app.editor.state_id() as f32 == stashed("floating_doc_state")
+            app.doc.editor.state_id() as f32 == stashed("floating_doc_state")
                 && app
+                    .doc
                     .editor
                     .document()
-                    .layer(app.active_layer)
+                    .layer(app.doc.active_layer)
                     .unwrap()
                     .pixel(125, 40)[3]
                     == 0.0,
@@ -1016,9 +1022,10 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
         );
         stash(
             "floating_eraser_before",
-            app.editor
+            app.doc
+                .editor
                 .document()
-                .layer(app.active_layer)
+                .layer(app.doc.active_layer)
                 .unwrap()
                 .pixel(125, 40)[3],
         );
@@ -1029,9 +1036,10 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
     s.push(Step::ViewPen(vec![PenEvent::Up(pos2(125.0, 40.0))]));
     s.push(Step::Do(|app| {
         let alpha = app
+            .doc
             .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .unwrap()
             .pixel(125, 40)[3];
         check(
@@ -1046,9 +1054,10 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
     s.push(Step::Pen(vec![PenEvent::Up(pos2(125.0, 40.0))]));
     s.push(Step::Do(|app| {
         let alpha = app
+            .doc
             .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .unwrap()
             .pixel(125, 40)[3];
         check(
@@ -1065,15 +1074,15 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "floating rectangle changes shared selection",
-            app.editor.document().selection().get(40, 40) > 0.0
-                && app.editor.document().selection().get(125, 40) == 0.0,
+            app.doc.editor.document().selection().get(40, 40) > 0.0
+                && app.doc.editor.document().selection().get(125, 40) == 0.0,
             "",
         );
         app.undo();
         app.undo();
         check(
             "main undo restores floating document",
-            app.editor.state_id() as f32 == stashed("floating_doc_state"),
+            app.doc.editor.state_id() as f32 == stashed("floating_doc_state"),
             "",
         );
         app.set_canvas_tool(CanvasTool::Lasso);
@@ -1088,14 +1097,14 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "idle polygon continues across canvas views",
-            app.editor.document().selection().get(65, 80) > 0.0
-                && app.editor.document().selection().get(35, 100) == 0.0,
+            app.doc.editor.document().selection().get(65, 80) > 0.0
+                && app.doc.editor.document().selection().get(35, 100) == 0.0,
             "corners use each view's geometry",
         );
         app.undo();
         app.set_brush_tool(ToolKind::Pencil);
         app.new_document(256, 192, false);
-        stash("floating_inactive_state", app.editor.state_id() as f32);
+        stash("floating_inactive_state", app.doc.editor.state_id() as f32);
     }));
     s.push(Step::ViewPen(vec![PenEvent::Down(pos2(70.0, 60.0), 1.0)]));
     s.push(Step::ViewPen(vec![PenEvent::Move(pos2(110.0, 60.0), 1.0)]));
@@ -1103,7 +1112,7 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "inactive floating view cannot paint either document",
-            app.editor.state_id() as f32 == stashed("floating_inactive_state")
+            app.doc.editor.state_id() as f32 == stashed("floating_inactive_state")
                 && app
                     .document_render_source(app.reference_views[0].document)
                     .0
@@ -1117,7 +1126,7 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
     for grid in [false, true] {
         s.push(Step::Do(if grid {
             |app| {
-                let raster = app.editor.document().layers[0].id;
+                let raster = app.doc.editor.document().layers[0].id;
                 app.apply(Command::AddGridLayer {
                     name: None,
                     above: Some(raster),
@@ -1133,7 +1142,7 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
             }
         } else {
             |app| {
-                let raster = app.editor.document().layers[0].id;
+                let raster = app.doc.editor.document().layers[0].id;
                 let mut ruler = sumi_core::persruler::PerspectiveRuler::new(1, [70., 60.], 30.);
                 ruler.detect = [2, 0];
                 app.apply(Command::AddPerspectiveRulerLayer {
@@ -1151,7 +1160,7 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
         s.push(Step::ViewPen(vec![PenEvent::Move(pos2(110., 100.), 1.)]));
         s.push(Step::ViewPen(vec![PenEvent::Up(pos2(110., 100.))]));
         s.push(Step::Do(|app| {
-            let doc = app.editor.document();
+            let doc = app.doc.editor.document();
             let layer = &doc.layers[0];
             check(
                 if doc.walk().iter().any(|l| l.grid.is_some()) {
@@ -1164,7 +1173,7 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
             );
             app.undo();
             app.undo();
-            app.set_active(app.editor.document().layers[0].id, false);
+            app.set_active(app.doc.editor.document().layers[0].id, false);
         }));
     }
     s.push(Step::ViewPen(vec![PenEvent::Down(pos2(70.0, 60.0), 1.0)]));
@@ -1182,9 +1191,10 @@ pub(super) fn floating_views(s: &mut Vec<Step>) {
             "closing floating canvas releases its stroke",
             !app.busy()
                 && app
+                    .doc
                     .editor
                     .document()
-                    .layer(app.active_layer)
+                    .layer(app.doc.active_layer)
                     .unwrap()
                     .pixel(90, 60)[3]
                     > 0.0,

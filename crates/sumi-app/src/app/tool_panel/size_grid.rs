@@ -13,7 +13,7 @@ use eframe::egui::{Color32, Id, Rect, Sense, Ui, pos2};
 pub(super) const MULTS: [f32; 7] = [0.1, 0.5, 1.0, 5.0, 10.0, 20.0, 50.0];
 
 impl App {
-    fn size_cell_height(&self) -> f32 {
+    pub(crate) fn size_cell_height(&self) -> f32 {
         // SAI switches list presentation. Its compact row height is unconfirmed;
         // sumi uses GrazySAI's 24 px numeric rows and the measured 35 px dot rows.
         let height = if self.ui_cfg.size_numbers_only {
@@ -24,13 +24,26 @@ impl App {
         (height * self.metrics.scale).round()
     }
 
-    pub(super) fn min_size_grid_height(&self) -> f32 {
+    pub(crate) fn min_size_grid_height(&self) -> f32 {
         let rows = if self.ui_cfg.size_numbers_only {
             4.0
         } else {
             3.0
         };
         rows * self.size_cell_height() + 4.0
+    }
+
+    /// The size list's height above the brush settings: as dragged with
+    /// its splitter, at least one row, by default
+    /// [`Self::min_size_grid_height`].
+    pub(crate) fn top_size_list_height(&self) -> f32 {
+        let s = self.metrics.scale;
+        let h = self.ui_cfg.size_list_height;
+        if !h.is_finite() || h <= 0.0 {
+            return self.min_size_grid_height();
+        }
+        let one_row = self.size_cell_height() + 4.0;
+        (h * s).round().clamp(one_row, (600.0 * s).round())
     }
 
     pub(super) fn size_grid(&mut self, ui: &mut Ui, grid: Rect) {
@@ -146,14 +159,19 @@ impl App {
                     .clicked()
             {
                 self.brush_mut().size = *v;
-                let mult = self.tool_ui.mult.get(&self.tool).copied().unwrap_or(1.0);
+                let mult = self
+                    .tool_ui
+                    .mult
+                    .get(&self.tool.brush())
+                    .copied()
+                    .unwrap_or(1.0);
                 if *v > 100.0 * mult {
                     let fit = MULTS
                         .iter()
                         .copied()
                         .find(|mm| *v <= 100.0 * mm)
                         .unwrap_or(10.0);
-                    self.tool_ui.mult.insert(self.tool, fit);
+                    self.tool_ui.mult.insert(self.tool.brush(), fit);
                 }
             }
         }

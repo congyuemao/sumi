@@ -17,7 +17,7 @@ impl App {
     /// Settings of the current tool (a custom tool's own when one is
     /// picked).
     pub fn brush(&self) -> &BrushParams {
-        if let Some(e) = self.sel_pen {
+        if let Some(e) = self.tool.selection_pen() {
             if let Some(c) = self.active_source().and_then(|i| self.custom_tools.get(i))
                 && matches!(c.role, Some(tools_store::ToolRole::SelectionPen { eraser }) if eraser == e)
             {
@@ -34,7 +34,7 @@ impl App {
             .filter(|c| c.pen.is_none())
         {
             Some(c) => &c.params,
-            None => &self.brushes[Self::tool_index(self.tool)],
+            None => &self.brushes[Self::tool_index(self.tool.brush())],
         }
     }
 
@@ -47,7 +47,7 @@ impl App {
     pub fn tool_slot(&self) -> tools_store::ToolSlot {
         use tools_store::ToolRole;
         let source_slot = |i: usize| ToolSlot::Custom(self.custom_tools[i].uid);
-        if let Some(e) = self.sel_pen {
+        if let Some(e) = self.tool.selection_pen() {
             let custom = self.active_source().filter(|&i| {
                 self.custom_tools.get(i).is_some_and(
                     |c| matches!(c.role, Some(ToolRole::SelectionPen { eraser }) if eraser == e),
@@ -62,7 +62,7 @@ impl App {
         }
         self.active_source()
             .filter(|&i| self.custom_tools.get(i).is_some_and(|c| c.pen.is_none()))
-            .map_or(ToolSlot::Brush(self.tool), source_slot)
+            .map_or(ToolSlot::Brush(self.tool.brush()), source_slot)
     }
 
     /// What 记录工具的当前设置 kept for the current tool.
@@ -152,7 +152,7 @@ impl App {
         }
         match self.tool_slot() {
             ToolSlot::Brush(_) | ToolSlot::Custom(_)
-                if self.sel_pen.is_none() && !self.pen_active() =>
+                if self.tool.selection_pen().is_none() && !self.pen_active() =>
             {
                 Some(self.brush().tool.basic_preset())
             }
@@ -200,7 +200,7 @@ impl App {
                 self.recalls.remove(&slot);
             }
         }
-        if let Some(e) = self.sel_pen {
+        if let Some(e) = self.tool.selection_pen() {
             if let Some(i) = self.active_source().filter(|&i| self.custom_tools.get(i).is_some_and(|c|
                 matches!(c.role, Some(tools_store::ToolRole::SelectionPen { eraser }) if eraser == e)))
             {
@@ -217,34 +217,65 @@ impl App {
         {
             return &mut self.custom_tools[i].params;
         }
-        self.brush_for_mut(self.tool)
+        self.brush_for_mut(self.tool.brush())
     }
 
     pub fn brush_for_mut(&mut self, tool: ToolKind) -> &mut BrushParams {
         &mut self.brushes[Self::tool_index(tool)]
     }
 
+    /// What every tool switch does before the new tool takes over.
+    pub(super) fn leave_tool(&mut self) {
+        self.finish_text(true);
+        // A lasso polygon left open would keep catching the next tool's clicks.
+        if self.doc.sel_drag.as_ref().is_some_and(|d| d.polygon) {
+            self.doc.sel_drag = None;
+        }
+    }
+
     /// Pick a brush tool (leaves the move / selection tools).
     pub fn set_brush_tool(&mut self, tool: ToolKind) {
-        self.finish_text(true);
-        // A lasso polygon left open would keep catching the brush's clicks.
-        if self.sel_drag.as_ref().is_some_and(|d| d.polygon) {
-            self.sel_drag = None;
-        }
-        self.tool = tool;
-        self.sel_pen = None;
-        self.active_custom = None;
-        self.canvas_tool = None;
+        self.leave_tool();
+        self.tool.pick_brush(tool);
     }
 
     /// Pick a move / selection tool.
     pub fn set_canvas_tool(&mut self, tool: CanvasTool) {
-        self.finish_text(true);
-        self.active_custom = None;
-        if self.sel_drag.as_ref().is_some_and(|d| d.polygon) {
-            self.sel_drag = None;
+        self.leave_tool();
+        self.tool.pick_canvas(tool);
+    }
+
+    /// Pick 选区笔 (`eraser` false) or 选区擦 (true), from the tool panel or
+    /// a shortcut.
+    pub fn select_selection_pen(&mut self, eraser: bool) {
+        self.leave_tool();
+        self.tool.pick_selection_pen(eraser);
+        // SAI's Ver.1 linework cells share the factory raster selection tools.
+        if self.pen_layer().is_some()
+            && self.pen.tab == 2
+            && !self.shape_layer()
+            && let Some(i) = self.ver1_selection_tool(eraser)
+        {
+            let raster_set = self.tool_ui.set;
+            self.select_custom(i);
+            self.tool_ui.set = raster_set;
         }
-        self.canvas_tool = Some(tool);
+    }
+
+    /// The current choice, to come back to later.
+    pub(super) fn save_tool(&self) -> SavedTool {
+        self.tool.save(self.active_uid())
+    }
+
+    /// Bring back a choice from [`App::save_tool`] (its custom tool by uid).
+    pub(super) fn restore_tool(&mut self, saved: SavedTool) {
+        let custom = saved.custom_uid.and_then(|uid| self.custom_index(uid));
+        self.tool.restore(saved, custom);
+    }
+
+    /// Stop pointing at a custom tool, keeping the rest of the choice.
+    pub(crate) fn forget_custom_tool(&mut self) {
+        self.tool.set_custom(None);
     }
 
     /// Resolve the window's live second scatter color for a stroke or a shared tool.
@@ -274,18 +305,26 @@ impl App {
         }
     }
 
-    /// What painting changes now: the active layer's mask when it has one
-    /// and the mask was clicked, otherwise its pixels.
+    /// What painting changes now: the selection with a selection pen,
+    /// otherwise [`App::layer_target`].
     pub fn edit_target(&self) -> Target {
-        if self.sel_pen.is_some() {
+        if self.tool.selection_pen().is_some() {
             return Target::Selection;
         }
+        self.layer_target()
+    }
+
+    /// The active layer's mask when it has one and the mask was clicked,
+    /// otherwise its pixels. 清除图层 and 填充 act on this whatever the
+    /// current tool.
+    pub fn layer_target(&self) -> Target {
         let has_mask = self
+            .doc
             .editor
             .document()
-            .layer(self.active_layer)
+            .layer(self.doc.active_layer)
             .is_ok_and(|l| l.mask.is_some());
-        if self.edit_mask && has_mask {
+        if self.doc.edit_mask && has_mask {
             Target::Mask
         } else {
             Target::Pixels
@@ -293,9 +332,9 @@ impl App {
     }
 
     pub(super) fn clear_foreign_custom_tool(&mut self) {
-        if self.active_custom.is_some() && self.active_source().is_none() {
+        if self.tool.custom().is_some() && self.active_source().is_none() {
             match self.grid_category() {
-                tools_store::ToolCategory::Raster => self.set_brush_tool(self.tool),
+                tools_store::ToolCategory::Raster => self.set_brush_tool(self.tool.brush()),
                 category => {
                     if category == tools_store::ToolCategory::Pen {
                         self.pen.tab = 0;
@@ -308,14 +347,14 @@ impl App {
 
     /// Make `id` the active layer, painting on its pixels or its mask.
     pub fn set_active(&mut self, id: LayerId, mask: bool) {
-        if self.active_layer != id || self.edit_mask != mask {
+        if self.doc.active_layer != id || self.doc.edit_mask != mask {
             self.finish_text(true);
         }
-        if self.active_layer != id {
-            self.rename_buf = None;
+        if self.doc.active_layer != id {
+            self.doc.rename_buf = None;
         }
-        self.active_layer = id;
-        self.edit_mask = mask;
+        self.doc.active_layer = id;
+        self.doc.edit_mask = mask;
         self.clear_foreign_custom_tool();
     }
 }

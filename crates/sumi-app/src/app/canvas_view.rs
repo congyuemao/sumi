@@ -51,11 +51,11 @@ pub(super) fn redraw_preview_tiles(
 /// What moving pixels, a transform or a pending gradient shows on one layer
 /// (taking the fields, so the textures can be borrowed beside it).
 pub(super) fn layer_preview<'a>(
-    move_drag: &'a Option<MoveDrag>,
+    move_drag: Option<&'a MoveDrag>,
     transform: &'a Option<Transform>,
     grad: &'a Option<gradient::GradDrag>,
 ) -> Option<StrokePreview<'a>> {
-    let d = move_drag.as_ref().and_then(|d| d.preview.as_ref());
+    let d = move_drag.and_then(|d| d.preview.as_ref());
     let t = transform.as_ref().and_then(|t| t.preview.as_ref());
     let g = grad.as_ref().and_then(|g| g.preview());
     d.or(t).or(g).map(|p| p.as_stroke_preview())
@@ -64,7 +64,7 @@ pub(super) fn layer_preview<'a>(
 impl App {
     /// The canvas textures (for the self-test).
     pub(crate) fn canvas_tiles(&self) -> &crate::canvas::TileTextures {
-        &self.tiles
+        &self.doc.tiles
     }
 
     pub(crate) fn selftest_display_pixels(&self, label: &str, expect_gpu: bool) {
@@ -80,21 +80,29 @@ impl App {
         let shown = if self.gpu_display.active {
             &self.gpu_display.pixels
         } else {
-            &self.tiles.pixels
+            &self.doc.tiles.pixels
         };
         // what the canvas shows on one layer: a stroke, moved or
         // transformed pixels, a gradient
         let preview = self
-            .stroke
-            .as_ref()
+            .doc
+            .drag
+            .stroke()
             .map(|s| s.builder.preview(s.layer))
-            .or_else(|| layer_preview(&self.move_drag, &self.transform, &self.grad));
+            .or_else(|| {
+                layer_preview(
+                    self.doc.drag.move_drag(),
+                    &self.doc.transform,
+                    &self.doc.grad,
+                )
+            });
         let mut keys: Vec<_> = shown.keys().copied().collect();
         keys.sort_unstable();
-        let expected = self
-            .editor
-            .document()
-            .render_tiles_premul8(&keys, preview.as_ref(), None);
+        let expected =
+            self.doc
+                .editor
+                .document()
+                .render_tiles_premul8(&keys, preview.as_ref(), None);
         let delta = keys
             .iter()
             .zip(expected)
@@ -118,7 +126,7 @@ impl App {
         if self.ui_cfg.reset_view_fit {
             self.request_fit();
         } else {
-            let doc = self.editor.document();
+            let doc = self.doc.editor.document();
             self.view.center_on(
                 self.canvas_area,
                 egui::pos2(doc.width as f32 / 2.0, doc.height as f32 / 2.0),
@@ -141,22 +149,22 @@ impl App {
     /// Recompute the move / transform previews when they are out of date
     /// (throttled for large areas) and show them.
     pub(super) fn update_previews(&mut self, ctx: &egui::Context) {
-        let state = self.editor.state_id();
-        if self.stroke.is_none()
-            && self.move_drag.is_none()
-            && self.transform.is_none()
-            && self.grad.is_none()
+        let state = self.doc.editor.state_id();
+        if self.doc.drag.stroke().is_none()
+            && self.doc.drag.move_drag().is_none()
+            && self.doc.transform.is_none()
+            && self.doc.grad.is_none()
         {
             // nothing previewed on one layer: free the kept composites,
             // unless a layer's opacity slider is being dragged
             if ctx.input(|i| i.pointer.any_down()) {
-                self.tiles.drop_stale_cache(state);
+                self.doc.tiles.drop_stale_cache(state);
             } else {
-                self.tiles.end_stroke();
+                self.doc.tiles.end_stroke();
             }
         }
-        let doc = self.editor.document();
-        if let Some(d) = self.move_drag.as_mut()
+        let doc = self.doc.editor.document();
+        if let Some(d) = self.doc.drag.move_drag_mut()
             && d.offset != d.shown
         {
             if d.throttle.ready() {
@@ -182,8 +190,8 @@ impl App {
                     ctx,
                     doc,
                     layer,
-                    &mut self.stale_tiles,
-                    &mut self.tiles,
+                    &mut self.doc.stale_tiles,
+                    &mut self.doc.tiles,
                     &mut self.gpu_display,
                     keys,
                 );
@@ -192,15 +200,16 @@ impl App {
             }
         }
         let layer = self
+            .doc
             .transform
             .as_ref()
-            .map_or(self.active_layer, |t| t.layer);
+            .map_or(self.doc.active_layer, |t| t.layer);
         let mut redraw_preview_tiles =
             |tiles: &mut TileTextures, gpu: &mut crate::gpu_display::GpuDisplay, keys| {
-                redraw_preview_tiles(ctx, doc, layer, &mut self.stale_tiles, tiles, gpu, keys);
+                redraw_preview_tiles(ctx, doc, layer, &mut self.doc.stale_tiles, tiles, gpu, keys);
             };
         let level = sumi_core::transform::drag::level_for_zoom(self.view.zoom);
-        if let Some(t) = self.transform.as_mut() {
+        if let Some(t) = self.doc.transform.as_mut() {
             let dragging = t.drag.is_some();
             let g = &self.tool_gestures;
             let layer = t.layer;
@@ -261,7 +270,7 @@ impl App {
                     if !drag && t.worker.as_ref().is_some_and(|w| !w.busy()) {
                         t.still_pending = false;
                     }
-                    redraw_preview_tiles(&mut self.tiles, &mut self.gpu_display, keys);
+                    redraw_preview_tiles(&mut self.doc.tiles, &mut self.gpu_display, keys);
                 }
                 return;
             }
@@ -299,7 +308,7 @@ impl App {
                     t.preview = p;
                     t.dirty = false;
                     t.preview_fast = dragging;
-                    redraw_preview_tiles(&mut self.tiles, &mut self.gpu_display, keys);
+                    redraw_preview_tiles(&mut self.doc.tiles, &mut self.gpu_display, keys);
                 } else {
                     ctx.request_repaint();
                 }
@@ -314,27 +323,33 @@ impl App {
 
     fn sync_visible_textures(&mut self, ctx: &egui::Context, clip: Rect) {
         let dirty = self
+            .doc
             .tiles
-            .invalidate_document(&mut self.editor, &mut self.stale_tiles);
+            .invalidate_document(&mut self.doc.editor, &mut self.doc.stale_tiles);
         self.gpu_display.invalidate(&dirty);
         if ctx.viewport_id() == egui::ViewportId::ROOT {
             let region = crate::canvas::ViewRegion::clipped(
-                self.editor.document(),
+                self.doc.editor.document(),
                 self.canvas_area,
                 clip,
                 &self.view,
                 ctx.pixels_per_point(),
             );
             // restored windows of this canvas keep their tiles too
-            self.tiles.track_main_views(region, &self.extra_regions);
+            self.doc.tiles.track_main_views(region, &self.extra_regions);
         }
-        let preview = layer_preview(&self.move_drag, &self.transform, &self.grad).is_some();
-        let dragging = self.move_drag.is_some()
-            || self.grad.as_ref().is_some_and(|g| g.dragging)
+        let preview = layer_preview(
+            self.doc.drag.move_drag(),
+            &self.doc.transform,
+            &self.doc.grad,
+        )
+        .is_some();
+        let dragging = self.doc.drag.move_drag().is_some()
+            || self.doc.grad.as_ref().is_some_and(|g| g.dragging)
             || ctx.input(|i| i.pointer.any_down());
-        let busy = throttle_aux_refresh(self.transform.as_ref(), dragging);
+        let busy = throttle_aux_refresh(self.doc.transform.as_ref(), dragging);
         let work = crate::gpu_display::Work::of(preview);
-        self.tiles.defer_navigator = self.ui_cfg.show_navigator
+        self.doc.tiles.defer_navigator = self.ui_cfg.show_navigator
             && self.ui_cfg.rendering != crate::ui::config::Rendering::Cpu
             && !self.gpu_display.aux_refresh_due(busy, work);
         if self.ui_cfg.rendering == crate::ui::config::Rendering::Cpu
@@ -342,11 +357,13 @@ impl App {
         {
             self.refresh_cpu_tiles(ctx, clip);
         }
-        if self.editor.take_selection_dirty() {
-            self.ants.invalidate(self.editor.document().selection_arc());
+        if self.doc.editor.take_selection_dirty() {
+            self.doc
+                .ants
+                .invalidate(self.doc.editor.document().selection_arc());
             ctx.request_repaint();
         }
-        if self.ants.poll() {
+        if self.doc.ants.poll() {
             ctx.request_repaint_after(Duration::from_millis(30));
         }
     }
@@ -354,11 +371,15 @@ impl App {
     /// Bring the CPU tiles up to date (timed for "自动").
     fn refresh_cpu_tiles(&mut self, ctx: &egui::Context, clip: Rect) {
         let preview = super::navigator::display_preview(
-            self.stroke.as_ref(),
+            self.doc.drag.stroke(),
             self.filter.as_ref(),
-            layer_preview(&self.move_drag, &self.transform, &self.grad),
+            layer_preview(
+                self.doc.drag.move_drag(),
+                &self.doc.transform,
+                &self.doc.grad,
+            ),
         );
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let region = crate::canvas::ViewRegion::clipped(
             doc,
             self.canvas_area,
@@ -371,10 +392,10 @@ impl App {
         } else {
             &[]
         };
-        let tiles = self.tiles.ensure_views(
+        let tiles = self.doc.tiles.ensure_views(
             ctx,
-            self.editor.document(),
-            self.editor.state_id(),
+            self.doc.editor.document(),
+            self.doc.editor.state_id(),
             preview.as_ref(),
             region,
             extra,
@@ -403,7 +424,10 @@ impl App {
             self.needs_fit = true;
         }
         self.last_area_size = area.size();
-        let doc_size = (self.editor.document().width, self.editor.document().height);
+        let doc_size = (
+            self.doc.editor.document().width,
+            self.doc.editor.document().height,
+        );
         if doc_size != self.last_doc_size {
             // canvas rotated or resized
             self.last_doc_size = doc_size;
@@ -429,11 +453,13 @@ impl App {
         };
         self.sync_visible_textures(ui.ctx(), clip);
         self.canvas_input(ui, area, &resp, true);
-        let owns_input = self.canvas_gesture == Some(ui.ctx().viewport_id());
-        if owns_input && resp.double_clicked() && self.transform.is_some() {
+        let owns_input = self.doc.canvas_gesture == Some(ui.ctx().viewport_id());
+        if owns_input && resp.double_clicked() && self.doc.transform.is_some() {
             self.finish_transform(true);
         }
-        if owns_input && resp.double_clicked() && self.sel_drag.as_ref().is_some_and(|d| d.polygon)
+        if owns_input
+            && resp.double_clicked()
+            && self.doc.sel_drag.as_ref().is_some_and(|d| d.polygon)
         {
             self.finish_selection();
         }
@@ -441,22 +467,35 @@ impl App {
         self.update_gradient_preview(ui.ctx());
         // Up to date after the previews marked their tiles: just refreshed
         // for the navigator, or e.g. panning over a canvas drawn whole.
-        self.gpu_display.cpu_current = self.tiles.is_current();
-        let preview_layer =
-            layer_preview(&self.move_drag, &self.transform, &self.grad).map(|p| p.layer);
+        self.gpu_display.cpu_current = self.doc.tiles.is_current();
+        let preview_layer = layer_preview(
+            self.doc.drag.move_drag(),
+            &self.doc.transform,
+            &self.doc.grad,
+        )
+        .map(|p| p.layer);
         self.gpu_display.kept = match preview_layer {
-            Some(layer) if self.ui_cfg.rendering != crate::ui::config::Rendering::Cpu => self
-                .tiles
-                .shared_cache(self.editor.document(), self.editor.state_id(), layer),
+            Some(layer) if self.ui_cfg.rendering != crate::ui::config::Rendering::Cpu => {
+                self.doc.tiles.shared_cache(
+                    self.doc.editor.document(),
+                    self.doc.editor.state_id(),
+                    layer,
+                )
+            }
             _ => None,
         };
         if self.views_maximized {
             self.gpu_display.prepare(
                 ui.ctx(),
-                self.editor.document(),
+                self.doc.editor.document(),
                 area,
                 &self.view,
-                layer_preview(&self.move_drag, &self.transform, &self.grad).as_ref(),
+                layer_preview(
+                    self.doc.drag.move_drag(),
+                    &self.doc.transform,
+                    &self.doc.grad,
+                )
+                .as_ref(),
                 self.filter.is_some(),
             );
         } else {
@@ -467,11 +506,11 @@ impl App {
             self.refresh_cpu_tiles(ui.ctx(), clip);
         }
         if self.gpu_display.active
-            && let Some(s) = &self.stroke
+            && let Some(s) = self.doc.drag.stroke()
         {
             let preview = s.builder.preview(s.layer);
             self.gpu_display.show_cpu_tiles(
-                &self.tiles,
+                &self.doc.tiles,
                 preview.tiles.keys().chain(preview.mask.keys()).copied(),
             );
         }
@@ -486,13 +525,14 @@ impl App {
     /// The document, selection and stroke overlays are identical in every view.
     pub(super) fn paint_canvas(&self, ui: &egui::Ui, area: Rect, main_view: bool) {
         let painter = ui.painter_at(area);
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         if main_view && self.gpu_display.active {
             let shown = self.gpu_display.shown();
-            self.tiles
+            self.doc
+                .tiles
                 .paint_with(&painter, area, &self.view, doc, shown);
         } else {
-            self.tiles.paint(&painter, area, &self.view, doc);
+            self.doc.tiles.paint(&painter, area, &self.view, doc);
         }
 
         let time = ui.input(|i| i.time);
@@ -500,20 +540,27 @@ impl App {
         // SAI clears the old outline at press for a replacement marquee.
         // Sumi keeps the committed mask until release to preserve one undo step.
         let replacing = self
+            .doc
             .sel_drag
             .as_ref()
             .is_some_and(|d| d.shape != SelShape::Lasso && d.combine == Combine::Replace);
-        if self.show_selection && !replacing && self.transform.is_none() && !self.ants.is_empty() {
-            let offset = self.move_drag.as_ref().map_or(Vec2::ZERO, |d| {
+        if self.show_selection
+            && !replacing
+            && self.doc.transform.is_none()
+            && !self.doc.ants.is_empty()
+        {
+            let offset = self.doc.drag.move_drag().map_or(Vec2::ZERO, |d| {
                 Vec2::new(d.offset.0 as f32, d.offset.1 as f32)
             });
-            self.ants.paint(&painter, area, &self.view, offset, time);
+            self.doc
+                .ants
+                .paint(&painter, area, &self.view, offset, time);
             animate = true;
         }
         if let Some(z) = &self.zoom_drag
             && z.dragging
             && z.mode == tools_store::DragZoom::Box
-            && self.canvas_gesture == Some(ui.ctx().viewport_id())
+            && self.doc.canvas_gesture == Some(ui.ctx().viewport_id())
         {
             let rect = Rect::from_two_pos(z.start, z.end);
             painter.rect_stroke(
@@ -529,33 +576,34 @@ impl App {
                 egui::StrokeKind::Inside,
             );
         }
-        if let Some(d) = &self.sel_drag {
+        if let Some(d) = &self.doc.sel_drag {
             d.paint(&painter, area, &self.view, time);
             animate = true;
         }
         self.paint_gradient_line(&painter, area, &self.view);
         if main_view {
-            if let Some(t) = &self.transform {
+            if let Some(t) = &self.doc.transform {
                 t.paint(&painter, area, &self.view);
             }
             self.paint_shape(&painter, area);
             let ctrl = ui.input(|i| i.modifiers.command);
             self.paint_guides(&painter, area, ctrl);
             // Temporarily disabling symmetry keeps the grid and perspective ruler hidden, as in SAI 2.
-            if self.editor.document().active_symmetry_ruler().is_none() {
+            if self.doc.editor.document().active_symmetry_ruler().is_none() {
                 self.paint_perspective_ruler(&painter, area);
                 self.paint_grids(&painter, area);
             }
             self.paint_pen_overlay(&painter, area, ctrl);
         }
         if let Some(st) = self
-            .stroke
-            .as_ref()
+            .doc
+            .drag
+            .stroke()
             .filter(|st| st.target == Target::Selection)
         {
             // the selection pen's stroke while it is drawn
             let w = (self.brush().size * self.view.zoom).max(1.0);
-            let color = if self.sel_pen == Some(true) {
+            let color = if self.tool.selection_pen() == Some(true) {
                 Color32::from_rgba_unmultiplied(255, 80, 80, 110)
             } else {
                 Color32::from_rgba_unmultiplied(80, 120, 255, 110)
@@ -581,7 +629,7 @@ impl App {
         let painter = ui.painter_at(area);
         if let Some(pos) = resp.hover_pos() {
             let c = self.view.to_canvas(area, pos);
-            self.cursor_canvas = Some(c);
+            self.doc.cursor_canvas = Some(c);
             // Sumi displays the confirmed cursor-info toggle beside the pointer.
             if self.show_cursor_info {
                 let text = format!("X {}   Y {}", c.x.floor() as i32, c.y.floor() as i32);
@@ -600,18 +648,18 @@ impl App {
                 painter.galley(corner, galley, Color32::BLACK);
             }
             let ctx = ui.ctx();
-            if let Some(t) = &self.transform {
+            if let Some(t) = &self.doc.transform {
                 let h = match t.drag {
                     Some((h, _)) => h,
                     None => t.hit_test(c, HANDLE_RADIUS / self.view.zoom),
                 };
                 ctx.set_cursor_icon(Transform::cursor(h));
-            } else if self.canvas_tool == Some(CanvasTool::Move)
-                || self.move_drag.is_some()
+            } else if self.tool.canvas() == Some(CanvasTool::Move)
+                || self.doc.drag.move_drag().is_some()
                 || ui.input(|i| self.canvas_modifiers(i.modifiers).command && !i.modifiers.alt)
             {
                 ctx.set_cursor_icon(egui::CursorIcon::Move);
-            } else if self.canvas_tool == Some(CanvasTool::Zoom) {
+            } else if self.tool.canvas() == Some(CanvasTool::Zoom) {
                 ctx.set_cursor_icon(
                     if self.tool_gestures.zoom_click == tools_store::ClickZoom::Out {
                         egui::CursorIcon::ZoomOut
@@ -619,13 +667,13 @@ impl App {
                         egui::CursorIcon::ZoomIn
                     },
                 );
-            } else if self.canvas_tool == Some(CanvasTool::Hand) {
+            } else if self.tool.canvas() == Some(CanvasTool::Hand) {
                 ctx.set_cursor_icon(if ui.input(|i| i.pointer.primary_down()) {
                     egui::CursorIcon::Grabbing
                 } else {
                     egui::CursorIcon::Grab
                 });
-            } else if self.canvas_tool.is_some() {
+            } else if self.tool.canvas().is_some() {
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
             } else {
                 // brush outline under the pointer (窗口 → 画笔工具显示画笔大小圆形)
@@ -662,7 +710,7 @@ impl App {
                 }
             }
         } else {
-            self.cursor_canvas = None;
+            self.doc.cursor_canvas = None;
         }
     }
 }

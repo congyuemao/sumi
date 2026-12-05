@@ -8,8 +8,8 @@
 
 use eframe::egui::{self, Color32, Id, Pos2, Sense, Ui};
 
-use super::App;
 use super::layout::Focus;
+use super::{App, DragSlot};
 use crate::canvas::View;
 use crate::i18n::tr;
 use crate::ui::icons::Icon;
@@ -60,26 +60,30 @@ impl App {
         }
         let inner = preview.shrink(3.0);
         paint::fill(&p, inner, t::CANVAS_OUTSIDE);
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let (dw, dh) = (doc.width, doc.height);
         let mut nav = View::default();
         nav.fit(inner, dw, dh);
         let clip = p.with_clip_rect(inner);
         let region = crate::canvas::ViewRegion::new(doc, inner, &nav, ui.ctx().pixels_per_point());
         let overlay = display_preview(
-            self.stroke.as_ref(),
+            self.doc.drag.stroke(),
             self.filter.as_ref(),
-            super::canvas_view::layer_preview(&self.move_drag, &self.transform, &self.grad),
+            super::canvas_view::layer_preview(
+                self.doc.drag.move_drag(),
+                &self.doc.transform,
+                &self.doc.grad,
+            ),
         );
-        self.tiles.ensure_reduced(
+        self.doc.tiles.ensure_reduced(
             ui.ctx(),
             doc,
-            self.editor.state_id(),
+            self.doc.editor.state_id(),
             overlay.as_ref(),
             region,
             None,
         );
-        self.tiles.paint_reduced(&clip, inner, &nav, doc, None);
+        self.doc.tiles.paint_reduced(&clip, inner, &nav, doc, None);
         // the view: the canvas area's corners mapped into the preview
         let area = self.canvas_area;
         if area.is_positive() && (!self.ui_cfg.hide_nav_frame || ui.rect_contains_pointer(inner)) {

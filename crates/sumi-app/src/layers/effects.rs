@@ -59,6 +59,7 @@ pub(super) fn effects(
     // the layer's paper (SAI's papertex folder); slider drags merge into
     // one undo step
     let current = app
+        .doc
         .editor
         .document()
         .layer(info.id)
@@ -171,6 +172,7 @@ pub(super) fn effects(
     // SAI: one effect per raster layer — 水彩边界 (width 1..=15, strength)
     // or 颜色二值化 (threshold); slider drags merge into one undo step
     let (fringe, binary) = app
+        .doc
         .editor
         .document()
         .layer(info.id)

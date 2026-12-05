@@ -373,7 +373,7 @@ impl App {
 
     /// Locks and visibility, as for painting.
     fn pen_editable(&mut self, layer: LayerId) -> bool {
-        let why = self.layer_edit_problem(layer, false, false, false);
+        let why = self.doc.layer_edit_problem(layer, false, false, false);
         if let Some(w) = why {
             self.status = w.into();
         }

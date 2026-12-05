@@ -72,12 +72,14 @@ fn selected_segment(
 impl App {
     pub(crate) fn has_pen_selection(&self) -> bool {
         let g = &self.pen.gestures;
-        (g.group_layer == Some(self.active_layer) && !g.group.is_empty())
-            || g.selected.is_some_and(|v| v.0 == self.active_layer)
-            || g.figure_selection.iter().any(|v| v.0 == self.active_layer)
+        (g.group_layer == Some(self.doc.active_layer) && !g.group.is_empty())
+            || g.selected.is_some_and(|v| v.0 == self.doc.active_layer)
+            || g.figure_selection
+                .iter()
+                .any(|v| v.0 == self.doc.active_layer)
             || g.pressure_selection
                 .iter()
-                .any(|v| v.layer == self.active_layer)
+                .any(|v| v.layer == self.doc.active_layer)
     }
     pub(in crate::app) fn clear_pen_selection(&mut self) {
         let g = &mut self.pen.gestures;
@@ -91,11 +93,11 @@ impl App {
         let Some(work) = self.pen_layer() else {
             return;
         };
-        let mask = self.editor.document().selection();
+        let mask = self.doc.editor.document().selection();
         let Some(bounds) = mask.bounds() else {
             return;
         };
-        let layer = self.active_layer;
+        let layer = self.doc.active_layer;
         let g = &mut self.pen.gestures;
         if g.group_layer != Some(layer) {
             g.group.clear();
@@ -140,7 +142,7 @@ impl App {
 
     /// A rectangle selects unmodified native nodes or both ends of selected spans.
     pub fn selected_pen_nodes(&self) -> Vec<NodeRef> {
-        if self.pen.gestures.group_layer != Some(self.active_layer) {
+        if self.pen.gestures.group_layer != Some(self.doc.active_layer) {
             return Vec::new();
         }
         let Some(w) = self.pen_layer() else {
@@ -172,8 +174,8 @@ impl App {
     }
 
     pub(in crate::app) fn selected_symmetric_paths(&self) -> Vec<u32> {
-        let doc = self.editor.document();
-        let Ok(layer) = doc.layer(self.active_layer) else {
+        let doc = self.doc.editor.document();
+        let Ok(layer) = doc.layer(self.doc.active_layer) else {
             return Vec::new();
         };
         let Some(work) = layer.linework.as_ref() else {
@@ -198,7 +200,7 @@ impl App {
         let paths = self.selected_symmetric_paths();
         if !self.busy() && !paths.is_empty() {
             self.apply(Command::MaterializeSymmetry {
-                layer: self.active_layer,
+                layer: self.doc.active_layer,
                 paths,
             });
         }

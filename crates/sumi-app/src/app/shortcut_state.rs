@@ -123,7 +123,7 @@ impl App {
     fn shortcut_saved(&self, kind: Kind) -> Saved {
         match kind {
             Kind::Tool => Saved::Tool(
-                (self.tool, self.active_uid(), self.canvas_tool, self.sel_pen),
+                self.save_tool(),
                 Some(self.tool_ui.set),
                 self.pen.tab,
                 super::pen::PenKind {
@@ -150,7 +150,7 @@ impl App {
             },
             Kind::IgnoreSymmetry => Saved::IgnoreSymmetry(self.ignore_symmetry),
             Kind::Modes => Saved::Modes {
-                ignore: self.ruler.ignore,
+                ignore: self.doc.ruler.ignore,
                 line: self.shortcut_state.straight_line,
             },
         }
@@ -158,7 +158,7 @@ impl App {
 
     fn restore_shortcut(&mut self, saved: Saved) {
         match saved {
-            Saved::Tool((tool, custom, canvas, selection), set, tab, pen, bucket, gradient) => {
+            Saved::Tool(saved, set, tab, pen, bucket, gradient) => {
                 self.pen.tab = tab;
                 if let Some(set) = set {
                     self.tool_ui.set = set.min(3 + self.extra_sets.len());
@@ -169,12 +169,13 @@ impl App {
                 self.gradient = gradient;
                 // Same cleanup as a normal tool switch: an open lasso polygon
                 // from the held tool must not outlive it.
-                if canvas != self.canvas_tool && self.sel_drag.as_ref().is_some_and(|d| d.polygon) {
-                    self.sel_drag = None;
+                if saved.canvas != self.tool.canvas()
+                    && self.doc.sel_drag.as_ref().is_some_and(|d| d.polygon)
+                {
+                    self.doc.sel_drag = None;
                 }
-                self.tool = tool;
-                self.active_custom = custom.and_then(|uid| self.custom_index(uid));
-                if let Some(i) = self.active_custom {
+                self.restore_tool(saved);
+                if let Some(i) = self.tool.custom() {
                     let cell = &self.custom_tools[i];
                     match cell.category() {
                         super::tools_store::ToolCategory::Shape => {}
@@ -186,8 +187,6 @@ impl App {
                         }
                     }
                 }
-                self.canvas_tool = canvas;
-                self.sel_pen = selection;
             }
             Saved::Group { index: None, .. } => {}
             Saved::Group {
@@ -222,7 +221,7 @@ impl App {
             }
             Saved::IgnoreSymmetry(ignore) => self.ignore_symmetry = ignore,
             Saved::Modes { ignore, line } => {
-                self.ruler.ignore = ignore;
+                self.doc.ruler.ignore = ignore;
                 self.shortcut_state.straight_line = line;
             }
         }
@@ -239,11 +238,8 @@ impl App {
         ctx: &egui::Context,
     ) -> bool {
         if self.mcp_running() {
-            return if Self::mcp_view_action(id) {
-                self.run_action(id, ctx)
-            } else {
-                true
-            };
+            // run_act refuses what MCP does not allow
+            return self.run_action(id, ctx);
         }
         let Some(kind) = Self::shortcut_kind(id) else {
             return self.run_action(id, ctx);
@@ -529,17 +525,17 @@ impl App {
         mods
     }
 
-    pub(super) fn shortcut_line_mode(&self) -> bool {
+    pub(crate) fn shortcut_line_mode(&self) -> bool {
         self.shortcut_state.straight_line
     }
 
     pub(super) fn toggle_shortcut_line_mode(&mut self) {
         self.shortcut_state.straight_line = !self.shortcut_state.straight_line;
-        self.ruler.ignore = false;
+        self.doc.ruler.ignore = false;
     }
 
     pub(super) fn toggle_shortcut_ignore_ruler(&mut self) {
-        self.ruler.ignore = !self.ruler.ignore;
+        self.doc.ruler.ignore = !self.doc.ruler.ignore;
         self.shortcut_state.straight_line = false;
     }
 }
@@ -606,7 +602,7 @@ impl App {
         let group = self.shortcut_saved(Kind::Group);
         let (color, background, transparent) = (self.color, self.bg_color, self.transparent_paint);
         let view = self.view;
-        let ignore = self.ruler.ignore;
+        let ignore = self.doc.ruler.ignore;
         let show_selection = self.show_selection;
         self.keymap = crate::keymap::Keymap::defaults();
         for (id, k) in [
@@ -629,7 +625,7 @@ impl App {
         release(self, &ctx, 1.5, Key::E);
         checks.push((
             "disabled tool spring keeps selection",
-            self.tool == ToolKind::Eraser,
+            self.tool.brush() == ToolKind::Eraser,
         ));
         self.ui_cfg.spring_tool = true;
         self.set_brush_tool(ToolKind::Pencil);
@@ -637,7 +633,7 @@ impl App {
         release(self, &ctx, 2.1, Key::E);
         checks.push((
             "short tool tap keeps selection",
-            self.tool == ToolKind::Eraser,
+            self.tool.brush() == ToolKind::Eraser,
         ));
         self.set_brush_tool(ToolKind::Pencil);
         press(self, &ctx, 3.0, Key::E);
@@ -648,18 +644,18 @@ impl App {
             vec![key(Key::E, true, true, Modifiers::NONE)],
             Modifiers::NONE,
         );
-        let held = self.tool == ToolKind::Eraser;
+        let held = self.tool.brush() == ToolKind::Eraser;
         release(self, &ctx, 3.3, Key::E);
         checks.push((
             "held tool restores and ignores autorepeat",
-            held && self.tool == ToolKind::Pencil,
+            held && self.tool.brush() == ToolKind::Pencil,
         ));
         self.ui_cfg.spring_min_ms = 1000;
         press(self, &ctx, 4.0, Key::E);
         release(self, &ctx, 4.4, Key::E);
         checks.push((
             "minimum hold duration changes outcome",
-            self.tool == ToolKind::Eraser,
+            self.tool.brush() == ToolKind::Eraser,
         ));
         self.set_brush_tool(ToolKind::Pencil);
         self.ui_cfg.spring_drag = true;
@@ -668,7 +664,7 @@ impl App {
         release(self, &ctx, 5.1, Key::E);
         checks.push((
             "drag makes a short hold temporary",
-            self.tool == ToolKind::Pencil,
+            self.tool.brush() == ToolKind::Pencil,
         ));
         self.ui_cfg.spring_drag = false;
         press(self, &ctx, 6.0, Key::E);
@@ -676,7 +672,7 @@ impl App {
         release(self, &ctx, 6.1, Key::E);
         checks.push((
             "disabled drag override preserves short tap",
-            self.tool == ToolKind::Eraser,
+            self.tool.brush() == ToolKind::Eraser,
         ));
         self.ui_cfg.spring_min_ms = 250;
         self.set_brush_tool(ToolKind::Pencil);
@@ -687,7 +683,7 @@ impl App {
         release(self, &ctx, 7.15, Key::E);
         checks.push((
             "repeated tool shortcut restores previous tool",
-            self.tool == ToolKind::Pencil,
+            self.tool.brush() == ToolKind::Pencil,
         ));
         self.ui_cfg.repeat_tool = false;
         press(self, &ctx, 7.3, Key::E);
@@ -696,7 +692,7 @@ impl App {
         release(self, &ctx, 7.45, Key::E);
         checks.push((
             "disabled repeated tool shortcut keeps tool",
-            self.tool == ToolKind::Eraser,
+            self.tool.brush() == ToolKind::Eraser,
         ));
 
         self.tool_ui.set = 0;
@@ -770,13 +766,13 @@ impl App {
         let mirrored = self.view.mirror;
         release(self, &ctx, 15.4, Key::H);
         checks.push(("held mirror restores view", mirrored && !self.view.mirror));
-        self.ruler.ignore = false;
+        self.doc.ruler.ignore = false;
         press(self, &ctx, 16.0, Key::F4);
-        let ignored = self.ruler.ignore;
+        let ignored = self.doc.ruler.ignore;
         release(self, &ctx, 16.4, Key::F4);
         checks.push((
             "held ruler disable restores mode",
-            ignored && !self.ruler.ignore,
+            ignored && !self.doc.ruler.ignore,
         ));
         press(self, &ctx, 17.0, Key::F5);
         let line = self.shortcut_line_mode();
@@ -837,7 +833,7 @@ impl App {
         );
         checks.push((
             "focus loss restores held tool",
-            self.tool == ToolKind::Pencil,
+            self.tool.brush() == ToolKind::Pencil,
         ));
 
         self.ui_cfg.spring_function = true;
@@ -852,7 +848,7 @@ impl App {
         self.bg_color = background;
         self.transparent_paint = transparent;
         self.view = view;
-        self.ruler.ignore = ignore;
+        self.doc.ruler.ignore = ignore;
         self.show_selection = show_selection;
         self.ui_cfg = config;
         self.keymap = keymap;

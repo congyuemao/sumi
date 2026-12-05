@@ -186,6 +186,11 @@ impl FileBookmark {
     }
 }
 
+/// The tool grid's default height at 100% scale (four rows of cells).
+pub const TOOL_GRID_HEIGHT: f32 = 135.0;
+/// The lowest tool grid: one row of 34-px cells inside its 2-px frame.
+pub const TOOL_GRID_MIN: f32 = 39.0;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UiConfig {
@@ -305,6 +310,11 @@ pub struct UiConfig {
     /// Heights at 100% scale. Zero fits the swatch grid to its default rows.
     pub swatch_height: f32,
     pub scratchpad_height: f32,
+    /// The tool grid's height at 100% scale, set with the splitter under it.
+    pub tool_grid_height: f32,
+    /// The brush size list's height at 100% scale when it is above the
+    /// brush settings (set with its splitter); zero is its default rows.
+    pub size_list_height: f32,
     #[serde(default)]
     pub recent: Vec<PathBuf>,
     /// Legacy single palette. Loading moves its cells, including holes, into the first set.
@@ -441,6 +451,8 @@ impl Default for UiConfig {
             swatch_size: SwatchSize::default(),
             swatch_height: 0.0,
             scratchpad_height: 112.0,
+            tool_grid_height: TOOL_GRID_HEIGHT,
+            size_list_height: 0.0,
             recent: Vec::new(),
             swatches: Vec::new(),
             swatch_sets: vec![SwatchSet::new(tr("色板1").into(), SwatchSize::default())],

@@ -61,9 +61,23 @@ impl App {
         let mut y = y;
         let min_grid = self.min_size_grid_height();
         if self.ui_cfg.size_list_on_top {
-            // With this preference, the brush size list appears above the settings, as in SAI 2.
-            self.size_grid(ui, r(x0, y, w, min_grid));
-            y += min_grid + (3.0 * s).round();
+            // With this preference, the brush size list appears above the
+            // settings with a splitter under it.
+            let list_h = self.top_size_list_height();
+            self.size_grid(ui, r(x0, y, w, list_h));
+            y += list_h + (3.0 * s).round();
+            let delta = widgets::splitter(
+                ui,
+                r(x0, y, w, 1.0),
+                Id::unique("sumi-size-list-resize"),
+                false,
+                &m,
+            );
+            if delta != 0.0 {
+                // top_size_list_height keeps it at one row or more
+                self.ui_cfg.size_list_height = ((list_h + delta) / s).max(1.0);
+            }
+            y += (4.0 * s).round();
         }
         if self.ui_cfg.show_brush_preview {
             let pr = r(x0, y, w, (55.0 * s).round());
@@ -655,8 +669,8 @@ impl App {
 
     pub(in crate::app) fn brush_options_enabled(&self) -> bool {
         use crate::app::pen::PenTool;
-        self.canvas_tool.is_none()
-            && self.transform.is_none()
+        self.tool.canvas().is_none()
+            && self.doc.transform.is_none()
             && self.selected_grid().is_none()
             && !(self.pen_active()
                 && matches!(

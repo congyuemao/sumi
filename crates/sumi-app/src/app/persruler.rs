@@ -81,9 +81,10 @@ pub(super) fn clip(a: Pos2, b: Pos2, ray: bool, r: Rect) -> Option<[Pos2; 2]> {
 
 impl App {
     pub(super) fn selected_perspective_ruler(&self) -> Option<&Arc<PerspectiveRuler>> {
-        self.editor
+        self.doc
+            .editor
             .document()
-            .layer(self.active_layer)
+            .layer(self.doc.active_layer)
             .ok()?
             .pers
             .as_ref()
@@ -92,7 +93,7 @@ impl App {
         if self.mcp_running() {
             return false;
         }
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let mut id = Some(id);
         while let Some(i) = id {
             let Ok(l) = doc.layer(i) else {
@@ -110,7 +111,7 @@ impl App {
     pub(super) fn perspective_context(&mut self, response: &egui::Response, area: Rect) -> bool {
         use sumi_core::persgrid::RulerPlane;
         if self.mcp_running()
-            || self.ruler.ignore
+            || self.doc.ruler.ignore
             || self.selected_symmetry_ruler().is_some()
             || response.ctx.input(|i| i.key_down(egui::Key::Space))
         {
@@ -118,8 +119,8 @@ impl App {
         }
         let grid = self.selected_grid().is_some();
         let pers = self.selected_perspective_ruler().is_some();
-        let straight = self.ruler.visible
-            && self.ruler.kind == sumi_core::ruler::Kind::Straight
+        let straight = self.doc.ruler.visible
+            && self.doc.ruler.kind == sumi_core::ruler::Kind::Straight
             && (response.context_menu_opened()
                 || response
                     .hover_pos()
@@ -136,7 +137,7 @@ impl App {
                 }
             };
             if pers {
-                let enabled = self.ruler_editable(self.active_layer, true);
+                let enabled = self.ruler_editable(self.doc.active_layer, true);
                 item(tr("重置透视尺"), enabled, Act::ResetPerspective);
             } else if grid {
                 let enabled = self.grid_plane_target().is_some();
@@ -168,7 +169,7 @@ impl App {
     }
 
     fn default_perspective_ruler(&self, points: u32) -> PerspectiveRuler {
-        let scale = self.grids.pixels_per_point.max(f32::EPSILON);
+        let scale = self.doc.grids.pixels_per_point.max(f32::EPSILON);
         let center = self.canvas_area.center();
         // Snap the center to a pixel center in the view, then in canvas space, as in SAI 2.
         let screen_center = pos2(
@@ -181,7 +182,7 @@ impl App {
     }
 
     pub(super) fn reset_perspective_ruler(&mut self) {
-        if self.busy() || !self.ruler_editable(self.active_layer, true) {
+        if self.busy() || !self.ruler_editable(self.doc.active_layer, true) {
             return;
         }
         if let Some(original) = self.selected_symmetry_ruler() {
@@ -193,14 +194,14 @@ impl App {
             ruler.divisions = defaults.divisions;
             ruler.mirror = defaults.mirror;
             self.apply(Command::SetSymmetryRuler {
-                layer: self.active_layer,
+                layer: self.doc.active_layer,
                 ruler,
             });
         } else if let Some(r) = self.selected_perspective_ruler() {
             let mut ruler = self.default_perspective_ruler(r.points);
             ruler.extra.clone_from(&r.extra);
             self.apply(Command::SetPerspectiveRuler {
-                layer: self.active_layer,
+                layer: self.doc.active_layer,
                 ruler,
             });
         }
@@ -208,6 +209,7 @@ impl App {
 
     pub(super) fn ruler_alignment(&self, axis: Axis) -> Option<([f32; 2], f32)> {
         let r = self
+            .doc
             .editor
             .document()
             .active_perspective_ruler()?
@@ -215,8 +217,8 @@ impl App {
             .as_ref()?;
         let [x, y, w] = r.vanishing(axis);
         // Align the straight ruler only to a finite axis of a multi-point ruler, as in SAI 2.
-        (self.ruler.visible
-            && self.ruler.kind == sumi_core::ruler::Kind::Straight
+        (self.doc.ruler.visible
+            && self.doc.ruler.kind == sumi_core::ruler::Kind::Straight
             && r.points >= if axis == Axis::Red { 3 } else { 2 }
             && w != 0.)
             .then_some(([x as f32, y as f32], r.angle as f32))
@@ -234,7 +236,7 @@ impl App {
         };
         if let Some(Outcome::LayerAdded { layer }) = self.apply(Command::AddPerspectiveRulerLayer {
             name: Some(name.into()),
-            above: Some(self.active_layer),
+            above: Some(self.doc.active_layer),
             parent: None,
             points,
             ruler: Some(Box::new(r)),
@@ -243,15 +245,16 @@ impl App {
         }
     }
     pub(super) fn paint_perspective_ruler(&self, p: &Painter, area: Rect) {
-        let Some(l) = self.editor.document().active_perspective_ruler() else {
+        let Some(l) = self.doc.editor.document().active_perspective_ruler() else {
             return;
         };
         let Some(r) = l.pers.as_ref() else {
             return;
         };
-        let selected =
-            l.id == self.active_layer && !self.ruler.ignore && self.ruler_editable(l.id, false);
-        let drag = match self.guide_drag.as_ref() {
+        let selected = l.id == self.doc.active_layer
+            && !self.doc.ruler.ignore
+            && self.ruler_editable(l.id, false);
+        let drag = match self.doc.drag.guide_drag() {
             Some(GuideDrag::PerspectiveLayer(d)) => Some(d.grip),
             _ => None,
         };
@@ -315,8 +318,8 @@ impl App {
         }
         // Dynamic guides follow the pointer and show disabled axes in grey, as in SAI 2.
         if !grid
-            && !self.ruler.active()
-            && !self.ruler.ignore
+            && !self.doc.ruler.active()
+            && !self.doc.ruler.ignore
             && drag.is_none()
             && let Some(cursor) = p.ctx().pointer_hover_pos().filter(|c| area.contains(*c))
         {
@@ -328,8 +331,8 @@ impl App {
                 } else {
                     [x, y]
                 };
-                if self.stroke.is_some()
-                    && let Some(st) = &self.pers_rulers.stroke
+                if self.doc.drag.stroke().is_some()
+                    && let Some(st) = &self.doc.pers_rulers.stroke
                     && st.line.is_some_and(|(locked, _)| locked == axis)
                 {
                     continue;
@@ -346,14 +349,15 @@ impl App {
         }
     }
     pub(super) fn grab_perspective_ruler(&mut self, area: Rect, at: Pos2, rotate: bool) {
-        if self.ruler.ignore || !self.ruler_editable(self.active_layer, true) {
+        if self.doc.ruler.ignore || !self.ruler_editable(self.doc.active_layer, true) {
             return;
         }
         let Some(l) = self
+            .doc
             .editor
             .document()
             .active_perspective_ruler()
-            .filter(|l| l.id == self.active_layer)
+            .filter(|l| l.id == self.doc.active_layer)
         else {
             return;
         };
@@ -394,21 +398,26 @@ impl App {
                 Grip::Translate
             }
         };
-        self.pers_rulers.sequence += 1;
-        self.guide_drag = Some(GuideDrag::PerspectiveLayer(Box::new(RulerDrag {
-            layer: l.id,
-            original: r,
-            grip,
-            from,
-            key: 0x5052_0000_0000_0000 | self.pers_rulers.sequence,
-            changed: false,
-        })));
+        self.doc.pers_rulers.sequence += 1;
+        self.doc.drag = Some(Drag::Guide(GuideDrag::PerspectiveLayer(Box::new(
+            RulerDrag {
+                layer: l.id,
+                original: r,
+                grip,
+                from,
+                key: 0x5052_0000_0000_0000 | self.doc.pers_rulers.sequence,
+                changed: false,
+            },
+        ))));
     }
     pub(super) fn drag_perspective_ruler(&mut self, at: Pos2, shift: bool) -> bool {
-        if !matches!(self.guide_drag, Some(GuideDrag::PerspectiveLayer(_))) {
+        if !matches!(
+            self.doc.drag.guide_drag(),
+            Some(GuideDrag::PerspectiveLayer(_))
+        ) {
             return false;
         }
-        let Some(GuideDrag::PerspectiveLayer(mut d)) = self.guide_drag.take() else {
+        let Some(GuideDrag::PerspectiveLayer(mut d)) = self.doc.drag.take_guide_drag() else {
             unreachable!()
         };
         if self.ruler_editable(d.layer, true) {
@@ -437,13 +446,16 @@ impl App {
                     .is_some();
             }
         }
-        self.guide_drag = Some(GuideDrag::PerspectiveLayer(d));
+        self.doc.drag = Some(Drag::Guide(GuideDrag::PerspectiveLayer(d)));
         true
     }
     pub(super) fn cancel_perspective_drag(&mut self) {
         if !self.mcp_running()
-            && matches!(self.guide_drag, Some(GuideDrag::PerspectiveLayer(_)))
-            && let Some(GuideDrag::PerspectiveLayer(d)) = self.guide_drag.take()
+            && matches!(
+                self.doc.drag.guide_drag(),
+                Some(GuideDrag::PerspectiveLayer(_))
+            )
+            && let Some(GuideDrag::PerspectiveLayer(d)) = self.doc.drag.take_guide_drag()
             && d.changed
         {
             self.undo();
@@ -457,7 +469,7 @@ impl App {
         let m = self.metrics;
         let x = area.left() + 6. * m.scale;
         let mut y = area.top() + 4. * m.scale;
-        let enabled = !self.busy() && self.ruler_editable(self.active_layer, false);
+        let enabled = !self.busy() && self.ruler_editable(self.doc.active_layer, false);
         for (locks, label) in [(false, tr("检测消失点")), (true, tr("固定消失点"))] {
             paint::text_at(
                 ui.painter(),
@@ -499,7 +511,7 @@ impl App {
         }
         if next != *r {
             self.apply(Command::SetPerspectiveRuler {
-                layer: self.active_layer,
+                layer: self.doc.active_layer,
                 ruler: next,
             });
         }
@@ -508,7 +520,8 @@ impl App {
     pub(super) fn snap_to_perspective_ruler(&mut self, p: StrokePoint, first: bool) -> StrokePoint {
         let raw = [f64::from(p.x), f64::from(p.y)];
         if first {
-            self.pers_rulers.stroke = self
+            self.doc.pers_rulers.stroke = self
+                .doc
                 .editor
                 .document()
                 .active_perspective_ruler()
@@ -521,13 +534,13 @@ impl App {
                     chosen: false,
                 });
         }
-        let Some(st) = self.pers_rulers.stroke.as_mut() else {
+        let Some(st) = self.doc.pers_rulers.stroke.as_mut() else {
             return p;
         };
         // Sumi follows the grid input path: measure ten physical screen pixels from pen-down.
         if !st.chosen
             && (raw[0] - st.origin[0]).hypot(raw[1] - st.origin[1])
-                * f64::from(self.view.zoom * self.grids.pixels_per_point)
+                * f64::from(self.view.zoom * self.doc.grids.pixels_per_point)
                 >= 10.
         {
             st.line = st.ruler.lock_axis(st.origin, raw);

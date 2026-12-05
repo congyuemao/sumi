@@ -384,7 +384,8 @@ fn white_paper(doc: &mut Document) {
 
 impl App {
     fn pad_source_brush(&self) -> &BrushParams {
-        if self.canvas_tool.is_some() || self.sel_pen.is_some() || self.pen_active() {
+        if self.tool.canvas().is_some() || self.tool.selection_pen().is_some() || self.pen_active()
+        {
             &self.brushes[Self::tool_index(ToolKind::Pencil)]
         } else {
             self.brush()
@@ -510,7 +511,7 @@ impl App {
                 {
                     if button == egui::PointerButton::Secondary
                         || button == egui::PointerButton::Primary
-                            && (modifiers.alt || self.canvas_tool == Some(CanvasTool::Picker))
+                            && (modifiers.alt || self.tool.canvas() == Some(CanvasTool::Picker))
                     {
                         self.scratch_pad.finish();
                         self.scratch_pad.picking = Some((button, packet.is_some()));

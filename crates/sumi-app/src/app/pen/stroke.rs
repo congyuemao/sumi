@@ -11,9 +11,10 @@ impl App {
     pub(in crate::app) fn pen_stroke_brush(&self) -> BrushParams {
         let style = self.pen_style();
         let paper = self
+            .doc
             .editor
             .document()
-            .layer(self.active_layer)
+            .layer(self.doc.active_layer)
             .ok()
             .and_then(|l| l.props.paper.clone());
         BrushParams {
@@ -30,7 +31,7 @@ impl App {
             return false;
         }
         let brush = self.pen_stroke_brush();
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let builder = match StrokeBuilder::new(brush, doc.width, doc.height) {
             Ok(b) => b.linework().with_symmetry(self.stroke_symmetry()),
             Err(e) => {
@@ -39,8 +40,8 @@ impl App {
             }
         };
         self.note_color_used();
-        self.stroke = Some(ActiveStroke {
-            layer: self.active_layer,
+        self.doc.drag = Some(crate::app::drag::Drag::Stroke(ActiveStroke {
+            layer: self.doc.active_layer,
             builder,
             stabilizer: StrokeInput::new(
                 self.effective_stabilizer(),
@@ -52,7 +53,7 @@ impl App {
             points: Vec::new(),
             pen: true,
             straight: false,
-        });
+        }));
         self.extend_stroke(area, pos)
     }
 
@@ -105,6 +106,7 @@ impl App {
         *last = c;
         let done_before = done.clone();
         let Some(w) = self
+            .doc
             .editor
             .document()
             .layer(layer)
@@ -122,7 +124,7 @@ impl App {
                 [f64::from(c.x), f64::from(c.y)],
             ];
             let extent = self.pen.erase_extent;
-            let mut layers: Vec<_> = self.multi.iter().copied().collect();
+            let mut layers: Vec<_> = self.doc.multi.iter().copied().collect();
             layers.sort_unstable();
             self.apply_merging(
                 Command::ErasePenLayers {

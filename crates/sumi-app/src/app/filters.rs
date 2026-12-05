@@ -133,20 +133,20 @@ impl App {
         if matches!(
             kind,
             FilterKind::HueSaturation | FilterKind::BrightnessContrast
-        ) && let Some(why) = self.adjustment_problem(self.active_layer, false, false)
+        ) && let Some(why) = self.adjustment_problem(self.doc.active_layer, false, false)
         {
             self.status = why.into();
             return;
         }
         self.finish_transform(true);
         let validation = Command::AdjustHueSaturation {
-            layer: self.active_layer,
+            layer: self.doc.active_layer,
             hue: 0.0,
             saturation: 0.0,
             lightness: 0.0,
             colorize: false,
         };
-        let source = match self.editor.effect_source(&validation) {
+        let source = match self.doc.editor.effect_source(&validation) {
             Ok(source) => Arc::new(source),
             Err(e) => {
                 self.status = format!("⚠ {}", crate::i18n::error_text(&e));
@@ -156,7 +156,7 @@ impl App {
         self.cancel_filter();
         let d = FilterDialog {
             kind,
-            layer: self.active_layer,
+            layer: self.doc.active_layer,
             vals: if kind == FilterKind::GaussianBlur {
                 [self.blur_radius, 0.0, 0.0]
             } else if kind == FilterKind::Outline {
@@ -185,7 +185,7 @@ impl App {
         let Some(mut d) = self.filter.take() else {
             return;
         };
-        if !d.source.is_current(&self.editor) || self.mcp_running() {
+        if !d.source.is_current(&self.doc.editor) || self.mcp_running() {
             self.restore_filter(&mut d);
             return;
         }
@@ -474,9 +474,9 @@ impl App {
 
     fn restore_filter(&mut self, d: &mut FilterDialog) {
         if let Some(p) = d.preview.take() {
-            self.tiles.swap_preview(&mut d.originals, &p.touched);
-            if !d.source.is_current(&self.editor) {
-                self.stale_tiles.extend(p.touched);
+            self.doc.tiles.swap_preview(&mut d.originals, &p.touched);
+            if !d.source.is_current(&self.doc.editor) {
+                self.doc.stale_tiles.extend(p.touched);
             }
             d.originals = TileTextures::default();
         }
@@ -513,7 +513,9 @@ impl App {
             self.restore_filter(d);
             match result {
                 Ok(mut r) => {
-                    self.tiles.swap_preview(&mut r.textures, &r.preview.touched);
+                    self.doc
+                        .tiles
+                        .swap_preview(&mut r.textures, &r.preview.touched);
                     d.originals = r.textures;
                     d.preview = Some(r.preview);
                     d.prepared = Some(r.effect);

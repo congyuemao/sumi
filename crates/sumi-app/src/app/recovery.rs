@@ -277,26 +277,30 @@ fn session_row(sess: &SessionInfo) -> String {
 
 impl App {
     pub(super) fn report_spill_warning(&mut self) {
-        if let Some(error) = self.editor.take_spill_warning() {
-            self.status = trf(
-                "⚠ 撤销历史写盘失败，已保留在内存中：{error}",
-                &[("error", &error)],
-            );
-            eprintln!("{}", self.status);
+        if let Some(error) = self.doc.editor.take_spill_warning() {
+            self.spill_warning(&error);
         }
     }
 
+    fn spill_warning(&mut self, error: &str) {
+        self.status = trf(
+            "⚠ 撤销历史写盘失败，已保留在内存中：{error}",
+            &[("error", &error)],
+        );
+        eprintln!("{}", self.status);
+    }
+
     pub(super) fn close_session(&mut self) {
-        self.editor.wait_for_spill();
-        self.report_spill_warning();
-        if let Some(s) = self.session.take() {
-            let dir = s.dir().to_path_buf();
-            s.close();
-            if !self.session_record {
-                // The spill handle may still be open on exit; prune removes
-                // any empty remainder next time, after that handle is closed.
-                let _ = std::fs::remove_dir_all(dir);
-            }
+        if let Some(error) = self.doc.close_session() {
+            self.spill_warning(&error);
+        }
+    }
+
+    /// [`Self::close_session`] for a parked document.
+    pub(super) fn close_parked_session(&mut self, document: usize) {
+        let error = self.docs[document].as_mut().and_then(|d| d.close_session());
+        if let Some(error) = error {
+            self.spill_warning(&error);
         }
     }
 
@@ -336,17 +340,18 @@ impl App {
     /// Begin a new journal for the current document (or continue `resume`).
     fn start_session(&mut self, resume: Option<&Path>) {
         self.close_session();
-        self.editor
+        self.doc
+            .editor
             .set_history_limit(self.ui_cfg.history_steps.clamp(1, 100000));
-        self.session_record =
-            self.ui_cfg.keep_history && (self.file.is_some() || self.ui_cfg.keep_unsaved_history);
-        let resume = resume.filter(|_| self.session_record);
+        self.doc.session_record = self.ui_cfg.keep_history
+            && (self.doc.file.is_some() || self.ui_cfg.keep_unsaved_history);
+        let resume = resume.filter(|_| self.doc.session_record);
         let started = match resume {
             Some(dir) => Session::resume(dir),
             None => Session::start(
                 &self.history_root,
-                self.editor.document(),
-                self.file.as_deref(),
+                self.doc.editor.document(),
+                self.doc.file.as_deref(),
             ),
         };
         match started {
@@ -355,19 +360,20 @@ impl App {
                 if self.ui_cfg.history_spill
                     && let Ok(f) = s.spill_file()
                 {
-                    self.editor
+                    self.doc
+                        .editor
                         .set_spill(Box::new(f), history_budget(self.ui_cfg.history_memory_mb));
                 }
                 // Without recovery, retain only the temporary spill store.
                 // No snapshot means this session can never be offered for recovery.
-                if !self.session_record {
+                if !self.doc.session_record {
                     s.wait();
                     let _ = std::fs::remove_file(s.dir().join("base.snap"));
                 }
-                self.session = Some(s);
+                self.doc.session = Some(s);
             }
             Err(e) => {
-                self.session = None;
+                self.doc.session = None;
                 self.status = trf(
                     "⚠ 无法记录恢复信息：{error}",
                     &[("error", &crate::i18n::error_text(&e))],
@@ -378,30 +384,21 @@ impl App {
 
     /// The folder of the session being recorded (self-test).
     pub(crate) fn session_dir(&self) -> Option<PathBuf> {
-        self.session.as_ref().map(|s| s.dir().to_path_buf())
+        self.doc.session.as_ref().map(|s| s.dir().to_path_buf())
     }
 
     /// Note a change in the journal.
     pub(super) fn journal(&mut self, e: Entry) {
-        if !self.session_record {
-            return;
-        }
-        if let Some(s) = self.session.as_mut()
-            && let Err(err) = s.record(&e)
-        {
-            self.status = trf(
-                "⚠ 写入恢复记录失败：{error}",
-                &[("error", &crate::i18n::error_text(&err))],
-            );
-            self.session = None;
+        if let Some(warning) = self.doc.journal(e) {
+            self.status = warning;
         }
     }
 
     pub(super) fn journal_saved(&mut self, path: &Path) {
-        if !self.session_record {
+        if !self.doc.session_record {
             return;
         }
-        if let Some(s) = self.session.as_mut() {
+        if let Some(s) = self.doc.session.as_mut() {
             let _ = s.saved(path);
         }
     }
@@ -412,13 +409,13 @@ impl App {
         // A text session is one merged undo step. A checkpoint in the middle
         // of it would split that step for recovery: undoing (Esc, Ctrl+Z)
         // would then only take back the part recorded after the checkpoint.
-        if self.busy() || self.text_edit.is_some() || !self.session_record {
+        if self.busy() || self.text_edit.is_some() || !self.doc.session_record {
             return;
         }
-        if let Some(s) = self.session.as_mut()
+        if let Some(s) = self.doc.session.as_mut()
             && s.checkpoint_due()
         {
-            s.checkpoint(self.editor.document());
+            s.checkpoint(self.doc.editor.document());
         }
     }
 
@@ -426,7 +423,7 @@ impl App {
     /// document), recording it from here on.
     pub(super) fn install(&mut self, ed: Editor, file: Option<PathBuf>, resume: Option<&Path>) {
         self.push_doc(ed);
-        self.file = file;
+        self.doc.file = file;
         self.start_session(resume);
     }
 
@@ -476,7 +473,7 @@ impl App {
             Ok(ed) => {
                 self.install(ed, file, Some(&dir));
                 // a recovered document is not saved anywhere yet
-                self.saved_state = u64::MAX;
+                self.doc.saved_state = u64::MAX;
                 self.status = tr("已恢复。请尽快保存。").into();
             }
             Err(e) => {

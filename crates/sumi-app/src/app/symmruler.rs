@@ -31,7 +31,7 @@ fn spokes(r: &SymmetryRuler) -> impl Iterator<Item = Vec2> + '_ {
 
 impl App {
     pub(super) fn symmetry_view_center(&self) -> [f64; 2] {
-        let scale = self.grids.pixels_per_point.max(f32::EPSILON);
+        let scale = self.doc.grids.pixels_per_point.max(f32::EPSILON);
         let c = self.canvas_area.center();
         let view_center = pos2(
             ((c.x * scale).floor() + 0.5) / scale,
@@ -48,7 +48,7 @@ impl App {
         let ruler = SymmetryRuler::new(self.symmetry_view_center());
         if let Some(Outcome::LayerAdded { layer }) = self.apply(Command::AddSymmetryRulerLayer {
             name: Some(tr("对称尺").into()),
-            above: Some(self.active_layer),
+            above: Some(self.doc.active_layer),
             parent: None,
             ruler: Some(Box::new(ruler)),
         }) {
@@ -61,7 +61,8 @@ impl App {
             return None;
         }
         Some(
-            self.editor
+            self.doc
+                .editor
                 .document()
                 .active_symmetry_ruler()?
                 .symm
@@ -71,23 +72,27 @@ impl App {
     }
 
     pub(super) fn selected_symmetry_ruler(&self) -> Option<&SymmetryRuler> {
-        self.editor
+        self.doc
+            .editor
             .document()
-            .layer(self.active_layer)
+            .layer(self.doc.active_layer)
             .ok()?
             .symm
             .as_deref()
     }
 
     pub(super) fn paint_symmetry_ruler(&self, p: &Painter, area: Rect, ctrl: bool) {
-        let Some(layer) = self.editor.document().active_symmetry_ruler() else {
+        let Some(layer) = self.doc.editor.document().active_symmetry_ruler() else {
             return;
         };
         let Some(r) = layer.symm.as_deref() else {
             return;
         };
-        let selected = layer.id == self.active_layer;
-        let dragging = matches!(self.guide_drag, Some(GuideDrag::SymmetryLayer(_)));
+        let selected = layer.id == self.doc.active_layer;
+        let dragging = matches!(
+            self.doc.drag.guide_drag(),
+            Some(GuideDrag::SymmetryLayer(_))
+        );
         let editable =
             !self.ignore_symmetry && (selected || ctrl) && self.ruler_editable(layer.id, false);
         let ink = if dragging {
@@ -118,10 +123,10 @@ impl App {
     }
 
     pub(super) fn grab_symmetry_ruler(&mut self, area: Rect, pos: Pos2, m: Modifiers) -> bool {
-        let Some(layer) = self.editor.document().active_symmetry_ruler() else {
+        let Some(layer) = self.doc.editor.document().active_symmetry_ruler() else {
             return false;
         };
-        let selected = layer.id == self.active_layer;
+        let selected = layer.id == self.doc.active_layer;
         // Ctrl drags move the ruler, and Alt drags rotate it.
         let ctrl = m.command || m.ctrl;
         if ctrl == m.alt || self.ignore_symmetry || !self.ruler_editable(layer.id, true) {
@@ -141,22 +146,25 @@ impl App {
         }
         let rotate = m.alt;
         self.symm_sequence += 1;
-        self.guide_drag = Some(GuideDrag::SymmetryLayer(SymmetryDrag {
+        self.doc.drag = Some(Drag::Guide(GuideDrag::SymmetryLayer(SymmetryDrag {
             layer: layer.id,
             original: r,
             start: p,
             rotate,
             key: 0x5359_0000_0000_0000 | self.symm_sequence,
             changed: false,
-        }));
+        })));
         true
     }
 
     pub(super) fn drag_symmetry_ruler(&mut self, p: Pos2, shift: bool) -> bool {
-        if !matches!(self.guide_drag, Some(GuideDrag::SymmetryLayer(_))) {
+        if !matches!(
+            self.doc.drag.guide_drag(),
+            Some(GuideDrag::SymmetryLayer(_))
+        ) {
             return false;
         }
-        let Some(GuideDrag::SymmetryLayer(mut d)) = self.guide_drag.take() else {
+        let Some(GuideDrag::SymmetryLayer(mut d)) = self.doc.drag.take_guide_drag() else {
             unreachable!()
         };
         if self.ruler_editable(d.layer, true) && !self.ignore_symmetry {
@@ -185,6 +193,7 @@ impl App {
                 r.center = r.aligned_center([r.center[0] + dx, r.center[1] + dy]);
             }
             if self
+                .doc
                 .editor
                 .document()
                 .layer(d.layer)
@@ -203,14 +212,16 @@ impl App {
                     .is_some();
             }
         }
-        self.guide_drag = Some(GuideDrag::SymmetryLayer(d));
+        self.doc.drag = Some(Drag::Guide(GuideDrag::SymmetryLayer(d)));
         true
     }
 
     pub(super) fn cancel_symmetry_drag(&mut self) {
-        if matches!(self.guide_drag, Some(GuideDrag::SymmetryLayer(_)))
-            && !self.mcp_running()
-            && let Some(GuideDrag::SymmetryLayer(d)) = self.guide_drag.take()
+        if matches!(
+            self.doc.drag.guide_drag(),
+            Some(GuideDrag::SymmetryLayer(_))
+        ) && !self.mcp_running()
+            && let Some(GuideDrag::SymmetryLayer(d)) = self.doc.drag.take_guide_drag()
             && d.changed
         {
             self.undo();
@@ -219,10 +230,11 @@ impl App {
 
     pub(super) fn symmetry_context(&mut self, response: &egui::Response) {
         let Some(layer) = self
+            .doc
             .editor
             .document()
             .active_symmetry_ruler()
-            .filter(|l| l.id == self.active_layer)
+            .filter(|l| l.id == self.doc.active_layer)
         else {
             return;
         };

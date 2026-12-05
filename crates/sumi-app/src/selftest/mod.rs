@@ -101,6 +101,12 @@ enum Step {
     /// Open a texture picker, or click a named asset in its list.
     AssetPick(AssetKind, Option<&'static str>),
     UiDrag(&'static str, f32, Option<bool>),
+    /// A vertical drag of the widget with this `Id::unique` name: the
+    /// pointer goes to where the press was (its centre then) plus `dy`,
+    /// pressing or releasing the primary button when given. With no button
+    /// and `dy` 0 the pointer just moves onto the widget's centre: do that
+    /// a frame before the press.
+    UiDragV(&'static str, f32, Option<bool>),
     ShapeDrag(&'static str, f32, Option<bool>),
     OpenMenu(Key),
     Keys(Vec<(Key, Modifiers)>),
@@ -153,6 +159,8 @@ pub struct SelfTest {
     /// The widget a click step is about to hit, its rectangle one frame ago
     /// and how often the step was put off because it moved.
     click_target: Option<(egui::Id, egui::Rect, u8)>,
+    /// Where the last [`Step::UiDragV`] press went down.
+    drag_anchor: Option<Pos2>,
     /// `SUMI_SELFTEST_DIGEST`: a hash of the document whenever it changed,
     /// per step, in `digest.tsv` (compare two runs to prove a refactor
     /// changed no pixels). The last key avoids rehashing unchanged state.
@@ -229,10 +237,10 @@ struct FilterBaseline {
 impl FilterBaseline {
     fn capture(app: &App) -> Self {
         Self {
-            document: sumi_format::snapshot::encode(app.editor.document()).unwrap(),
-            state: app.editor.state_id(),
+            document: sumi_format::snapshot::encode(app.doc.editor.document()).unwrap(),
+            state: app.doc.editor.state_id(),
             steps: [false, true].map(|redo| {
-                app.editor.history_commands(
+                app.doc.editor.history_commands(
                     redo,
                     sumi_core::command::HistoryScope::Step,
                     usize::MAX,
@@ -359,21 +367,21 @@ fn layer_named<'a>(doc: &'a Document, name: &str) -> Option<&'a Layer> {
 }
 
 fn test_layer(app: &App) -> LayerId {
-    layer_named(app.editor.document(), "test").map_or(0, |l| l.id)
+    layer_named(app.doc.editor.document(), "test").map_or(0, |l| l.id)
 }
 
 /// Alpha of the "test" layer at a pixel.
 fn alpha(app: &App, x: i32, y: i32) -> f32 {
-    layer_named(app.editor.document(), "test").map_or(-1.0, |l| l.pixel(x, y)[3])
+    layer_named(app.doc.editor.document(), "test").map_or(-1.0, |l| l.pixel(x, y)[3])
 }
 
 fn selected(app: &App, x: i32, y: i32) -> bool {
-    app.editor.document().selection().get(x, y) >= 0.5
+    app.doc.editor.document().selection().get(x, y) >= 0.5
 }
 
 /// The flattened picture's straight RGBA at a pixel.
 fn render_px(app: &App, x: u32, y: u32) -> [u8; 4] {
-    let doc = app.editor.document();
+    let doc = app.doc.editor.document();
     let rgba = doc.render_rgba8();
     let i = ((y * doc.width + x) * 4) as usize;
     [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]

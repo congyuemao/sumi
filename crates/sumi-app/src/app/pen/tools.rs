@@ -11,9 +11,10 @@ use super::{App, PenMode, PenTool, REACH, hardness_step};
 impl App {
     /// The active pen or shape layer's vector objects.
     pub fn pen_layer(&self) -> Option<Arc<Linework>> {
-        self.editor
+        self.doc
+            .editor
             .document()
-            .layer(self.active_layer)
+            .layer(self.doc.active_layer)
             .ok()?
             .linework
             .clone()
@@ -22,12 +23,13 @@ impl App {
     /// Path tools are in use: a pen or shape layer is active and no selection,
     /// move or other canvas tool is chosen.
     pub fn pen_active(&self) -> bool {
-        self.canvas_tool.is_none()
-            && self.sel_pen.is_none()
+        self.tool.canvas().is_none()
+            && self.tool.selection_pen().is_none()
             && self
+                .doc
                 .editor
                 .document()
-                .layer(self.active_layer)
+                .layer(self.doc.active_layer)
                 .is_ok_and(|l| l.linework.is_some())
     }
 
@@ -113,9 +115,7 @@ impl App {
         self.pen.gestures.drag = None;
         self.pen.tool = t;
         self.pen.mode = mode;
-        self.sel_pen = None;
-        self.canvas_tool = None;
-        self.active_custom = None;
+        self.tool.pick_path_tool();
         if !matches!(t, PenTool::Curve | PenTool::Polyline) {
             self.pen.gestures.clicks = None;
         }

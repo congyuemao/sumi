@@ -35,12 +35,12 @@ impl GradDrag {
 impl App {
     pub fn begin_gradient(&mut self, c: Pos2) {
         self.finish_gradient(false);
-        let layer = self.active_layer;
+        let layer = self.doc.active_layer;
         // refuse folders, locked and hidden layers up front
         if !self.can_paint(sumi_core::Target::Pixels) {
             return;
         }
-        self.grad = Some(GradDrag {
+        self.doc.grad = Some(GradDrag {
             layer,
             from: c,
             to: c,
@@ -52,7 +52,7 @@ impl App {
     }
 
     pub fn drag_gradient(&mut self, c: Pos2) -> bool {
-        match self.grad.as_mut() {
+        match self.doc.grad.as_mut() {
             Some(g) if g.dragging => {
                 g.to = c;
                 true
@@ -62,7 +62,7 @@ impl App {
     }
 
     pub fn release_gradient(&mut self) {
-        if let Some(g) = self.grad.as_mut() {
+        if let Some(g) = self.doc.grad.as_mut() {
             g.dragging = false;
             if g.from.distance(g.to) < 0.5 {
                 // a click without a drag: nothing to paint
@@ -91,36 +91,43 @@ impl App {
 
     /// 确定 (`apply`) or 中止 the pending gradient.
     pub fn finish_gradient(&mut self, apply: bool) {
-        let Some(g) = self.grad.take() else {
-            return;
-        };
-        if let Some(p) = &g.preview {
-            self.stale_tiles.extend(p.touched.iter().copied());
+        if let Some(g) = self.doc.take_gradient() {
+            self.end_gradient(&g, apply, None);
         }
-        if apply && let Some(cmd) = self.gradient_command(&g) {
+    }
+
+    /// Paint (`apply`) a gradient taken from the active document (`parked`
+    /// `None`) or from the parked document slot `parked`.
+    pub(super) fn end_gradient(&mut self, g: &GradDrag, apply: bool, parked: Option<usize>) {
+        if apply && let Some(cmd) = self.gradient_command(g) {
             self.note_color_used();
-            self.apply(cmd);
+            self.apply_to(parked, cmd);
         }
     }
 
     /// Keep the preview in step with the drag and the options.
     pub fn update_gradient_preview(&mut self, ctx: &egui::Context) {
-        if self.grad.is_some()
-            && (self.canvas_tool != Some(super::CanvasTool::Gradient)
-                || self.active_layer != self.grad.as_ref().map_or(self.active_layer, |g| g.layer))
+        if self.doc.grad.is_some()
+            && (self.tool.canvas() != Some(super::CanvasTool::Gradient)
+                || self.doc.active_layer
+                    != self
+                        .doc
+                        .grad
+                        .as_ref()
+                        .map_or(self.doc.active_layer, |g| g.layer))
         {
             self.finish_gradient(false);
             return;
         }
-        let Some(mut g) = self.grad.take() else {
+        let Some(mut g) = self.doc.grad.take() else {
             return;
         };
         let cmd = self
             .gradient_command(&g)
-            .map(|cmd| (self.editor.state_id(), cmd));
+            .map(|cmd| (self.doc.editor.state_id(), cmd));
         if cmd != g.shown {
             if g.throttle.ready() || !g.dragging {
-                let doc = self.editor.document();
+                let doc = self.doc.editor.document();
                 let layer = g.layer;
                 let p = match &cmd {
                     Some((_, cmd)) => g.throttle.run(|| {
@@ -147,8 +154,8 @@ impl App {
                     ctx,
                     doc,
                     layer,
-                    &mut self.stale_tiles,
-                    &mut self.tiles,
+                    &mut self.doc.stale_tiles,
+                    &mut self.doc.tiles,
                     &mut self.gpu_display,
                     keys,
                 );
@@ -156,12 +163,12 @@ impl App {
                 ctx.request_repaint();
             }
         }
-        self.grad = Some(g);
+        self.doc.grad = Some(g);
     }
 
     /// The line of the pending gradient on the canvas.
     pub fn paint_gradient_line(&self, painter: &Painter, area: Rect, view: &View) {
-        let Some(g) = &self.grad else {
+        let Some(g) = &self.doc.grad else {
             return;
         };
         let a = view.to_screen(area, g.from);
@@ -172,5 +179,16 @@ impl App {
             painter.circle_filled(p, 3.5, Color32::WHITE);
             painter.circle_stroke(p, 3.5, Stroke::new(1.0, Color32::BLACK));
         }
+    }
+}
+
+impl super::docs::DocState {
+    /// Take the pending gradient; its preview tiles need redrawing.
+    pub(super) fn take_gradient(&mut self) -> Option<GradDrag> {
+        let g = self.grad.take()?;
+        if let Some(p) = &g.preview {
+            self.stale_tiles.extend(p.touched.iter().copied());
+        }
+        Some(g)
     }
 }

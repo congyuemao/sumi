@@ -24,7 +24,7 @@ pub(super) fn shrink_selection_border(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         check(
             "unchecked erosion preserves the canvas corner",
-            app.editor.document().selection_bounds() == Some((0, 0, 8, 8)),
+            app.doc.editor.document().selection_bounds() == Some((0, 0, 8, 8)),
             "",
         );
         app.undo();
@@ -35,7 +35,7 @@ pub(super) fn shrink_selection_border(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         check(
             "cancelling erosion keeps the original selection",
-            app.editor.document().selection_bounds() == Some((0, 0, 12, 12)),
+            app.doc.editor.document().selection_bounds() == Some((0, 0, 12, 12)),
             "",
         );
         app.run_act(Act::GrowDialog(false), ctx);
@@ -45,20 +45,20 @@ pub(super) fn shrink_selection_border(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         check(
             "checked erosion includes canvas edges",
-            app.editor.document().selection_bounds() == Some((4, 4, 8, 8)),
+            app.doc.editor.document().selection_bounds() == Some((4, 4, 8, 8)),
             "",
         );
         app.undo();
         app.run_act(Act::GrowOne(false), ctx);
         check(
             "one-pixel erosion uses its independent edge rule",
-            app.editor.document().selection_bounds() == Some((0, 0, 11, 11)),
+            app.doc.editor.document().selection_bounds() == Some((0, 0, 11, 11)),
             "",
         );
         app.undo();
         check(
             "one undo restores the corner and interior",
-            app.editor.document().selection_bounds() == Some((0, 0, 12, 12)),
+            app.doc.editor.document().selection_bounds() == Some((0, 0, 12, 12)),
             "",
         );
         app.ui_cfg.shrink_canvas_border = stashed("shrink-border") != 0.;
@@ -82,7 +82,7 @@ pub(super) fn feather_selection(s: &mut Vec<Step>) {
         app.run_act(crate::app::Act::FeatherDialog, ctx);
         check(
             "feather menu entry opens the radius dialog",
-            app.grow_dlg.as_ref().is_some_and(|d| d.feather),
+            app.doc.grow_dlg.as_ref().is_some_and(|d| d.feather),
             "",
         );
     }));
@@ -90,11 +90,11 @@ pub(super) fn feather_selection(s: &mut Vec<Step>) {
     s.push(Step::Screenshot("feather-dialog.png"));
     keys(s, Key::Enter, Modifiers::NONE);
     s.push(Step::Do(|app| {
-        let sel = app.editor.document().selection();
+        let sel = app.doc.editor.document().selection();
         let (a, b) = (sel.get(99, 120), sel.get(100, 120));
         check(
             "feather softens the selection edge and keeps the inside",
-            app.grow_dlg.is_none()
+            app.doc.grow_dlg.is_none()
                 && (a + b - 1.0).abs() < 0.02
                 && a > 0.3
                 && sel.get(160, 120) > 0.99
@@ -102,7 +102,7 @@ pub(super) fn feather_selection(s: &mut Vec<Step>) {
             format!("{a} {b} {}", sel.get(160, 120)),
         );
         app.undo();
-        let sel = app.editor.document().selection();
+        let sel = app.doc.editor.document().selection();
         check(
             "one undo restores the hard selection and names the step",
             sel.get(99, 120) == 0.0 && sel.get(100, 120) == 1.0 && app.status.contains("羽化选区"),
@@ -140,14 +140,19 @@ pub(super) fn review_transform_filter(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "moved transform still pending before filter",
-            app.transform.is_some(),
+            app.doc.transform.is_some(),
             "",
         );
         app.open_filter(crate::app::filters::FilterKind::HueSaturation);
-        let raster = app.editor.document().layer(app.active_layer).unwrap();
+        let raster = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "filter snapshots committed cross-tile move",
-            app.transform.is_none()
+            app.doc.transform.is_none()
                 && raster.pixel(40, 54)[3] == 0.
                 && raster.pixel(312, 54)[0] == 1.,
             &app.status,
@@ -166,7 +171,12 @@ pub(super) fn review_transform_filter(s: &mut Vec<Step>) {
     }));
     keys(s, Key::Enter, Modifiers::NONE);
     s.push(Step::Do(|app| {
-        let raster = app.editor.document().layer(app.active_layer).unwrap();
+        let raster = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         check(
             "confirmed hue matches the moved preview",
             raster.pixel(312, 54)[1] > 0.9 && raster.pixel(40, 54)[3] == 0.,
@@ -194,7 +204,7 @@ pub(super) fn review_fringe_preview(s: &mut Vec<Step>) {
         };
         app.set_active(layer, false);
         app.apply(Command::SetLayerEffect {
-            layer: app.active_layer,
+            layer: app.doc.active_layer,
             fringe: Some(sumi_core::layer::Fringe {
                 kind: "watr".into(),
                 width: 4,
@@ -210,7 +220,7 @@ pub(super) fn review_fringe_preview(s: &mut Vec<Step>) {
     }));
     s.push(Step::WaitFilter);
     s.push(Step::Do(|app| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let updated = app
             .filter
             .as_ref()
@@ -249,14 +259,14 @@ pub(super) fn check_misc_menu_actions(app: &mut App, ctx: &egui::Context) {
         app.run_act(Act::EffectColor(color), ctx);
         check(
             "effect color menu changes canvas",
-            app.editor.document().effect_color == color,
+            app.doc.editor.document().effect_color == color,
             format!("{color:?}"),
         );
     }
     app.run_act(Act::Undo, ctx);
     check(
         "undo restores previous effect color",
-        app.editor.document().effect_color == EffectColor::Ver1,
+        app.doc.editor.document().effect_color == EffectColor::Ver1,
         "",
     );
     let shown = app.show_cursor_info;
@@ -268,7 +278,7 @@ pub(super) fn check_misc_menu_actions(app: &mut App, ctx: &egui::Context) {
     );
     app.run_act(Act::CursorInfo, ctx);
     app.run_act(Act::NewPenLayer, ctx);
-    let layer = app.active_layer;
+    let layer = app.doc.active_layer;
     app.apply(serde_json::from_value(serde_json::json!({"op":"pen_path","layer":layer,"nodes":[{"x":10,"y":20,"sharp":true},{"x":100,"y":20,"sharp":true}]})).unwrap());
     let select = |app: &mut App, x: f64| {
         app.apply(Command::SelectRect {
@@ -297,12 +307,13 @@ pub(super) fn check_misc_menu_actions(app: &mut App, ctx: &egui::Context) {
     app.run_act(Act::ClearPenSelection, ctx);
     check(
         "clear anchors preserves pixel selection",
-        !app.has_pen_selection() && !app.editor.document().selection().is_empty(),
+        !app.has_pen_selection() && !app.doc.editor.document().selection().is_empty(),
         "",
     );
     app.run_act(Act::NewPerspectiveRuler(3), ctx);
-    let layer = app.active_layer;
+    let layer = app.doc.active_layer;
     let original = app
+        .doc
         .editor
         .document()
         .layer(layer)
@@ -318,7 +329,14 @@ pub(super) fn check_misc_menu_actions(app: &mut App, ctx: &egui::Context) {
     app.run_act(Act::ResetPerspective, ctx);
     check(
         "perspective reset preserves id and restores controls",
-        app.editor.document().layer(layer).unwrap().pers.as_deref() == Some(&original),
+        app.doc
+            .editor
+            .document()
+            .layer(layer)
+            .unwrap()
+            .pers
+            .as_deref()
+            == Some(&original),
         "",
     );
     app.run_act(Act::RulerKind(sumi_core::ruler::Kind::Straight), ctx);
@@ -327,7 +345,7 @@ pub(super) fn check_misc_menu_actions(app: &mut App, ctx: &egui::Context) {
         let [x, y, _] = original.vanishing(axis);
         check(
             "straight ruler pivot matches finite VP",
-            app.ruler.lock_pivot && app.ruler.pivot == [x as f32, y as f32],
+            app.doc.ruler.lock_pivot && app.doc.ruler.pivot == [x as f32, y as f32],
             format!("{axis:?}"),
         );
     }
@@ -346,17 +364,17 @@ pub(super) fn check_misc_menu_actions(app: &mut App, ctx: &egui::Context) {
             format!("{plane:?}"),
         );
     }
-    let lower = app.active_layer;
+    let lower = app.doc.active_layer;
     app.run_act(Act::NewGrid(3), ctx);
-    let upper = app.active_layer;
+    let upper = app.doc.active_layer;
     app.set_active(lower, false);
-    let before = app.editor.state_id();
+    let before = app.doc.editor.state_id();
     app.run_act(Act::FitGridPlane(RulerPlane::GreenRed), ctx);
     check(
         "review06 plane placement ignores the selected lower grid",
         lower != upper
             && app.acting_grid().is_some_and(|(id, _)| id == upper)
-            && app.editor.state_id() == before,
+            && app.doc.editor.state_id() == before,
         "",
     );
     let mut full = Document::new(1, 1, None).unwrap();
@@ -364,17 +382,17 @@ pub(super) fn check_misc_menu_actions(app: &mut App, ctx: &egui::Context) {
     for i in 1..8190 {
         full.layers.push(Layer::new(first + i, ""));
     }
-    let previous = std::mem::replace(&mut app.editor, sumi_core::Editor::new(full));
-    let selected = app.active_layer;
-    app.active_layer = first;
+    let previous = std::mem::replace(&mut app.doc.editor, sumi_core::Editor::new(full));
+    let selected = app.doc.active_layer;
+    app.doc.active_layer = first;
     app.run_act(Act::NewLayer, ctx);
     check(
         "new layer at limit reports 8190",
-        app.status.contains("8190") && app.editor.document().layers.len() == 8190,
+        app.status.contains("8190") && app.doc.editor.document().layers.len() == 8190,
         "",
     );
-    app.editor = previous;
-    app.active_layer = selected;
+    app.doc.editor = previous;
+    app.doc.active_layer = selected;
     app.run_act(Act::KeysDialog, ctx);
 }
 
@@ -408,9 +426,10 @@ pub(super) fn misc_menu_actions(s: &mut Vec<Step>) {
             sumi_core::BlendMode::TsHardMix => s.push(Step::Do(|app| {
                 check(
                     "blend menu selects TS Hard Mix",
-                    app.editor
+                    app.doc
+                        .editor
                         .document()
-                        .layer(app.active_layer)
+                        .layer(app.doc.active_layer)
                         .unwrap()
                         .props
                         .blend
@@ -421,9 +440,10 @@ pub(super) fn misc_menu_actions(s: &mut Vec<Step>) {
             _ => s.push(Step::Do(|app| {
                 check(
                     "blend menu selects TS Difference",
-                    app.editor
+                    app.doc
+                        .editor
                         .document()
-                        .layer(app.active_layer)
+                        .layer(app.doc.active_layer)
                         .unwrap()
                         .props
                         .blend
@@ -603,10 +623,10 @@ pub(super) fn bitmap_exports_and_layer_ids(s: &mut Vec<Step>) {
                 && tga.get(42..46) == Some(&[0, 0, 255, 255]),
             tga.len(),
         );
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         stash("bitmap-layer", doc.layers[1].id as f32);
         stash("bitmap-export-tab", app.active as f32);
-        app.file = Some(dir.join("menu-ids.sai2"));
+        app.doc.file = Some(dir.join("menu-ids.sai2"));
         app.run_act(Act::Save, ctx);
         app.run_act(Act::Recent(0), ctx);
         check(
@@ -640,6 +660,7 @@ pub(super) fn bitmap_exports_and_layer_ids(s: &mut Vec<Step>) {
             "cancel keeps unsaved layer edits",
             app.modified()
                 && app
+                    .doc
                     .editor
                     .document()
                     .layer(id)
@@ -655,11 +676,12 @@ pub(super) fn bitmap_exports_and_layer_ids(s: &mut Vec<Step>) {
         let id = stashed("bitmap-layer") as LayerId;
         check(
             "confirmed reopen discards unsaved edits and keeps the saved layer handle",
-            app.editor
+            app.doc.editor
                 .document()
                 .layer(id)
                 .is_ok_and(|l| l.props.name == "像素" && l.pixel(0, 0)[0] == 1.0)
                 && app
+                    .doc
                     .file
                     .as_ref()
                     .is_some_and(|p| p.ends_with("menu-ids.sai2"))
@@ -674,8 +696,8 @@ pub(super) fn bitmap_exports_and_layer_ids(s: &mut Vec<Step>) {
             }
             check(
                 "reopen exported bitmap as canvas",
-                app.editor.document().width == 3
-                    && app.editor.document().layers.len() == 1
+                app.doc.editor.document().width == 3
+                    && app.doc.editor.document().layers.len() == 1
                     && app.ui_cfg.recent.first() == Some(&path),
                 ext,
             );
@@ -711,7 +733,7 @@ pub(super) fn bitmap_exports_and_layer_ids(s: &mut Vec<Step>) {
 
 pub(super) fn canvas_commands_with_text_and_grid(s: &mut Vec<Step>) {
     fn placement(app: &App) -> ([f64; 2], [f64; 4], sumi_core::persgrid::PerspectiveGrid) {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let layers = doc.walk();
         let text = layers.iter().find_map(|l| l.text.clone()).unwrap();
         let grid = layers.iter().find_map(|l| l.grid.clone()).unwrap();
@@ -745,7 +767,7 @@ pub(super) fn canvas_commands_with_text_and_grid(s: &mut Vec<Step>) {
             format!("origin {:?} matrix {:?}", after.0, after.1),
         );
         app.run_act(crate::app::Act::RotateCanvas(true), ctx);
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         check(
             "rotate canvas works with text and grid",
             (doc.width, doc.height) == (240, 320) && placement(app).0 == [180.0, 280.0],
@@ -786,7 +808,8 @@ pub(super) fn selection_and_blur_options(s: &mut Vec<Step>) {
         s.push(Step::WaitFilter);
     }
     fn area(app: &App) -> f64 {
-        app.editor
+        app.doc
+            .editor
             .document()
             .selection()
             .tiles
@@ -802,9 +825,10 @@ pub(super) fn selection_and_blur_options(s: &mut Vec<Step>) {
                 return sumi_core::selection::pixel(tiles, x, y);
             }
         }
-        app.editor
+        app.doc
+            .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .unwrap()
             .pixel(x, y)
     }
@@ -881,7 +905,7 @@ pub(super) fn selection_and_blur_options(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "ellipse drag retains canvas bounds in transformed view",
-            app.sel_drag.as_ref().is_some_and(|d| {
+            app.doc.sel_drag.as_ref().is_some_and(|d| {
                 d.shape == crate::selecting::SelShape::Ellipse
                     && d.rect() == Some([40.0, 50.0, 280.0, 190.0])
             }),
@@ -900,7 +924,7 @@ pub(super) fn selection_and_blur_options(s: &mut Vec<Step>) {
             app.has_selection() && (0.75..=0.82).contains(&ratio),
             ratio,
         );
-        let mask = app.editor.document().selection();
+        let mask = app.doc.editor.document().selection();
         check(
             "ellipse excludes all four corners and includes center",
             [(40, 50), (279, 50), (40, 189), (279, 189)]
@@ -911,8 +935,8 @@ pub(super) fn selection_and_blur_options(s: &mut Vec<Step>) {
         );
         check(
             "ellipse marching ants are ready",
-            !app.ants.is_empty(),
-            app.ants.segment_count(),
+            !app.doc.ants.is_empty(),
+            app.doc.ants.segment_count(),
         );
     }));
     s.push(Step::Screenshot("ellipse-select.png"));
@@ -1186,14 +1210,14 @@ pub(super) fn selection_and_blur_options(s: &mut Vec<Step>) {
     s.push(Step::MeasureFilterDrag(false));
     s.push(Step::WaitFilter);
     s.push(Step::Do(|app| {
-        let doc = app.editor.document();
+        let doc = app.doc.editor.document();
         let mut exact = false;
         if let Some(d) = &app.filter
             && let Some(p) = &d.preview
             && let Some(cmd) = &d.shown
             && let Ok(expected) = sumi_core::preview_tiles(doc, cmd)
         {
-            let mut actual = doc.raster(app.active_layer).unwrap().tiles.clone();
+            let mut actual = doc.raster(app.doc.active_layer).unwrap().tiles.clone();
             for (&k, tile) in p.as_stroke_preview().tiles {
                 if tile.is_empty() {
                     actual.remove(&k);
@@ -1264,10 +1288,10 @@ fn gradient_preview_lifecycle(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         check(
             "zero-length release clears displayed gradient",
-            app.grad.is_none()
+            app.doc.grad.is_none()
                 && alpha(app.canvas_tiles(), 0) == Some(0)
                 && alpha(app.canvas_tiles(), 1) == Some(0)
-                && app.editor.undo_label().is_none(),
+                && app.doc.editor.undo_label().is_none(),
             "",
         );
         app.apply(Command::SelectRect {
@@ -1318,7 +1342,7 @@ fn gradient_preview_lifecycle(s: &mut Vec<Step>) {
             "",
         );
         app.finish_gradient(true);
-        let layer = &app.editor.document().layers[0];
+        let layer = &app.doc.editor.document().layers[0];
         check(
             "confirmed gradient matches restored selection",
             layer.pixel(0, 0)[3] == 1. && layer.pixel(256, 0)[3] == 0.,
@@ -1344,16 +1368,17 @@ pub(super) fn illustration_tools(s: &mut Vec<Step>) {
     fn add_layer(app: &mut App, name: &str) {
         if let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddLayer {
             name: Some(name.into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
         }) {
             app.set_active(layer, false);
         }
     }
     fn px_of(app: &App, x: i32, y: i32) -> [f32; 4] {
-        app.editor
+        app.doc
+            .editor
             .document()
-            .layer(app.active_layer)
+            .layer(app.doc.active_layer)
             .map_or([0.0; 4], |l| l.pixel(x, y))
     }
     s.push(Step::Do(|app| {
@@ -1367,7 +1392,7 @@ pub(super) fn illustration_tools(s: &mut Vec<Step>) {
     drag(s, pos2(100.0, 100.0), pos2(1100.0, 100.0), NONE, 6);
     s.extend((0..3).map(|_| Step::Wait));
     s.push(Step::Do(|app| {
-        let pending = app.grad.as_ref().is_some_and(|g| !g.dragging);
+        let pending = app.doc.grad.as_ref().is_some_and(|g| !g.dragging);
         let p = px_of(app, 600, 400);
         check(
             "gradient waits for 确定 (preview only)",
@@ -1382,7 +1407,7 @@ pub(super) fn illustration_tools(s: &mut Vec<Step>) {
         let (a, b) = (px_of(app, 50, 400), px_of(app, 1150, 400));
         check(
             "Enter paints the gradient (red to blue)",
-            app.grad.is_none() && a[0] > 0.95 && a[2] < 0.05 && b[2] > 0.95 && b[0] < 0.05,
+            app.doc.grad.is_none() && a[0] > 0.95 && a[2] < 0.05 && b[2] > 0.95 && b[0] < 0.05,
             format!("{a:?} {b:?}"),
         );
     }));
@@ -1404,7 +1429,7 @@ pub(super) fn illustration_tools(s: &mut Vec<Step>) {
     }));
     // 色相/饱和度 on the gradient layer: preview, then Enter
     s.push(Step::Do(|app| {
-        let below = layer_named(app.editor.document(), "gradient").map(|l| l.id);
+        let below = layer_named(app.doc.editor.document(), "gradient").map(|l| l.id);
         if let Some(id) = below {
             app.set_active(id, false);
         }
@@ -1443,12 +1468,11 @@ pub(super) fn illustration_tools(s: &mut Vec<Step>) {
         let edge = px_of(app, 0, 400)[3];
         check(
             "gaussian blur applied, the opaque layer stays opaque at the canvas edge",
-            app.editor.undo_label() == Some("gaussian blur") && edge > 0.99,
-            format!("{:?} edge alpha {edge}", app.editor.undo_label()),
+            app.doc.editor.undo_label() == Some("gaussian blur") && edge > 0.99,
+            format!("{:?} edge alpha {edge}", app.doc.editor.undo_label()),
         );
         // 选区笔 next
-        app.sel_pen = Some(false);
-        app.canvas_tool = None;
+        app.select_selection_pen(false);
     }));
     pen_line(s, pos2(300.0, 700.0), pos2(500.0, 700.0), 1.0, 6);
     s.push(Step::Do(|app| {
@@ -1458,7 +1482,7 @@ pub(super) fn illustration_tools(s: &mut Vec<Step>) {
             format!("target {:?}", app.edit_target()),
         );
         app.undo();
-        app.sel_pen = None;
+        app.set_brush_tool(app.tool.brush());
         app.open_settings();
     }));
     s.extend((0..3).map(|_| Step::Wait));
@@ -1471,8 +1495,8 @@ pub(super) fn illustration_tools(s: &mut Vec<Step>) {
         for _ in 0..7 {
             app.undo();
         }
-        let gone = layer_named(app.editor.document(), "gradient").is_none()
-            && layer_named(app.editor.document(), "line").is_none();
+        let gone = layer_named(app.doc.editor.document(), "gradient").is_none()
+            && layer_named(app.doc.editor.document(), "line").is_none();
         check("the illustration-tool steps undo cleanly", gone, "");
         app.set_brush_tool(ToolKind::Pencil);
     }));
@@ -1493,18 +1517,18 @@ pub(super) fn journal_check(app: &mut App, what: &str) {
         Ok(ed) => format!(
             "{lines} lines; undo {:?} vs {:?}",
             ed.undo_label(),
-            app.editor.undo_label()
+            app.doc.editor.undo_label()
         ),
         Err(e) => e.to_string(),
     };
     check(
         &name,
         replayed.is_ok_and(|ed| {
-            ed.document().render_rgba8() == app.editor.document().render_rgba8()
-                && ed.undo_label() == app.editor.undo_label()
-                && ed.redo_label() == app.editor.redo_label()
-                && ed.document().layer_infos() == app.editor.document().layer_infos()
-                && ed.document().selection_bounds() == app.editor.document().selection_bounds()
+            ed.document().render_rgba8() == app.doc.editor.document().render_rgba8()
+                && ed.undo_label() == app.doc.editor.undo_label()
+                && ed.redo_label() == app.doc.editor.redo_label()
+                && ed.document().layer_infos() == app.doc.editor.document().layer_infos()
+                && ed.document().selection_bounds() == app.doc.editor.document().selection_bounds()
         }),
         detail,
     );
@@ -1523,7 +1547,7 @@ pub(super) fn daily_features(s: &mut Vec<Step>) {
         check("just opened: nothing unsaved", !app.modified(), "");
         if let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddLayer {
             name: Some("bucket".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
         }) {
             app.set_active(layer, false);
@@ -1538,6 +1562,7 @@ pub(super) fn daily_features(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         let id = stashed("bucket") as LayerId;
         let p = app
+            .doc
             .editor
             .document()
             .layer(id)
@@ -1601,6 +1626,7 @@ pub(super) fn daily_features(s: &mut Vec<Step>) {
     keys(s, Key::E, CTRL);
     s.push(Step::Do(|app| {
         let gone = app
+            .doc
             .editor
             .document()
             .layer(stashed("bucket") as LayerId)
@@ -1631,8 +1657,12 @@ pub(super) fn daily_features(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "a locked layer refuses the pencil",
-            app.status.contains("锁定") && app.editor.undo_label() == Some("layer properties"),
-            format!("status={:?} undo={:?}", app.status, app.editor.undo_label()),
+            app.status.contains("锁定") && app.doc.editor.undo_label() == Some("layer properties"),
+            format!(
+                "status={:?} undo={:?}",
+                app.status,
+                app.doc.editor.undo_label()
+            ),
         );
     }));
     // undo the lock, the fill and the new layer
@@ -1642,8 +1672,8 @@ pub(super) fn daily_features(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "undone back to the saved state",
-            !app.modified() && layer_named(app.editor.document(), "bucket").is_none(),
-            format!("undo={:?}", app.editor.undo_label()),
+            !app.modified() && layer_named(app.doc.editor.document(), "bucket").is_none(),
+            format!("undo={:?}", app.doc.editor.undo_label()),
         );
         app.color = Color::BLACK;
         app.bg_color = Color::WHITE;

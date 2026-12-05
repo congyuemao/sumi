@@ -55,14 +55,14 @@ impl App {
                 },
             );
         }
-        match (self.canvas_tool, self.sel_pen) {
+        match (self.tool.canvas(), self.tool.selection_pen()) {
             (Some(c), _) => Sel::Canvas(c),
             (None, Some(e)) => Sel::Pen(e),
-            (None, None) => Sel::Brush(self.tool),
+            (None, None) => Sel::Brush(self.tool.brush()),
         }
     }
 
-    pub(super) fn ver1_selection_tool(&self, eraser: bool) -> Option<usize> {
+    pub(in crate::app) fn ver1_selection_tool(&self, eraser: bool) -> Option<usize> {
         self.custom_index(CustomTool::factory_selection_uid(eraser))
             .filter(|&i| {
                 self.custom_tools[self.source_index(i)].role
@@ -76,28 +76,14 @@ impl App {
             Sel::Brush(k) => self.set_brush_tool(k),
             Sel::Preset(set, cell) => self.select_builtin_preset(set, cell),
             Sel::Canvas(c) => self.set_canvas_tool(c),
-            Sel::Pen(e) => {
-                self.sel_pen = Some(e);
-                self.active_custom = None;
-                self.canvas_tool = None;
-                // SAI's Ver.1 linework cells share the factory raster selection tools.
-                if self.pen_layer().is_some()
-                    && self.pen.tab == 2
-                    && !self.shape_layer()
-                    && let Some(i) = self.ver1_selection_tool(e)
-                {
-                    let raster_set = self.tool_ui.set;
-                    self.select_custom(i);
-                    self.tool_ui.set = raster_set;
-                }
-            }
+            Sel::Pen(e) => self.select_selection_pen(e),
             Sel::Line(t, m) => self.select_pen_tool(t, m),
         }
     }
 
     pub(crate) fn open_tool_properties(&mut self, base_name: &str) {
         use super::PropertyTarget;
-        let (target, name, note) = if let Some(i) = self.active_custom {
+        let (target, name, note) = if let Some(i) = self.tool.custom() {
             let cell = &self.custom_tools[i];
             (
                 PropertyTarget::Custom(cell.uid),
@@ -105,12 +91,12 @@ impl App {
                 cell.note.clone(),
             )
         } else {
-            let target = if let Some(eraser) = self.sel_pen {
+            let target = if let Some(eraser) = self.tool.selection_pen() {
                 PropertyTarget::Selection(eraser)
             } else if self.pen_active() {
                 PropertyTarget::Pen(self.pen.tool)
             } else {
-                PropertyTarget::Brush(self.tool)
+                PropertyTarget::Brush(self.tool.brush())
             };
             (target, base_name.to_owned(), String::new())
         };
@@ -239,7 +225,7 @@ impl App {
                     c.tool.is_some(),
                     c.tool.is_some()
                         && c.tool == Some(cur)
-                        && (self.active_custom.is_none()
+                        && (self.tool.custom().is_none()
                             || (on_pen && matches!(cur, Sel::Pen(_)) && self.pen.tab == 2)),
                 ),
                 (None, Some(k)) => {
@@ -256,7 +242,7 @@ impl App {
                         }),
                         matches!(ct.role, Some(ToolRole::SelectionPen { .. })),
                         true,
-                        self.active_custom == Some(k),
+                        self.tool.custom() == Some(k),
                     )
                 }
                 (None, None) => {
@@ -484,7 +470,7 @@ impl App {
                         _ => {}
                     }
                     if self.active_source() == Some(k) {
-                        self.select_custom(self.active_custom.unwrap_or(owner));
+                        self.select_custom(self.tool.custom().unwrap_or(owner));
                     }
                 }
                 (None, Some(kind), _) => *self.brush_for_mut(kind) = kind.basic_preset(),

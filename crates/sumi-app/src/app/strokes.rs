@@ -85,10 +85,10 @@ impl App {
         enabled.then(|| Ver1Key {
             view: self.active,
             viewport,
-            tool: self.tool,
-            selection_pen: self.sel_pen,
+            tool: self.tool.brush(),
+            selection_pen: self.tool.selection_pen(),
             line_tool: self.pen_active().then_some(self.pen.tool),
-            canvas_tool: self.canvas_tool,
+            canvas_tool: self.tool.canvas(),
             uid: self.active_uid(),
             level: self.effective_stabilizer(),
             pen,
@@ -107,7 +107,7 @@ impl App {
     }
 
     pub(super) fn canvas_hover(&mut self, viewport: egui::ViewportId, area: Rect, at: Pos2) {
-        if self.stroke.is_none() {
+        if self.doc.drag.stroke().is_none() {
             let key = self.ver1_key(viewport, true, self.ver1_stabilizer_enabled());
             self.ver1_input.configure(key);
             let point = self.canvas_point(area, at, 0.0);
@@ -117,7 +117,7 @@ impl App {
         }
     }
     pub(super) fn pressure(&self) -> f32 {
-        self.pressure_from(self.pen_force)
+        self.pressure_from(self.doc.pen_force)
     }
 
     pub(super) fn pressure_from(&self, force: Option<f32>) -> f32 {
@@ -135,12 +135,12 @@ impl App {
     /// tool back (as SAI does with the pen tail).
     pub(super) fn follow_pen_end(&mut self) {
         // only pen presses (the mouse leaves the tool alone)
-        if !self.ui_cfg.pen_tail_eraser || self.pen_force.is_none() {
+        if !self.ui_cfg.pen_tail_eraser || self.doc.pen_force.is_none() {
             return;
         }
         let tail = if let Some(packet) = self.pen_packet {
             packet.eraser
-        } else if self.tablet.active() && self.canvas_gesture == Some(egui::ViewportId::ROOT) {
+        } else if self.tablet.active() && self.doc.canvas_gesture == Some(egui::ViewportId::ROOT) {
             self.tablet.eraser()
         } else {
             crate::ui::pen::eraser_end()
@@ -151,16 +151,12 @@ impl App {
         }
         match (tail, self.tail_saved) {
             (true, None) => {
-                self.tail_saved =
-                    Some((self.tool, self.active_uid(), self.canvas_tool, self.sel_pen));
+                self.tail_saved = Some(self.save_tool());
                 self.set_brush_tool(ToolKind::Eraser);
             }
-            (false, Some((tool, custom, canvas, sel_pen))) => {
+            (false, Some(saved)) => {
                 self.tail_saved = None;
-                self.tool = tool;
-                self.sel_pen = sel_pen;
-                self.active_custom = custom.and_then(|uid| self.custom_index(uid));
-                self.canvas_tool = canvas;
+                self.restore_tool(saved);
             }
             _ => {}
         }
@@ -173,8 +169,8 @@ impl App {
         if target == Target::Selection {
             return true;
         }
-        let doc = self.editor.document();
-        let Ok(layer) = doc.layer(self.active_layer) else {
+        let doc = self.doc.editor.document();
+        let Ok(layer) = doc.layer(self.doc.active_layer) else {
             return false;
         };
         let why = if layer.is_folder() && target == Target::Pixels {
@@ -207,7 +203,7 @@ impl App {
         if !self.can_paint(target) {
             return false;
         }
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         // the document's selection limits the preview exactly like the
         // commit, and a mask stroke previews on the mask
         let builder = match StrokeBuilder::for_target(self.stroke_brush(), doc, target) {
@@ -218,8 +214,8 @@ impl App {
             }
         };
         self.note_color_used();
-        self.stroke = Some(ActiveStroke {
-            layer: self.active_layer,
+        self.doc.drag = Some(Drag::Stroke(ActiveStroke {
+            layer: self.doc.active_layer,
             builder,
             stabilizer: StrokeInput::new(
                 self.effective_stabilizer(),
@@ -231,20 +227,21 @@ impl App {
             points: Vec::new(),
             pen: false,
             straight: self.shortcut_line_mode(),
-        });
+        }));
         self.extend_stroke(area, pos)
     }
 
     pub(super) fn extend_stroke(&mut self, area: Rect, pos: Pos2) -> bool {
         let raw = self.canvas_point(area, pos, self.pressure());
-        let Some(stroke) = self.stroke.as_ref() else {
+        let Some(stroke) = self.doc.drag.stroke() else {
             return false;
         };
         let first = stroke.last_raw.is_none();
         let straight = stroke.straight;
         if first {
-            let viewport = self.canvas_gesture.unwrap_or(egui::ViewportId::ROOT);
-            self.ver1_input.touch_fallback = self.pen_force.is_some() && self.pen_packet.is_none();
+            let viewport = self.doc.canvas_gesture.unwrap_or(egui::ViewportId::ROOT);
+            self.ver1_input.touch_fallback =
+                self.doc.pen_force.is_some() && self.pen_packet.is_none();
             let key = self.ver1_key(
                 viewport,
                 self.pen_packet.is_some(),
@@ -255,7 +252,8 @@ impl App {
             self.ver1_input.wintab = viewport == egui::ViewportId::ROOT && self.tablet.active();
             if self.ver1_input.filter.is_some() {
                 let curve = self.brush().details.curve_interpolation;
-                self.stroke.as_mut().unwrap().stabilizer = StrokeInput::new(Level::Plain(1), curve);
+                self.doc.drag.stroke_mut().unwrap().stabilizer =
+                    StrokeInput::new(Level::Plain(1), curve);
             }
         }
         if straight {
@@ -263,8 +261,9 @@ impl App {
         }
         if self.ver1_input.filter.is_none()
             && self
-                .stroke
-                .as_ref()
+                .doc
+                .drag
+                .stroke()
                 .is_some_and(|s| s.last_raw == Some(raw))
         {
             return false;
@@ -284,10 +283,10 @@ impl App {
             ended = result.ended;
         }
         let snapped = self.snap_to_ruler(input, first);
-        let Some(s) = self.stroke.as_mut() else {
+        let Some(s) = self.doc.drag.stroke_mut() else {
             return false;
         };
-        let Ok(layer) = self.editor.document().layer(s.layer) else {
+        let Ok(layer) = self.doc.editor.document().layer(s.layer) else {
             return false;
         };
         s.last_raw = Some(raw);
@@ -297,18 +296,18 @@ impl App {
         }
         if ended {
             self.finish_stroke();
-            self.canvas_gesture = None;
+            self.doc.canvas_gesture = None;
         }
         changed
     }
 
     pub(super) fn refresh_stroke_tiles(&mut self, ctx: &egui::Context) {
-        let Some(s) = self.stroke.as_mut() else {
+        let Some(s) = self.doc.drag.stroke_mut() else {
             return;
         };
         let mut dirty = s.builder.take_dirty();
         if s.straight {
-            let replaced = std::mem::take(&mut self.stale_tiles);
+            let replaced = std::mem::take(&mut self.doc.stale_tiles);
             // The GPU display also holds CPU stroke previews. Tiles no longer
             // touched by the new endpoint must return to the document pixels.
             self.gpu_display.invalidate(&Dirty::Tiles(replaced.clone()));
@@ -319,20 +318,21 @@ impl App {
             return;
         }
         let preview = s.builder.preview(s.layer);
-        let state = self.editor.state_id();
-        self.tiles
-            .refresh_stroke(ctx, self.editor.document(), state, dirty, &preview);
+        let state = self.doc.editor.state_id();
+        self.doc
+            .tiles
+            .refresh_stroke(ctx, self.doc.editor.document(), state, dirty, &preview);
     }
 
     pub(super) fn finish_stroke(&mut self) {
         self.ver1_input.finish();
-        self.tiles.end_stroke();
-        let Some(mut s) = self.stroke.take() else {
+        self.doc.tiles.end_stroke();
+        let Some(mut s) = self.doc.drag.take_stroke() else {
             return;
         };
         // Let the stabilized line catch up with where the pen lifted.
         if !s.straight
-            && let Ok(layer) = self.editor.document().layer(s.layer)
+            && let Ok(layer) = self.doc.editor.document().layer(s.layer)
         {
             for p in s.stabilizer.finish() {
                 s.add(layer, p);
@@ -347,7 +347,7 @@ impl App {
         }
         let brush = s.builder.brush().clone();
         if let Some(last) = s.points.last() {
-            self.last_stroke_end = Some((s.layer, *last));
+            self.doc.last_stroke_end = Some((s.layer, *last));
         }
         // Replaying the points gives exactly the previewed pixels (plus the
         // last batch a mixing tool holds back until the pen lifts), and
@@ -362,21 +362,21 @@ impl App {
     }
 
     fn extend_straight_stroke(&mut self, raw: StrokePoint) -> bool {
-        let Some(s) = self.stroke.as_mut() else {
+        let Some(s) = self.doc.drag.stroke_mut() else {
             return false;
         };
         if s.last_raw == Some(raw) {
             return false;
         }
-        let doc = self.editor.document();
+        let doc = self.doc.editor.document();
         let Ok(layer) = doc.layer(s.layer) else {
             return false;
         };
         // The previous endpoint may have touched tiles the replacement no
         // longer reaches. Refresh both sets so no old segment survives.
         let preview = s.builder.preview(s.layer);
-        self.stale_tiles.extend(preview.tiles.keys().copied());
-        self.stale_tiles.extend(preview.mask.keys().copied());
+        self.doc.stale_tiles.extend(preview.tiles.keys().copied());
+        self.doc.stale_tiles.extend(preview.mask.keys().copied());
         let Ok(builder) = StrokeBuilder::for_target(s.builder.brush().clone(), doc, s.target)
         else {
             return false;

@@ -58,6 +58,28 @@ pub fn accepts_brush(name: &str) -> bool {
     )
 }
 
+/// What a tool call needs from the painting window besides the colors,
+/// swatches and reference list every call gets. The window collects only
+/// these, so it never has to know what the tools do.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Needs {
+    /// The tool panel ([`WindowState::tools`]).
+    pub tools: bool,
+    /// A copy of the scratch pad document.
+    pub scratch_pad: bool,
+    /// The pixels of the reference window named in the `window` argument
+    /// ([`WindowState::selected_reference`]).
+    pub reference_pixels: bool,
+}
+
+pub fn needs(name: &str) -> Needs {
+    Needs {
+        tools: name == "window_state" || accepts_brush(name),
+        scratch_pad: matches!(name, "scratch_paint" | "scratch_pick"),
+        reference_pixels: name == "set_reference",
+    }
+}
+
 pub struct WindowState {
     pub foreground: Color,
     pub background: Color,

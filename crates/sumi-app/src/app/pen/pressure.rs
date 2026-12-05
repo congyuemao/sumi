@@ -67,7 +67,7 @@ impl App {
                 }
             }
         }
-        let layer = self.active_layer;
+        let layer = self.doc.active_layer;
         let key = self.pen_key();
         let targets = if let Some((p, i, mark)) = hit {
             let n = &p.points[i];

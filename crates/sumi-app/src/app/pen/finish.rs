@@ -10,7 +10,7 @@ impl App {
         let Some(Drag::Geometry(d)) = self.pen.gestures.drag.take() else {
             return;
         };
-        if d.layer != self.active_layer {
+        if d.layer != self.doc.active_layer {
             return;
         }
         if let PathGesture::Deform {
@@ -102,7 +102,7 @@ impl App {
             else {
                 unreachable!()
             };
-            if layer != self.active_layer {
+            if layer != self.doc.active_layer {
                 return;
             }
             if let Some(w) = self.pen_layer() {
@@ -201,7 +201,7 @@ impl App {
                 .gestures
                 .clicks
                 .as_ref()
-                .is_some_and(|(layer, _, _)| *layer == self.active_layer);
+                .is_some_and(|(layer, _, _)| *layer == self.doc.active_layer);
         if esc || !still {
             self.pen.gestures.clicks = None;
             return;
@@ -236,7 +236,7 @@ impl App {
         if nodes.len() < 2 {
             return;
         }
-        if layer != self.active_layer || !self.pen_editable(layer) {
+        if layer != self.doc.active_layer || !self.pen_editable(layer) {
             return;
         }
         if self.shape_layer() {

@@ -30,7 +30,7 @@ impl App {
         let tool = self.pen.tool;
         if tool == PenTool::Eraser {
             use crate::app::pen::EraseTarget;
-            use crate::ui::dialog::radio;
+            use crate::ui::dialog::{radio, radio_lines};
             use sumi_core::linework::EraseExtent;
 
             // As in SAI 2, the scope and extent labels head the two columns.
@@ -92,7 +92,13 @@ impl App {
             .enumerate()
             {
                 let x = if i % 2 == 0 { lx } else { rx };
-                if radio(
+                // the left column's labels end before the right column
+                let room = if i % 2 == 0 {
+                    rx - lx - ((17.0 + 4.0 + 4.0) * s).round()
+                } else {
+                    f32::INFINITY
+                };
+                if radio_lines(
                     ui,
                     pos2(x, y),
                     label,
@@ -100,6 +106,8 @@ impl App {
                     enabled,
                     Id::unique(("pen-erase-source", label)),
                     &m,
+                    room,
+                    1,
                 )
                 .0 && enabled
                 {
@@ -200,7 +208,9 @@ impl App {
             self.pen.tolerance = ((0.1 + f * 9.9) * 10.0).round() / 10.0;
         }
         y += (20.0 * s).round();
-        let (resp, h) = widgets::check_box(
+        // check_box returns its width; rows step by the box height
+        let box_row = (15.0 * s).round() + (4.0 * s).round();
+        let (resp, _) = widgets::check_box(
             ui,
             pos2(x0 + (3.0 * s).round(), y),
             tr("生成笔压控制点"),
@@ -212,8 +222,8 @@ impl App {
         if resp.clicked() {
             self.pen.pressure_points = !self.pen.pressure_points;
         }
-        y += h + (4.0 * s).round();
-        let (resp, h) = widgets::check_box(
+        y += box_row;
+        let (resp, _) = widgets::check_box(
             ui,
             pos2(x0 + (3.0 * s).round(), y),
             tr("画面上的容差"),
@@ -225,8 +235,10 @@ impl App {
         if resp.clicked() {
             self.pen.tolerance_screen = !self.pen.tolerance_screen;
         }
-        y += h + (4.0 * s).round();
-        let (resp, h) = widgets::check_box(
+        y += box_row;
+        // The range bar sits on this row: the label wraps before it.
+        let label_x = x0 + (3.0 * s).round() + box_row;
+        let (resp, size) = widgets::check_box_lines(
             ui,
             pos2(x0 + (3.0 * s).round(), y),
             tr("消除线尾"),
@@ -234,7 +246,10 @@ impl App {
             true,
             Id::unique("sumi-pen-trim"),
             &m,
+            bar_x - (4.0 * s).round() - label_x,
+            2,
         );
+        let h = size.y;
         if resp.clicked() {
             self.pen.trim_hooks = !self.pen.trim_hooks;
         }

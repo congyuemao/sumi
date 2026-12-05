@@ -404,8 +404,10 @@ pub fn radio_lines(
     let d = (17.0 * m.scale).round();
     let gap = (4.0 * m.scale).round();
     let room = max_w.min(ui.clip_rect().max.x - (at.x + d + gap).round());
+    // a label cut at `room` takes only `room` (see widgets::label_size)
     let ls = if lines <= 1 {
-        vec2(paint::text_width(ui.ctx(), label, m.font), 0.0)
+        let width = paint::text_width(ui.ctx(), label, m.font);
+        vec2(width.min(room.max(0.0)), 0.0)
     } else {
         paint::wrapped_size(ui.ctx(), label, m.font, room, lines)
     };

@@ -1,8 +1,10 @@
 # Windows build: checks, tests and the package (scripts/package.ps1).
 # It runs on a version tag (v1.2.3), where it also attaches the zip to a
-# GitHub release draft; on pull requests; and by hand (Actions -> build ->
-# Run workflow, or `gh workflow run build.yml --ref main`) to check main
-# before tagging. Ordinary pushes to main do not run it.
+# GitHub release draft (the MCP bundle, .mcpb, is built and kept with the
+# run's artifact but not attached until it has been tried in a client); on
+# pull requests; and by hand
+# (Actions -> build -> Run workflow, or `gh workflow run build.yml --ref main`)
+# to check main before tagging. Ordinary pushes to main do not run it.
 name: build
 
 on:
@@ -18,7 +20,10 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          # the performance guard compares against the previous release tag
+          fetch-depth: 0
 
       - name: Rust toolchain
         run: |
@@ -26,7 +31,7 @@ jobs:
           rustup default stable
           rustup component add rustfmt clippy
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -40,6 +45,13 @@ jobs:
       - name: Lint
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+      # The tests compile with the package build's flags into its target
+      # directory, so the package step reuses what the tests compiled
+      # instead of building everything a second time.
+      - name: Build settings
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1 -WriteBuildEnv $env:GITHUB_ENV
+
       - name: Test
         run: cargo test --locked --workspace --release
 
@@ -47,10 +59,21 @@ jobs:
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sumi-windows-x64
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.mcpb
+
+      # sumi-bench of the previous release tag and of this commit, run one
+      # after the other on this runner; fails (and so holds back the release
+      # draft) when a case takes more than twice as long. The comparison is
+      # in the job summary. Not on pull requests.
+      - name: Performance guard
+        if: github.event_name != 'pull_request'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/perf-guard.ps1
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -59,7 +82,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: sumi-windows-x64
       - name: Release draft

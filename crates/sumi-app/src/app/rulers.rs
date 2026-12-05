@@ -11,7 +11,7 @@ use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, Vec2};
 use sumi_core::StrokePoint;
 use sumi_core::ruler::{self, Grip, Kind};
 
-use super::App;
+use super::{App, Drag, DragSlot};
 
 /// What a Ctrl+drag on the canvas has taken hold of.
 #[derive(Clone, Debug)]
@@ -33,26 +33,26 @@ impl App {
     }
 
     pub fn toggle_ruler(&mut self) {
-        self.ruler.visible = !self.ruler.visible;
-        if self.ruler.visible && !self.ruler.placed {
+        self.doc.ruler.visible = !self.doc.ruler.visible;
+        if self.doc.ruler.visible && !self.doc.ruler.placed {
             self.reset_ruler();
         }
     }
 
     pub fn set_ruler_kind(&mut self, kind: Kind) {
-        let changed = self.ruler.kind != kind;
-        self.ruler.kind = kind;
-        if !self.ruler.placed {
+        let changed = self.doc.ruler.kind != kind;
+        self.doc.ruler.kind = kind;
+        if !self.doc.ruler.placed {
             self.reset_ruler();
         } else if changed && kind == Kind::Radial {
-            self.ruler.radial_center = self.view_frame().0;
+            self.doc.ruler.radial_center = self.view_frame().0;
         }
-        self.ruler.visible = true;
+        self.doc.ruler.visible = true;
     }
 
     pub fn reset_ruler(&mut self) {
         let (c, min) = self.view_frame();
-        self.ruler.reset(c, min);
+        self.doc.ruler.reset(c, min);
     }
 
     /// A stroke point moved onto the ruler (before the stabilizer, as in
@@ -61,23 +61,24 @@ impl App {
     pub(super) fn snap_to_ruler(&mut self, p: StrokePoint, first: bool) -> StrokePoint {
         // Classic and symmetry rulers suppress both perspective guides, as in SAI 2.
         // When perspective snapping is available, the active grid takes priority for the stroke.
-        if !self.ruler.active() {
+        if !self.doc.ruler.active() {
             // Temporarily disabling symmetry keeps grid and perspective ruler snapping off.
-            if self.ruler.ignore || self.editor.document().active_symmetry_ruler().is_some() {
+            if self.doc.ruler.ignore || self.doc.editor.document().active_symmetry_ruler().is_some()
+            {
                 return p;
             }
             if first {
-                self.pers_rulers.use_grid = self.acting_grid().is_some();
+                self.doc.pers_rulers.use_grid = self.acting_grid().is_some();
             }
-            if self.pers_rulers.use_grid {
+            if self.doc.pers_rulers.use_grid {
                 return self.snap_to_grid(p, first).unwrap_or(p);
             }
             return self.snap_to_perspective_ruler(p, first);
         }
-        let [x, y] = if self.ruler.starts_from_stroke() {
-            self.ruler.snap_from([p.x, p.y], first)
+        let [x, y] = if self.doc.ruler.starts_from_stroke() {
+            self.doc.ruler.snap_from([p.x, p.y], first)
         } else {
-            self.ruler.snap([p.x, p.y])
+            self.doc.ruler.snap([p.x, p.y])
         };
         StrokePoint { x, y, ..p }
     }
@@ -86,10 +87,11 @@ impl App {
     pub(super) fn grab_guide(&self, area: Rect, pos: Pos2) -> Option<GuideDrag> {
         let c = self.view.to_canvas(area, pos);
         let zoom = self.view.zoom;
-        if self.ruler.ignore {
+        if self.doc.ruler.ignore {
             return None; // SAI: a temporarily disabled ruler cannot be edited
         }
-        self.ruler
+        self.doc
+            .ruler
             .hit([c.x, c.y], zoom)
             .map(|g| GuideDrag::Ruler(g, [c.x, c.y]))
     }
@@ -98,11 +100,11 @@ impl App {
     pub(super) fn drag_guide(&mut self, area: Rect, pos: Pos2) {
         let c = self.view.to_canvas(area, pos);
         let now = [c.x, c.y];
-        if let Some(GuideDrag::Ruler(g, last)) = self.guide_drag
+        if let Some(GuideDrag::Ruler(g, last)) = self.doc.drag.guide_drag().cloned()
             && now != last
         {
-            self.ruler.drag(g, last, now);
-            self.guide_drag = Some(GuideDrag::Ruler(g, now));
+            self.doc.ruler.drag(g, last, now);
+            self.doc.drag = Some(Drag::Guide(GuideDrag::Ruler(g, now)));
         }
     }
 
@@ -121,7 +123,7 @@ impl App {
         self.paint_symmetry_ruler(painter, area, ctrl);
         paint_ruler(
             painter,
-            &self.ruler,
+            &self.doc.ruler,
             &s,
             &to_canvas,
             hover,

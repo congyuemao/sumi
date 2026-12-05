@@ -143,7 +143,7 @@ texscl=I:100
         );
         if let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddLayer {
             name: Some("texture".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
         }) {
             app.set_active(layer, false);
@@ -151,20 +151,20 @@ texscl=I:100
         app.select_custom(tools + 1);
         check(
             "imported selection pen selects its settings",
-            app.sel_pen == Some(false) && app.brush().size == 17.0 && app.brush().density == 0.75,
-            format!("{:?}", app.sel_pen),
+            app.tool.selection_pen() == Some(false) && app.brush().size == 17.0 && app.brush().density == 0.75,
+            format!("{:?}", app.tool.selection_pen()),
         );
         app.select_custom(tools + 2);
         check(
             "imported bucket selects its settings",
-            app.canvas_tool == Some(CanvasTool::Bucket)
+            app.tool.canvas() == Some(CanvasTool::Bucket)
                 && app.bucket.tolerance == 42 && app.bucket.marked && app.bucket.gap == 3,
             format!("{:?}", app.bucket),
         );
         app.select_custom(tools + 3);
         check(
             "imported gradient selects its settings",
-            app.canvas_tool == Some(CanvasTool::Gradient) && app.gradient.circular
+            app.tool.canvas() == Some(CanvasTool::Gradient) && app.gradient.circular
                 && app.gradient.to_transparent && app.gradient.reverse && app.gradient.s_curve,
             format!("{:?}", app.gradient),
         );
@@ -177,8 +177,9 @@ texscl=I:100
     }));
     pen_line(s, pos2(200.0, 500.0), pos2(500.0, 500.0), 1.0, 10);
     s.push(Step::Do(|app| {
-        let a =
-            |x| layer_named(app.editor.document(), "texture").map_or(-1.0, |l| l.pixel(x, 500)[3]);
+        let a = |x| {
+            layer_named(app.doc.editor.document(), "texture").map_or(-1.0, |l| l.pixel(x, 500)[3])
+        };
         // stripes: x 256..263 black (paint removed), 264..271 white (kept)
         let (dark, light) = (a(259), a(267));
         check(
@@ -197,13 +198,13 @@ texscl=I:100
             app.extra_sets.len() + 1 == sets && app.custom_tools.iter().all(|c| c.set < 3 + sets),
             format!("{} sets", app.extra_sets.len()),
         );
-        app.active_custom = None;
+        app.forget_custom_tool();
         app.ui_cfg.sai_assets.clear();
         sumi_core::texture::set_roots(Vec::new());
         app.apply_asset_roots();
         check(
             "the asset steps leave no layer behind",
-            layer_named(app.editor.document(), "texture").is_none(),
+            layer_named(app.doc.editor.document(), "texture").is_none(),
             "",
         );
     }));
@@ -316,10 +317,10 @@ pub(super) fn layer_created_assets(s: &mut Vec<Step>) {
         *SAVED.lock().unwrap() = Some(Saved {
             doc: app.active,
             pencil: app.brush_for_mut(ToolKind::Pencil).clone(),
-            tool: app.tool,
+            tool: app.tool.brush(),
             color: app.color,
             stabilizer: app.stabilizer,
-            effects_open: app.layer_ui.effects_open,
+            effects_open: app.doc.layer_ui.effects_open,
             show_color: app.ui_cfg.show_color,
             transparent_paint: app.transparent_paint,
         });
@@ -332,7 +333,7 @@ pub(super) fn layer_created_assets(s: &mut Vec<Step>) {
         app.color = Color::WHITE;
         app.stabilizer = sumi_core::stabilizer::Level::Plain(0);
         app.transparent_paint = false;
-        app.layer_ui.effects_open = true;
+        app.doc.layer_ui.effects_open = true;
         app.ui_cfg.show_color = false;
     }));
     s.extend((0..3).map(|_| Step::Wait));
@@ -388,7 +389,7 @@ pub(super) fn layer_created_assets(s: &mut Vec<Step>) {
         );
         let target = app.apply(Command::AddLayer {
             name: Some("asset target".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
         });
         if let Some(Outcome::LayerAdded { layer }) = target {
@@ -399,7 +400,12 @@ pub(super) fn layer_created_assets(s: &mut Vec<Step>) {
     s.push(Step::Wait);
     target_stroke(s);
     s.push(Step::Do(|app| {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         let alpha = (24..232)
             .map(|x| layer.pixel(x, 128)[3])
             .fold(1.0, f32::min);
@@ -412,14 +418,19 @@ pub(super) fn layer_created_assets(s: &mut Vec<Step>) {
     }));
     pick(s, AssetKind::Paper, PAPER);
     s.push(Step::Do(|app| {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         let selected = layer.props.paper.as_ref().is_some_and(|p| p.name == PAPER);
         let line = [24, 128, 232, 129];
-        let painted = app.editor.document().render_region_rgba8(line);
+        let painted = app.doc.editor.document().render_region_rgba8(line);
         if selected {
             app.undo(); // remove paper while keeping the same painted pixels
         }
-        let plain = app.editor.document().render_region_rgba8(line);
+        let plain = app.doc.editor.document().render_region_rgba8(line);
         let changed = painted
             .as_chunks::<4>()
             .0
@@ -450,7 +461,12 @@ pub(super) fn layer_created_assets(s: &mut Vec<Step>) {
     }));
     target_stroke(s);
     s.push(Step::Do(|app| {
-        let layer = app.editor.document().layer(app.active_layer).unwrap();
+        let layer = app
+            .doc
+            .editor
+            .document()
+            .layer(app.doc.active_layer)
+            .unwrap();
         let (min, max) = (24..232)
             .map(|x| layer.pixel(x, 128)[3])
             .fold((1.0f32, 0.0f32), |(min, max), a| (min.min(a), max.max(a)));
@@ -468,7 +484,7 @@ pub(super) fn layer_created_assets(s: &mut Vec<Step>) {
         app.set_brush_tool(saved.tool);
         app.color = saved.color;
         app.stabilizer = saved.stabilizer;
-        app.layer_ui.effects_open = saved.effects_open;
+        app.doc.layer_ui.effects_open = saved.effects_open;
         app.ui_cfg.show_color = saved.show_color;
         app.transparent_paint = saved.transparent_paint;
         app.ui_cfg.sai_assets.clear();
@@ -482,12 +498,12 @@ pub(super) fn layer_created_assets(s: &mut Vec<Step>) {
 /// tool (falls back to round dabs without SAI's pictures). Undone after.
 pub(super) fn brush_kinds(s: &mut Vec<Step>) {
     fn ka(app: &App, x: i32, y: i32) -> f32 {
-        layer_named(app.editor.document(), "kinds").map_or(-1.0, |l| l.pixel(x, y)[3])
+        layer_named(app.doc.editor.document(), "kinds").map_or(-1.0, |l| l.pixel(x, y)[3])
     }
     s.push(Step::Do(|app| {
         if let Some(Outcome::LayerAdded { layer }) = app.apply(Command::AddLayer {
             name: Some("kinds".into()),
-            above: Some(app.active_layer),
+            above: Some(app.doc.active_layer),
             parent: None,
         }) {
             app.set_active(layer, false);
@@ -523,7 +539,7 @@ pub(super) fn brush_kinds(s: &mut Vec<Step>) {
             .count();
         check(
             "the scatter tool paints along the stroke",
-            painted > 100 && app.editor.undo_label() == Some("stroke"),
+            painted > 100 && app.doc.editor.undo_label() == Some("stroke"),
             format!("{painted} columns touched"),
         );
         app.undo();
@@ -532,7 +548,7 @@ pub(super) fn brush_kinds(s: &mut Vec<Step>) {
         app.set_brush_tool(ToolKind::Pencil);
         check(
             "the brush-kind steps undo cleanly",
-            layer_named(app.editor.document(), "kinds").is_none(),
+            layer_named(app.doc.editor.document(), "kinds").is_none(),
             "",
         );
     }));
@@ -642,10 +658,10 @@ pub(super) fn rename_keeps_history(s: &mut Vec<Step>) {
             .find(|s| s.alive && s.file.as_deref() == Some(new.as_path()));
         check(
             "renaming the open file keeps its recovery history linked",
-            saved && app.file.as_deref() == Some(new.as_path()) && live.is_some(),
+            saved && app.doc.file.as_deref() == Some(new.as_path()) && live.is_some(),
             format!(
                 "saved {saved} file {:?} live {:?}",
-                app.file,
+                app.doc.file,
                 live.map(|s| &s.dir)
             ),
         );
