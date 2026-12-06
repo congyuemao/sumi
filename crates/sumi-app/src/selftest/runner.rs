@@ -313,7 +313,7 @@ impl SelfTest {
             Step::McpLive => {
                 let p = app.mcp_progress();
                 if app.mcp_running()
-                    && app.mcp_snapshots > stashed("mcp-snapshots") as usize
+                    && app.mcp.snapshots > stashed("mcp-snapshots") as usize
                     && p.completed >= 3
                     && p.completed < p.total
                 {

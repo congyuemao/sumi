@@ -4,6 +4,17 @@
 
 Versions before 1.0.0 were the author's own test builds and were not published.
 
+## 1.1.1 (2026-12-06)
+
+- **Fixes**
+  - Crash recovery keeps what it can read. When a line of the recovery records is damaged (for example after a power cut), the steps before it are recovered; such a session used to be missing from the recovery list. Damaged sessions are marked in the list and are not removed by automatic cleanup. Recovering one leaves its records as they are and continues in new ones. Quick recovery starts from the latest checkpoint (one is written every few minutes), so damage before it loses nothing.
+  - The recovery records are written to disk before they replace the previous copy, so a power cut cannot leave an empty one. If the starting copy of a session or the note of a save cannot be written, the status bar now says so; it used to fail silently.
+  - When an AI call that asked to undo everything on failure (`on_error: "rollback"`) fails partway, the steps you could redo before the call are kept. They used to be lost. Pressing Stop no longer interrupts such a rollback halfway, and the reply keeps the error that caused it.
+  - If the worker running an AI call ends unexpectedly, the window leaves the running state and says so, instead of staying busy.
+  - Undo history kept on disk no longer grows for the whole session: the space of steps that left the history, or came back into memory, is reused, and the file shrinks when its end is free.
+  - When undo history waits to be written faster than the disk can take it, sumi waits for the disk instead of letting memory grow past the budget.
+- **Faster**: while an AI call paints, and when it finishes, the canvas redraws only the tiles that changed instead of the whole picture (with CPU display, the default, and with GPU display).
+
 ## 1.1.0 (2026-12-05)
 
 - **`SUMI_MCP_ATTACH`**: setting this environment variable to `true` or `1` starts `sumi-mcp.exe` in attach mode, the same as `--attach`.

@@ -1105,6 +1105,7 @@ impl SumiServer {
         );
         let bounds = crate::preview::union(areas);
         let (outcomes, failed, rolled_back) = (r.outcomes, r.failed, r.rolled_back);
+        let rollback_error = r.rollback_error;
         let execute_ms = ms_since(t);
         let mut timing = json!({ "execute_ms": execute_ms });
         if undo_mode == UndoMode::Each
@@ -1158,6 +1159,12 @@ impl SumiServer {
         if let Some((i, e)) = failed {
             body["failed_index"] = json!(i);
             body["error"] = json!(e.to_string());
+            if let Some(e) = rollback_error {
+                body["rollback_error"] = json!(format!(
+                    "undoing the earlier commands failed: {e}; the first {} stay applied",
+                    outcomes.len()
+                ));
+            }
             // an error reply carries no picture: look with get_canvas
             return tool_error(body);
         }

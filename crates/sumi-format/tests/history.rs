@@ -33,11 +33,16 @@ fn journal_keeps_authors_batch_boundaries_and_history_after_rollback() {
     for _ in 0..200 {
         ed.apply(add()).unwrap();
     }
+    // A redo step the rolled-back call must give back.
+    ed.undo().unwrap();
     ed.set_author(Author::Agent);
+    // Two steps go past the 200-step limit before the failure.
+    let bad = Command::DeleteLayer { layer: 9999 };
     assert!(
-        ed.apply_group([add(), Command::DeleteLayer { layer: 9999 }], "batch", true)
+        ed.apply_group([add(), add(), bad], "batch", true)
             .rolled_back
     );
+    assert_eq!(ed.redo_step().unwrap().author, Author::User);
     for change in ed.take_recording() {
         session
             .record(&match change {
@@ -55,6 +60,7 @@ fn journal_keeps_authors_batch_boundaries_and_history_after_rollback() {
                 RecordedEdit::Undo => Entry::Undo,
                 RecordedEdit::Redo => Entry::Redo,
                 RecordedEdit::ClearRedo => Entry::ClearRedo,
+                RecordedEdit::RestoreRedo => Entry::RestoreRedo,
                 RecordedEdit::BeginBatch => Entry::BeginBatch,
                 RecordedEdit::EndBatch => Entry::EndBatch,
             })
@@ -62,7 +68,8 @@ fn journal_keeps_authors_batch_boundaries_and_history_after_rollback() {
     }
     session.wait();
     let mut back = history::replay(session.dir(), Replay::Full).unwrap();
-    for _ in 0..200 {
+    assert_eq!(back.redo_step().unwrap().author, Author::User);
+    for _ in 0..199 {
         assert_eq!(back.undo_step().unwrap().author, Author::User);
         back.undo().unwrap();
     }
@@ -173,6 +180,7 @@ fn edit(ed: &mut Editor, s: &mut Session, e: Entry) {
         }
         Entry::Saved { .. } | Entry::Moved { .. } => {}
         Entry::ClearRedo => ed.clear_redo(),
+        Entry::RestoreRedo => ed.restore_redo(),
         Entry::BeginBatch => ed.begin_history_batch(),
         Entry::EndBatch => ed.end_history_batch(),
     }
@@ -607,4 +615,41 @@ fn legacy_id_one_replays_across_resume_and_checkpoint() {
         "from new log"
     );
     resumed.close();
+}
+
+/// A session recorded by the released sumi 1.1.0 (its own `sumi-mcp.exe`,
+/// scripted: airbrush, pen, watercolor and eraser strokes, a grouped call,
+/// undo and redo, a rolled-back call, a layer property change, two saves;
+/// local paths replaced). Replaying it now must give what 1.1.0 saved at
+/// the end. A deliberate change to what a brush paints breaks this on
+/// purpose: old recovery records then replay differently, so record the
+/// fixture again with the new release and say so in the changelog.
+#[test]
+fn a_session_recorded_by_1_1_0_replays_to_what_it_saved() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/history-1.1.0");
+    let mut ed = history::replay(&fixture.join("session"), Replay::Full).unwrap();
+    let saved = sumi_format::load(&fixture.join("final.sai2")).unwrap().doc;
+    let doc = ed.document();
+    assert_eq!((doc.width, doc.height), (saved.width, saved.height));
+    let names = |d: &Document| {
+        d.walk()
+            .iter()
+            .map(|l| (l.id, l.props.name.clone(), l.props.blend, l.props.opacity))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(doc), names(&saved));
+    let (a, b) = (doc.render_rgba8(), saved.render_rgba8());
+    let worst = a.iter().zip(&b).map(|(x, y)| x.abs_diff(*y)).max().unwrap();
+    assert!(worst <= 1, "replayed pixels differ by up to {worst}");
+    // The history came back too: all the way back and forward again.
+    let mut steps = 0;
+    while ed.can_undo() {
+        ed.undo().unwrap();
+        steps += 1;
+    }
+    assert_eq!(ed.document().walk().len(), 1);
+    for _ in 0..steps {
+        ed.redo().unwrap();
+    }
+    assert_eq!(ed.document().render_rgba8(), a);
 }

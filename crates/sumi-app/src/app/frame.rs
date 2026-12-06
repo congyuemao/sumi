@@ -182,7 +182,7 @@ impl eframe::App for App {
     fn on_exit(&mut self) {
         self.tablet = Default::default();
         self.stop_mcp();
-        self.mcp = None;
+        self.mcp.host = None;
         if let Err(e) = self.save_scratch_book() {
             eprintln!("sumi: cannot save scratch pad: {e}");
         }

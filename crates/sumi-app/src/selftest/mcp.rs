@@ -178,6 +178,7 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
             );
         }));
         mcp_window_checks(s);
+        mcp_partial_redraw_checks(s);
         mcp_live_checks(s);
         mcp_multi_client_checks(s);
         s.push(Step::Context(|app, ctx| {
@@ -507,6 +508,48 @@ fn mcp_window_checks(s: &mut Vec<Step>) {
 }
 
 #[cfg(windows)]
+/// An AI call composites only the tiles it changed on the CPU canvas.
+fn mcp_partial_redraw_checks(s: &mut Vec<Step>) {
+    s.push(Step::Do(|app| {
+        app.ui_cfg.rendering = crate::ui::config::Rendering::Cpu;
+        app.new_document(1024, 1024, false);
+        let layer = app.doc.active_layer;
+        app.apply(Command::Fill {
+            layer,
+            color: Color([90, 120, 150]),
+            opacity: 1.,
+            target: Target::Pixels,
+        });
+    }));
+    s.push(Step::Wait);
+    s.push(Step::Wait);
+    s.push(Step::Do(|app| {
+        stash("mcp-uploads", app.canvas_tiles().uploads as f32);
+        launch_checked_calls(
+            app,
+            vec![(
+                "draw_stroke",
+                serde_json::json!({"layer":app.doc.active_layer,"brush":{"size":10,"color":"#202020"},
+                    "points":[{"x":900,"y":900},{"x":1000,"y":1000}]}),
+                Expected::Success,
+            )],
+        );
+    }));
+    s.push(Step::McpWait);
+    s.push(Step::Wait);
+    s.push(Step::Wait);
+    s.push(Step::Do(|app| {
+        let uploads = app.canvas_tiles().uploads as f32 - stashed("mcp-uploads");
+        let tiles = app.canvas_tiles().pixels.len();
+        check(
+            "AI stroke recomposites only its tiles on the CPU canvas",
+            tiles == 16 && (1.0..=4.0).contains(&uploads),
+            format!("{uploads} of {tiles} tiles composited again"),
+        );
+        app.selftest_shown_pixels_match("AI stroke on the CPU canvas");
+    }));
+}
+
 pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         app.new_document(512, 512, false);
@@ -516,7 +559,7 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
             parent: None,
         });
         stash("mcp-live-tab", app.active as f32);
-        stash("mcp-snapshots", app.mcp_snapshots as f32);
+        stash("mcp-snapshots", app.mcp.snapshots as f32);
         let namespace = app.mcp_namespace();
         let layer = app.doc.active_layer;
         *MCP_TEST.lock().unwrap() = Some((
@@ -611,7 +654,7 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
         use sumi_core::command::Author;
         check(
             "MCP stop pauses and returns editor",
-            app.mcp_paused && !app.mcp_running(),
+            app.mcp.paused && !app.mcp_running(),
             "user may take over",
         );
         check(
@@ -734,7 +777,7 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         check(
             "Continue button resumes connection",
-            !app.mcp_paused,
+            !app.mcp.paused,
             "real status bar input",
         );
         launch_mcp_calls(
@@ -750,7 +793,7 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         check(
             "MCP accepted after Continue",
-            !app.mcp_paused
+            !app.mcp.paused
                 && app
                     .doc
                     .editor

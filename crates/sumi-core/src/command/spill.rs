@@ -23,6 +23,9 @@ pub trait SpillStore: Send {
     fn put(&mut self, bytes: Vec<u8>) -> std::io::Result<u64>;
     /// The bytes stored under `id`.
     fn get(&mut self, id: u64) -> std::io::Result<Vec<u8>>;
+    /// The record under `id` is no longer needed (its step left the
+    /// history, or was read back into memory): its space may be reused.
+    fn discard(&mut self, _id: u64) {}
 }
 
 /// A [`SpillStore`] in memory (tests; it saves nothing).
@@ -53,21 +56,41 @@ enum Location {
     Taken,
 }
 
+/// Where one record is. When the last handle goes, a stored record is
+/// discarded (on the writer thread, which owns the store's I/O).
+struct Slot {
+    location: Mutex<Location>,
+    jobs: mpsc::Sender<Job>,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let location = self.location.get_mut().unwrap_or_else(|e| e.into_inner());
+        if let Location::Stored(id) = *location {
+            let _ = self.jobs.send(Job::Discard(id));
+        }
+    }
+}
+
 /// Sumi retains the original until the complete encoded record has a store
 /// handle. The location lock never covers encoding, disk I/O or decoding.
 #[derive(Clone)]
 pub(super) struct Record {
-    location: Arc<Mutex<Location>>,
+    slot: Arc<Slot>,
     store: Store,
 }
 
 impl Record {
+    fn location(&self) -> std::sync::MutexGuard<'_, Location> {
+        self.slot.location.lock().unwrap()
+    }
+
     pub(super) fn is_resident(&self) -> bool {
-        matches!(*self.location.lock().unwrap(), Location::Resident(_))
+        matches!(*self.location(), Location::Resident(_))
     }
 
     pub(super) fn take_resident(&self) -> Option<Revert> {
-        let mut location = self.location.lock().unwrap();
+        let mut location = self.location();
         if !matches!(*location, Location::Resident(_)) {
             return None;
         }
@@ -82,7 +105,7 @@ impl Record {
         if let Some(value) = self.take_resident() {
             return Ok(value);
         }
-        let Location::Stored(id) = *self.location.lock().unwrap() else {
+        let Location::Stored(id) = *self.location() else {
             return Err(Error::Invalid("undo record already consumed".into()));
         };
         let bytes = self
@@ -96,7 +119,9 @@ impl Record {
 }
 
 enum Job {
-    Write(Weak<Mutex<Location>>),
+    /// A record to write, and its weight.
+    Write(Weak<Slot>, usize),
+    Discard(u64),
     Flush(mpsc::Sender<()>),
     Stop,
 }
@@ -107,6 +132,9 @@ pub(super) struct Queue {
     store: Store,
     pub error: Arc<OnceLock<String>>,
     pending: Arc<AtomicUsize>,
+    /// The weight of the records waiting to be written: still in memory,
+    /// though the budget no longer counts them.
+    pending_bytes: Arc<AtomicUsize>,
 }
 
 impl Queue {
@@ -114,30 +142,36 @@ impl Queue {
         let store = Arc::new(Mutex::new(store));
         let error = Arc::new(OnceLock::new());
         let pending = Arc::new(AtomicUsize::new(0));
+        let pending_bytes = Arc::new(AtomicUsize::new(0));
         let (send, receive) = mpsc::channel();
         let writer = store.clone();
         let failed = error.clone();
         let count = pending.clone();
+        let bytes = pending_bytes.clone();
         let thread = std::thread::Builder::new()
             .name("undo spill".into())
             .spawn(move || {
                 crate::parallelism::enter_background();
                 while let Ok(job) = receive.recv() {
                     match job {
-                        Job::Write(location) => {
+                        Job::Write(slot, weight) => {
                             if failed.get().is_none()
-                                && let Some(location) = location.upgrade()
+                                && let Some(slot) = slot.upgrade()
                             {
                                 let result =
                                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                        write_record(&location, &writer)
+                                        write_record(&slot.location, &writer)
                                     }))
                                     .unwrap_or_else(|_| Err("undo writer panicked".into()));
                                 if let Err(e) = result {
                                     let _ = failed.set(e);
                                 }
                             }
+                            bytes.fetch_sub(weight, Ordering::Release);
                             count.fetch_sub(1, Ordering::Release);
+                        }
+                        Job::Discard(id) => {
+                            writer.lock().unwrap_or_else(|e| e.into_inner()).discard(id);
                         }
                         Job::Flush(reply) => {
                             let _ = reply.send(());
@@ -152,28 +186,39 @@ impl Queue {
             store,
             error,
             pending,
+            pending_bytes,
         })
     }
 
-    pub(super) fn enqueue(&self, revert: Revert) -> Record {
-        let location = Arc::new(Mutex::new(Location::Resident(Arc::new(revert))));
+    pub(super) fn enqueue(&self, revert: Revert, weight: usize) -> Record {
+        let slot = Arc::new(Slot {
+            location: Mutex::new(Location::Resident(Arc::new(revert))),
+            jobs: self.send.clone(),
+        });
         self.pending.fetch_add(1, Ordering::Release);
+        self.pending_bytes.fetch_add(weight, Ordering::Release);
         if self
             .send
-            .send(Job::Write(Arc::downgrade(&location)))
+            .send(Job::Write(Arc::downgrade(&slot), weight))
             .is_err()
         {
             self.pending.fetch_sub(1, Ordering::Release);
+            self.pending_bytes.fetch_sub(weight, Ordering::Release);
             let _ = self.error.set("undo writer stopped".into());
         }
         Record {
-            location,
+            slot,
             store: self.store.clone(),
         }
     }
 
     pub(super) fn busy(&self) -> bool {
         self.pending.load(Ordering::Acquire) != 0
+    }
+
+    /// The weight of the records still waiting to be written.
+    pub(super) fn pending_bytes(&self) -> usize {
+        self.pending_bytes.load(Ordering::Acquire)
     }
 
     pub(super) fn wait(&self) {

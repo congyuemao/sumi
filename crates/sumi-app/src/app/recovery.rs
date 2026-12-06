@@ -177,6 +177,20 @@ impl RecoverDialog {
             details.push('\n');
             details.push_str(&trf("关联 SAI2 文件的记录：前 {n} 条", &[("n", &n)]));
         }
+        match info.damaged {
+            Some(0) => {
+                details.push('\n');
+                details.push_str(tr("记录无法读取，只能恢复开始编辑时的画布。"));
+            }
+            Some(n) => {
+                details.push('\n');
+                details.push_str(&trf(
+                    "记录从第 {n} 条起损坏，此后的步骤可能无法恢复。",
+                    &[("n", &n)],
+                ));
+            }
+            None => {}
+        }
         let state = session_state(info);
         let protection = session_protection(info);
         let args: &[(&str, &dyn std::fmt::Display)] =
@@ -261,9 +275,15 @@ impl RecoverDialog {
     }
 }
 
+/// Worth offering: it has changes, or its journal is damaged (the user
+/// should see it and may want what can be read, or to delete it).
+fn recoverable(info: &SessionInfo) -> bool {
+    info.entries > 0 || info.damaged.is_some()
+}
+
 /// One line of the recovery list.
 fn session_row(sess: &SessionInfo) -> String {
-    trf(
+    let mut row = trf(
         "{name}　{age}　{steps} 步　{state}　{protection}",
         &[
             ("name", &session_name(sess)),
@@ -272,7 +292,12 @@ fn session_row(sess: &SessionInfo) -> String {
             ("state", &session_state(sess)),
             ("protection", &session_protection(sess)),
         ],
-    )
+    );
+    if sess.damaged.is_some() {
+        row.push('　');
+        row.push_str(tr("记录损坏"));
+    }
+    row
 }
 
 impl App {
@@ -324,7 +349,7 @@ impl App {
         // older ones stay in 恢复文件 (crashed sessions are never cleaned up).
         let crashed: Vec<SessionInfo> = history::list(&self.history_root)
             .into_iter()
-            .filter(|s| s.crashed && s.entries > 0 && s.updated >= since)
+            .filter(|s| s.crashed && recoverable(s) && s.updated >= since)
             .collect();
         if !crashed.is_empty() && self.selftest.is_none() {
             self.recover = Some(RecoverDialog {
@@ -338,7 +363,7 @@ impl App {
     }
 
     /// Begin a new journal for the current document (or continue `resume`).
-    fn start_session(&mut self, resume: Option<&Path>) {
+    pub(super) fn start_session(&mut self, resume: Option<&Path>) {
         self.close_session();
         self.doc
             .editor
@@ -346,13 +371,28 @@ impl App {
         self.doc.session_record = self.ui_cfg.keep_history
             && (self.doc.file.is_some() || self.ui_cfg.keep_unsaved_history);
         let resume = resume.filter(|_| self.doc.session_record);
+        let fresh = |app: &Self| {
+            Session::start(
+                &app.history_root,
+                app.doc.editor.document(),
+                app.doc.file.as_deref(),
+            )
+        };
         let started = match resume {
-            Some(dir) => Session::resume(dir),
-            None => Session::start(
-                &self.history_root,
-                self.doc.editor.document(),
-                self.doc.file.as_deref(),
-            ),
+            Some(dir) => Session::resume(dir).or_else(|e| {
+                // A damaged journal is never continued (its lines after the
+                // damage are the only copy): record the recovered canvas anew.
+                eprintln!(
+                    "recording anew instead of continuing {}: {e}",
+                    dir.display()
+                );
+                let started = fresh(self);
+                if started.is_ok() {
+                    let _ = history::retire(dir);
+                }
+                started
+            }),
+            None => fresh(self),
         };
         match started {
             Ok(mut s) => {
@@ -398,14 +438,43 @@ impl App {
         if !self.doc.session_record {
             return;
         }
-        if let Some(s) = self.doc.session.as_mut() {
-            let _ = s.saved(path);
+        if let Some(s) = self.doc.session.as_mut()
+            && let Err(e) = s.saved(path)
+        {
+            // Without the save in the journal, cleanup would take the
+            // session for unsaved work. Like any journal error, stop it.
+            self.doc.session = None;
+            self.status = trf(
+                "⚠ 写入恢复记录失败：{error}",
+                &[("error", &crate::i18n::error_text(&e))],
+            );
+        }
+    }
+
+    /// Warn when the base snapshot of the session could not be written:
+    /// the session can then never be recovered.
+    fn report_session_write_error(&mut self) {
+        let Some(e) = self
+            .doc
+            .session
+            .as_mut()
+            .and_then(Session::take_write_error)
+        else {
+            return;
+        };
+        if self.doc.session_record {
+            self.status = trf(
+                "⚠ 写入恢复记录失败：{error}",
+                &[("error", &crate::i18n::error_text(&e))],
+            );
+            eprintln!("{}", self.status);
         }
     }
 
     /// Write a checkpoint now and then (in the background), so recovery
     /// need not replay the whole session.
     pub(super) fn maybe_checkpoint(&mut self) {
+        self.report_session_write_error();
         // A text session is one merged undo step. A checkpoint in the middle
         // of it would split that step for recovery: undoing (Esc, Ctrl+Z)
         // would then only take back the part recorded after the checkpoint.
@@ -451,7 +520,7 @@ impl App {
     pub fn open_recover_dialog(&mut self) {
         let sessions: Vec<SessionInfo> = history::list(&self.history_root)
             .into_iter()
-            .filter(|s| !s.alive && s.entries > 0)
+            .filter(|s| !s.alive && recoverable(s))
             .collect();
         self.recover = Some(RecoverDialog {
             selected: (!sessions.is_empty()).then_some(0),

@@ -297,13 +297,7 @@ pub struct App {
     /// The other restored windows showing the active canvas: their tiles
     /// are kept with the active view's (one `ensure` for all of them).
     pub(crate) extra_regions: Vec<crate::canvas::ViewRegion>,
-    mcp: Option<sumi_mcp::attach::Host>,
-    mcp_job: Option<mcp::Job>,
-    /// History batches each connected AI client made, as (editor instance, batch).
-    mcp_clients: std::collections::HashMap<u64, std::collections::HashSet<(u64, u64)>>,
-    mcp_last: Option<mcp::LastAction>,
-    pub(crate) mcp_paused: bool,
-    pub(crate) mcp_snapshots: usize,
+    pub(crate) mcp: mcp::McpState,
     pub view: View,
     needs_fit: bool,
     /// Re-fit when the canvas area is resized, until the user zooms or pans.
@@ -533,12 +527,7 @@ impl App {
             view_window_drag: None,
             extra_regions: Vec::new(),
             last_doc_size,
-            mcp: None,
-            mcp_job: None,
-            mcp_clients: Default::default(),
-            mcp_paused: false,
-            mcp_snapshots: 0,
-            mcp_last: None,
+            mcp: Default::default(),
             view: View::default(),
             needs_fit: true,
             auto_fit: true,

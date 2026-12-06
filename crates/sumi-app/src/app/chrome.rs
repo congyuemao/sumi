@@ -873,7 +873,7 @@ impl App {
         ];
         for (label, text, frac, color) in items {
             // Stop/Continue and progress take precedence in a narrow window.
-            if (self.mcp_running() || self.mcp_paused) && bar.width() < 900.0 * m.scale {
+            if (self.mcp_running() || self.mcp.paused) && bar.width() < 900.0 * m.scale {
                 break;
             }
             x -= bw;
@@ -901,7 +901,7 @@ impl App {
             paint::text_at(&p, x, bar.center().y, label, m.font, t::TEXT);
             x -= between;
         }
-        if self.mcp_running() || (self.mcp_paused && self.mcp.is_some()) {
+        if self.mcp_running() || (self.mcp.paused && self.mcp.host.is_some()) {
             x -= 64.0 * m.scale;
             let button = r(x, y, 60.0 * m.scale, bh);
             let running = self.mcp_running();
@@ -921,14 +921,14 @@ impl App {
             }
         }
         {
-            let mut status = if self.mcp_running() || self.mcp_paused {
+            let mut status = if self.mcp_running() || self.mcp.paused {
                 self.mcp_status()
             } else {
                 self.tablet.status()
             };
             if !self.mcp_running()
-                && !self.mcp_paused
-                && (self.ui_cfg.mcp_enabled || self.mcp_last.is_some())
+                && !self.mcp.paused
+                && (self.ui_cfg.mcp_enabled || self.mcp.last.is_some())
             {
                 status.push_str("  |  ");
                 status.push_str(&self.mcp_status());

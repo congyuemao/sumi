@@ -77,6 +77,11 @@ impl App {
             self.gpu_display.active == expect_gpu,
             "display backend",
         );
+        self.selftest_shown_pixels_match(label);
+    }
+
+    /// What the canvas shows equals the document composited afresh.
+    pub(crate) fn selftest_shown_pixels_match(&self, label: &str) {
         let shown = if self.gpu_display.active {
             &self.gpu_display.pixels
         } else {

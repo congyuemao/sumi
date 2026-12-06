@@ -183,6 +183,23 @@ impl SumiServer {
                 return tool_error("Unknown or unavailable recovery session");
             };
             let mut current = self.lock();
+            if info.damaged.is_some() {
+                // Its journal is never continued (the lines after the damage
+                // are the only copy): record what can be read anew.
+                let recovered = history::replay(&info.dir, Replay::Full)
+                    .map_err(anyhow::Error::from)
+                    .and_then(|mut ed| r.start(&mut ed, info.file.as_deref()).map(|()| ed));
+                return match recovered {
+                    Ok(mut ed) => {
+                        let _ = history::retire(&info.dir);
+                        ed.set_author(Author::Agent);
+                        *current = ed;
+                        self.saw_canvas();
+                        ok_json(Self::info_json(&current))
+                    }
+                    Err(e) => tool_error(e),
+                };
+            }
             let recovered = Session::resume_crashed(&info.dir).and_then(|session| {
                 history::replay_with(session.dir(), Replay::Full, |ed| {
                     Recovery::configure_spill(ed, &session)
@@ -209,6 +226,10 @@ impl SumiServer {
                 "created_ms": info.created, "updated_ms": info.updated,
                 "file": info.file, "steps": info.entries,
             });
+            // Only the steps before the damaged line come back.
+            if let Some(line) = info.damaged {
+                item["journal_damaged_at_line"] = json!(line);
+            }
             // Replaying only the checkpoint suffix could miss an undo that
             // crossed it. Use the same state as an actual recovery.
             match history::replay(&info.dir, Replay::Full) {

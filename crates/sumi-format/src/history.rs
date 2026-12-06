@@ -58,6 +58,8 @@ pub enum Entry {
     Undo,
     Redo,
     ClearRedo,
+    /// A rolled-back batch brought back the redo history from before it.
+    RestoreRedo,
     BeginBatch,
     EndBatch,
     /// The document was saved to `path`; the file then had this size and
@@ -172,6 +174,7 @@ impl From<sumi_core::command::RecordedEdit> for Entry {
             RecordedEdit::Undo => Self::Undo,
             RecordedEdit::Redo => Self::Redo,
             RecordedEdit::ClearRedo => Self::ClearRedo,
+            RecordedEdit::RestoreRedo => Self::RestoreRedo,
             RecordedEdit::BeginBatch => Self::BeginBatch,
             RecordedEdit::EndBatch => Self::EndBatch,
         }
@@ -220,6 +223,9 @@ fn write_atomic_with(
     let _ = fs::remove_file(&tmp);
     let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
     write(&mut f)?;
+    // On disk before the name moves, so a power loss leaves the old file
+    // or the whole new one, never a renamed empty one.
+    f.sync_all()?;
     drop(f);
     fs::rename(&tmp, path)
 }
@@ -365,7 +371,40 @@ pub struct Session {
     entries: usize,
     since_checkpoint: usize,
     last_checkpoint: SystemTime,
-    writing: Option<std::thread::JoinHandle<()>>,
+    writing: Option<Writing>,
+}
+
+/// A snapshot being written in the background.
+struct Writing {
+    handle: std::thread::JoinHandle<std::io::Result<()>>,
+    /// The base snapshot: without it the session cannot be recovered.
+    base: bool,
+}
+
+impl Writing {
+    fn spawn(base: bool, write: impl FnOnce() -> std::io::Result<()> + Send + 'static) -> Self {
+        Writing {
+            handle: std::thread::spawn(write),
+            base,
+        }
+    }
+
+    fn is_finished(&self) -> bool {
+        self.handle.is_finished()
+    }
+
+    fn join(self) -> std::io::Result<()> {
+        self.handle
+            .join()
+            .unwrap_or_else(|_| Err(std::io::Error::other("the snapshot writer stopped")))
+    }
+}
+
+fn encode_error(e: Error) -> std::io::Error {
+    match e {
+        Error::Io(e) => e,
+        e => std::io::Error::other(e.to_string()),
+    }
 }
 
 impl Session {
@@ -405,10 +444,9 @@ impl Session {
         // a clone shares the pixels (copy-on-write), so this is cheap
         let snap = doc.clone();
         let base = dir.join("base.snap");
-        let writing = std::thread::spawn(move || {
-            if let Ok(bytes) = snapshot::encode(&snap) {
-                let _ = write_atomic(&base, &bytes);
-            }
+        let writing = Writing::spawn(true, move || {
+            let bytes = snapshot::encode(&snap).map_err(encode_error)?;
+            write_atomic(&base, &bytes)
         });
         Ok(Session {
             dir,
@@ -442,7 +480,19 @@ impl Session {
         }
         // drop a line cut short by the crash, so new lines start cleanly
         let journal_path = dir.join("journal.jsonl");
-        let (log, valid_bytes) = journal_prefix(File::open(&journal_path)?)?;
+        let Journal {
+            entries: log,
+            valid_bytes,
+            damaged,
+        } = journal_prefix(File::open(&journal_path)?)?;
+        // Never cut the lines after a damaged one: they are the only copy.
+        // The recovered document continues in a new session instead
+        // ([`retire`] this one).
+        if let Some(line) = damaged {
+            return Err(Error::Unsupported(format!(
+                "the journal is damaged at line {line}"
+            )));
+        }
         let entries = log.len();
         let batch_open = log
             .iter()
@@ -505,6 +555,7 @@ impl Session {
         Ok(SpillFile {
             file,
             index: Vec::new(),
+            free: Default::default(),
             end: 0,
         })
     }
@@ -587,18 +638,38 @@ impl Session {
         let dir = self.dir.clone();
         self.since_checkpoint = 0;
         self.last_checkpoint = SystemTime::now();
-        self.writing = Some(std::thread::spawn(move || {
-            if let Ok(bytes) = snapshot::encode_with_entries(&snap, Some(entries)) {
-                let _ = write_atomic(&dir.join("checkpoint.snap"), &bytes);
-            }
+        self.writing = Some(Writing::spawn(false, move || {
+            let bytes =
+                snapshot::encode_with_entries(&snap, Some(entries)).map_err(encode_error)?;
+            write_atomic(&dir.join("checkpoint.snap"), &bytes)
         }));
     }
 
-    /// Wait for background writing (tests, shutdown).
-    pub fn wait(&mut self) {
-        if let Some(h) = self.writing.take() {
-            let _ = h.join();
+    /// The error of a finished background write of the base snapshot: the
+    /// session then cannot be recovered. A failed checkpoint only makes
+    /// recovery slower (it replays from the base), so it is not reported.
+    pub fn take_write_error(&mut self) -> Option<std::io::Error> {
+        if !self.writing.as_ref().is_some_and(Writing::is_finished) {
+            return None;
         }
+        let writing = self.writing.take()?;
+        let base = writing.base;
+        match writing.join() {
+            Err(e) if base => Some(e),
+            Err(e) => {
+                eprintln!("checkpoint not written: {e}");
+                None
+            }
+            Ok(()) => None,
+        }
+    }
+
+    /// Wait for background writing (tests, shutdown) and return what
+    /// [`Self::take_write_error`] would.
+    pub fn wait(&mut self) -> Option<std::io::Error> {
+        let writing = self.writing.take()?;
+        let base = writing.base;
+        writing.join().err().filter(|_| base)
     }
 
     /// The session ended normally (its document was saved, discarded or
@@ -725,6 +796,10 @@ pub struct SessionInfo {
     pub status: Status,
     /// The journal's link to its saved file (default when not read).
     pub link: Link,
+    /// The journal could not be read from this line on (counted from 1; 0
+    /// when it could not be read at all), so only the lines before it can
+    /// be recovered. `None` when it was read whole or not read.
+    pub damaged: Option<usize>,
 }
 
 impl SessionInfo {
@@ -738,13 +813,17 @@ impl SessionInfo {
     }
 }
 
+/// The commands of a journal that could be read.
 fn read_journal(dir: &Path) -> Result<Vec<Entry>> {
-    let f = match File::open(dir.join("journal.jsonl")) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(e.into()),
-    };
-    Ok(journal_prefix(f)?.0)
+    Ok(read_whole_journal(dir)?.entries)
+}
+
+fn read_whole_journal(dir: &Path) -> Result<Journal> {
+    match File::open(dir.join("journal.jsonl")) {
+        Ok(f) => journal_prefix(f),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Journal::default()),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// Leave the writer at the end of a complete, newline-delimited journal.
@@ -761,37 +840,68 @@ fn finish_journal_line(file: &mut File) -> std::io::Result<()> {
     Ok(())
 }
 
+/// What could be read of a journal.
+#[derive(Default)]
+struct Journal {
+    entries: Vec<Entry>,
+    /// The length of the lines that were read.
+    valid_bytes: u64,
+    /// The line (counted from 1) where reading stopped because it could not
+    /// be parsed and more followed it.
+    damaged: Option<usize>,
+}
+
 /// A crash may cut the last command even inside a UTF-8 character.
-fn journal_prefix(f: File) -> Result<(Vec<Entry>, u64)> {
+fn journal_prefix(f: File) -> Result<Journal> {
     read_entries(BufReader::new(f), |_| true)
 }
 
-fn read_entries(
-    mut reader: impl BufRead,
-    keep: impl Fn(&Entry) -> bool,
-) -> Result<(Vec<Entry>, u64)> {
-    let mut out = Vec::new();
-    let mut valid_bytes = 0;
+/// Skip `lines` complete commands without parsing them, then read the rest
+/// like [`read_entries`]. `None` when the journal has fewer.
+fn read_entries_after(mut reader: impl BufRead, lines: usize) -> Result<Option<Journal>> {
+    let (mut seen, mut offset, mut line) = (0, 0u64, Vec::new());
+    while seen < lines {
+        if reader.read_until(b'\n', &mut line)? == 0 || !line.ends_with(b"\n") {
+            return Ok(None);
+        }
+        if !line.iter().all(u8::is_ascii_whitespace) {
+            seen += 1;
+        }
+        offset += line.len() as u64;
+        line.clear();
+    }
+    let mut rest = read_entries(reader, |_| true)?;
+    rest.valid_bytes += offset;
+    rest.damaged = rest.damaged.map(|n| n + lines);
+    Ok(Some(rest))
+}
+
+/// Read up to the first line that cannot be parsed. The commands after it
+/// are left out too: they may depend on the lost one.
+fn read_entries(mut reader: impl BufRead, keep: impl Fn(&Entry) -> bool) -> Result<Journal> {
+    let mut journal = Journal::default();
     let mut line = Vec::new();
     let mut line_number = 0;
     while reader.read_until(b'\n', &mut line)? != 0 {
         line_number += 1;
         if !line.iter().all(u8::is_ascii_whitespace) {
             match serde_json::from_slice(&line) {
-                Ok(entry) if keep(&entry) => out.push(entry),
+                Ok(entry) if keep(&entry) => journal.entries.push(entry),
                 Ok(_) => {}
-                Err(e) if !line.ends_with(b"\n") && e.is_eof() => break,
+                // The unfinished last line of a crash, or the junk a power
+                // loss can leave at the end: nothing after it is lost.
+                Err(_) if !line.ends_with(b"\n") => break,
                 Err(e) => {
-                    return Err(Error::Unsupported(format!(
-                        "invalid journal line {line_number}: {e}"
-                    )));
+                    eprintln!("journal damaged at line {line_number}: {e}");
+                    journal.damaged = Some(line_number);
+                    break;
                 }
             }
         }
-        valid_bytes += line.len() as u64;
+        journal.valid_bytes += line.len() as u64;
         line.clear();
     }
-    Ok((out, valid_bytes))
+    Ok(journal)
 }
 
 /// Every session under `root` that has a base snapshot, newest first.
@@ -829,10 +939,13 @@ fn list_matching(root: &Path, crashed_only: bool, count_entries: bool) -> Vec<Se
         if crashed_only && (alive || closed) {
             continue;
         }
-        let (entries, link) = if count_entries {
-            read_journal(&dir).map_or((0, Link::default()), |j| (j.len(), Link::of(&j)))
+        let (entries, link, damaged) = if count_entries {
+            match read_whole_journal(&dir) {
+                Ok(j) => (j.entries.len(), Link::of(&j.entries), j.damaged),
+                Err(_) => (0, Link::default(), Some(0)),
+            }
         } else {
-            (0, Link::default())
+            (0, Link::default(), None)
         };
         let updated = mtime_ms(&dir.join("journal.jsonl")).max(meta.created);
         out.push(SessionInfo {
@@ -846,6 +959,7 @@ fn list_matching(root: &Path, crashed_only: bool, count_entries: bool) -> Vec<Se
             protected: is_protected(&dir),
             status: link.classify(alive, closed).0,
             link,
+            damaged,
             dir,
         });
     }
@@ -877,7 +991,6 @@ pub fn replay_with(
     mut configure: impl FnMut(&mut Editor),
 ) -> Result<Editor> {
     'attempt: loop {
-        let journal = read_journal(dir)?;
         let checkpoint = || {
             let (doc, entries) =
                 snapshot::decode_for_replay(&fs::read(dir.join("checkpoint.snap")).ok()?).ok()?;
@@ -889,24 +1002,30 @@ pub fn replay_with(
                         .entries,
                 )
             })?;
-            (entries <= journal.len()).then_some((doc, entries))
+            // Only the lines after the checkpoint are parsed; the ones
+            // before it are counted. A long journal costs little, and a
+            // damaged line before the checkpoint does not matter.
+            let file = File::open(dir.join("journal.jsonl")).ok()?;
+            let after = read_entries_after(BufReader::new(file), entries).ok()??;
+            Some((doc, entries, after.entries))
         };
-        let checkpoint = (how == Replay::Fast).then(checkpoint).flatten();
-        let from_checkpoint = checkpoint.is_some();
-        let (doc, skip) = match checkpoint {
-            Some(checkpoint) => checkpoint,
-            None => (
-                snapshot::decode_for_replay(&fs::read(dir.join("base.snap"))?)?.0,
-                0,
-            ),
-        };
-        let end = match how {
-            Replay::Upto(n) => n.min(journal.len()),
-            _ => journal.len(),
+        let fast = (how == Replay::Fast).then(checkpoint).flatten();
+        let from_checkpoint = fast.is_some();
+        let (doc, skip, journal) = match fast {
+            Some(fast) => fast,
+            None => {
+                let mut journal = read_journal(dir)?;
+                if let Replay::Upto(n) = how {
+                    journal.truncate(n);
+                }
+                let base = snapshot::decode_for_replay(&fs::read(dir.join("base.snap"))?)?.0;
+                (base, 0, journal)
+            }
         };
         let mut ed = Editor::new(doc);
         configure(&mut ed);
-        for (i, e) in journal.into_iter().take(end).enumerate().skip(skip) {
+        // `i` counts journal lines from the first one.
+        for (i, e) in (skip..).zip(journal) {
             let retry_full = from_checkpoint && matches!(e, Entry::Undo | Entry::Redo);
             let r = match e {
                 Entry::Apply {
@@ -925,6 +1044,10 @@ pub fn replay_with(
                 Entry::Redo => ed.redo().map(|_| ()),
                 Entry::ClearRedo => {
                     ed.clear_redo();
+                    Ok(())
+                }
+                Entry::RestoreRedo => {
+                    ed.restore_redo();
                     Ok(())
                 }
                 Entry::BeginBatch => {
@@ -983,8 +1106,7 @@ fn moved_in(root: &Path, from: &Path, to: &Path) -> usize {
             .ok()
             .and_then(|f| {
                 let len = f.metadata().ok()?.len();
-                let (_, valid) = journal_prefix(f).ok()?;
-                Some(valid == len)
+                Some(journal_prefix(f).ok()?.valid_bytes == len)
             })
             .unwrap_or(false);
         if !whole {
@@ -1130,8 +1252,16 @@ fn prune_with(
         if age <= with_file.min(without_file) {
             continue;
         }
-        let link = match read_journal(&s.dir) {
-            Ok(journal) => Link::of(&journal),
+        let link = match read_whole_journal(&s.dir) {
+            // Kept for the user to recover what can be, or delete.
+            Ok(journal) if journal.damaged.is_some() => {
+                eprintln!(
+                    "skipped history cleanup: the journal of {} is damaged",
+                    s.dir.display()
+                );
+                continue;
+            }
+            Ok(journal) => Link::of(&journal.entries),
             Err(err) => {
                 eprintln!(
                     "skipped history cleanup: can't read the journal of {}: {err}",
@@ -1169,6 +1299,19 @@ fn prune_with(
         }
     }
     n
+}
+
+/// Mark an ended session as closed, keeping all its files: a damaged one
+/// whose document was recovered into a new session (it cannot be resumed),
+/// so it is no longer offered as a crash.
+pub fn retire(dir: &Path) -> Result<()> {
+    if !is_session_dir(dir) || !only_session_files(dir) {
+        return Err(Error::Unsupported("not a session directory".into()));
+    }
+    let _lock = take_lock(&dir.join("lock"))
+        .map_err(|_| Error::Unsupported("the session is still in use".into()))?;
+    fs::write(dir.join("closed"), b"")?;
+    Ok(())
 }
 
 /// Delete one session (refused while it runs).
@@ -1266,7 +1409,11 @@ fn truncate_inactive(session: &SessionInfo, lines: usize, keep_crashed: bool) ->
             "the journal is shorter than its save".into(),
         ));
     }
-    let (moves, _) = read_entries(reader, |entry| matches!(entry, Entry::Moved { .. }))?;
+    let tail = read_entries(reader, |entry| matches!(entry, Entry::Moved { .. }))?;
+    if tail.damaged.is_some() {
+        return Err(Error::Unsupported("the journal is damaged".into()));
+    }
+    let moves = tail.entries;
     for name in ["checkpoint.snap", "checkpoint.json"] {
         match fs::remove_file(dir.join(name)) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
@@ -1295,12 +1442,59 @@ fn truncate_inactive(session: &SessionInfo, lines: usize, keep_crashed: bool) ->
     Ok(())
 }
 
-/// Undo records moved out of memory, deflated, appended to one file.
+/// Undo records moved out of memory, deflated, kept in one file. The space
+/// of records no longer needed is reused, and given back when it is at the
+/// end of the file, so the file stays about the size of what it holds.
 pub struct SpillFile {
     file: File,
-    /// (offset, length) of each record.
-    index: Vec<(u64, u64)>,
+    /// (offset, length) of each record; `None` once discarded.
+    index: Vec<Option<(u64, u64)>>,
+    /// Unused ranges inside the file: offset to length, never adjacent.
+    free: std::collections::BTreeMap<u64, u64>,
     end: u64,
+}
+
+impl SpillFile {
+    /// Where `len` bytes go: the first free range that fits, else the end.
+    fn allocate(&mut self, len: u64) -> u64 {
+        let fit = self
+            .free
+            .iter()
+            .find(|&(_, &l)| l >= len)
+            .map(|(&at, &l)| (at, l));
+        match fit {
+            Some((at, l)) => {
+                self.free.remove(&at);
+                if l > len {
+                    self.free.insert(at + len, l - len);
+                }
+                at
+            }
+            None => {
+                self.end += len;
+                self.end - len
+            }
+        }
+    }
+
+    fn release(&mut self, mut at: u64, mut len: u64) {
+        if let Some((&before, &l)) = self.free.range(..at).next_back()
+            && before + l == at
+        {
+            self.free.remove(&before);
+            at = before;
+            len += l;
+        }
+        if let Some(l) = self.free.remove(&(at + len)) {
+            len += l;
+        }
+        if at + len == self.end {
+            self.end = at;
+            let _ = self.file.set_len(at);
+        } else {
+            self.free.insert(at, len);
+        }
+    }
 }
 
 impl sumi_core::SpillStore for SpillFile {
@@ -1309,18 +1503,33 @@ impl sumi_core::SpillStore for SpillFile {
         let mut e = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
         e.write_all(&bytes)?;
         let packed = e.finish()?;
-        self.file.seek(SeekFrom::Start(self.end))?;
-        self.file.write_all(&packed)?;
-        self.index.push((self.end, packed.len() as u64));
-        self.end += packed.len() as u64;
+        let len = packed.len() as u64;
+        let at = self.allocate(len);
+        let written = self
+            .file
+            .seek(SeekFrom::Start(at))
+            .and_then(|_| self.file.write_all(&packed));
+        if let Err(e) = written {
+            self.release(at, len);
+            return Err(e);
+        }
+        self.index.push(Some((at, len)));
         Ok(self.index.len() as u64 - 1)
+    }
+
+    fn discard(&mut self, id: u64) {
+        if let Some((at, len)) = self.index.get_mut(id as usize).and_then(Option::take) {
+            self.release(at, len);
+        }
     }
 
     fn get(&mut self, id: u64) -> std::io::Result<Vec<u8>> {
         use std::io::{Read, Seek, SeekFrom};
-        let (at, len) = *self
+        let (at, len) = self
             .index
             .get(id as usize)
+            .copied()
+            .flatten()
             .ok_or_else(|| std::io::Error::other("no such spilled record"))?;
         self.file.seek(SeekFrom::Start(at))?;
         let mut packed = vec![0; len as usize];
@@ -1682,6 +1891,145 @@ mod retention_tests {
         std::thread::sleep(Duration::from_millis(20));
         assert_eq!(prune_all(&root, Duration::ZERO, Duration::ZERO), 1);
         assert!(!crashed.exists() && dir.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_damaged_line_keeps_the_commands_before_it() {
+        let root = root("damaged");
+        let doc = Document::new(32, 32, None).unwrap();
+        let mut s = Session::start(&root, &doc, None).unwrap();
+        assert!(s.wait().is_none());
+        for _ in 0..3 {
+            s.record(&add_layer()).unwrap();
+        }
+        let dir = s.dir().to_path_buf();
+        drop(s);
+        // A broken line with more after it (a power loss, or a command
+        // this build does not know).
+        let journal = dir.join("journal.jsonl");
+        let line = serde_json::to_string(&add_layer()).unwrap();
+        let mut f = OpenOptions::new().append(true).open(&journal).unwrap();
+        f.write_all(b"\0\0{\"e\":\n").unwrap();
+        f.write_all(format!("{line}\n").as_bytes()).unwrap();
+        drop(f);
+        let info = only(&root);
+        assert!(info.crashed);
+        assert_eq!((info.entries, info.damaged), (3, Some(4)));
+        let replayed = replay(&dir, Replay::Full).unwrap();
+        assert_eq!(replayed.document().walk().len(), doc.walk().len() + 3);
+        // It is not continued: the lines after the damage stay as they are.
+        let before = fs::read(&journal).unwrap();
+        let error = Session::resume_crashed(&dir).err().unwrap();
+        assert!(error.to_string().contains("line 4"), "{error}");
+        assert_eq!(fs::read(&journal).unwrap(), before);
+        // Recovered elsewhere, it stops being a crash but stays listed.
+        retire(&dir).unwrap();
+        let info = only(&root);
+        assert!(!info.crashed && info.closed);
+        assert_eq!(info.damaged, Some(4));
+        // Automatic cleanup leaves it alone.
+        std::thread::sleep(Duration::from_millis(20));
+        assert_eq!(prune(&root, Duration::ZERO, Duration::ZERO), 0);
+        assert_eq!(fs::read(&journal).unwrap(), before);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fast_recovery_passes_damage_before_the_checkpoint() {
+        let root = root("damaged-checkpoint");
+        let doc = Document::new(32, 32, None).unwrap();
+        let start = doc.walk().len();
+        let mut ed = Editor::new(doc.clone());
+        let mut s = Session::start(&root, &doc, None).unwrap();
+        s.wait();
+        let add = |ed: &mut Editor, s: &mut Session| {
+            let Entry::Apply { cmd, .. } = add_layer() else {
+                unreachable!()
+            };
+            ed.apply(cmd).unwrap();
+            s.record(&add_layer()).unwrap();
+        };
+        add(&mut ed, &mut s);
+        add(&mut ed, &mut s);
+        s.checkpoint(ed.document());
+        assert!(s.wait().is_none());
+        add(&mut ed, &mut s);
+        let dir = s.dir().to_path_buf();
+        drop(s);
+        // Ruin the first line in place.
+        let journal = dir.join("journal.jsonl");
+        let mut bytes = fs::read(&journal).unwrap();
+        let first = bytes.iter().position(|&b| b == b'\n').unwrap();
+        bytes[..first].fill(b'x');
+        fs::write(&journal, &bytes).unwrap();
+        assert_eq!(only(&root).damaged, Some(1));
+        let fast = replay(&dir, Replay::Fast).unwrap();
+        assert_eq!(fast.document().walk().len(), start + 3);
+        let full = replay(&dir, Replay::Full).unwrap();
+        assert_eq!(full.document().walk().len(), start);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn spill_file_reuses_and_gives_back_space() {
+        use sumi_core::SpillStore;
+        let root = root("spill-space");
+        let doc = Document::new(8, 8, None).unwrap();
+        let mut s = Session::start(&root, &doc, None).unwrap();
+        s.wait();
+        let mut f = s.spill_file().unwrap();
+        // Pseudo-random bytes barely compress, so sizes stay predictable.
+        let bytes = |n: usize, seed: u32| {
+            let mut x = seed;
+            (0..n)
+                .map(|_| {
+                    x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                    (x >> 16) as u8
+                })
+                .collect::<Vec<u8>>()
+        };
+        let a = f.put(bytes(4000, 1)).unwrap();
+        let b = f.put(bytes(4000, 2)).unwrap();
+        let c = f.put(bytes(4000, 3)).unwrap();
+        let end = f.end;
+        f.discard(b);
+        // A smaller record fits where b was: the file does not grow.
+        let d = f.put(bytes(1000, 4)).unwrap();
+        assert_eq!(f.end, end);
+        assert_eq!(f.get(a).unwrap(), bytes(4000, 1));
+        assert_eq!(f.get(c).unwrap(), bytes(4000, 3));
+        assert_eq!(f.get(d).unwrap(), bytes(1000, 4));
+        assert!(f.get(b).is_err());
+        // Freeing everything gives the whole file back.
+        for id in [c, a, d] {
+            f.discard(id);
+        }
+        assert_eq!((f.end, f.free.len()), (0, 0));
+        assert_eq!(f.file.metadata().unwrap().len(), 0);
+        drop(f);
+        drop(s);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn junk_at_the_end_is_not_damage() {
+        let root = root("junk-tail");
+        let doc = Document::new(32, 32, None).unwrap();
+        let mut s = Session::start(&root, &doc, None).unwrap();
+        s.wait();
+        s.record(&add_layer()).unwrap();
+        s.record(&add_layer()).unwrap();
+        let dir = s.dir().to_path_buf();
+        drop(s);
+        let mut f = OpenOptions::new()
+            .append(true)
+            .open(dir.join("journal.jsonl"))
+            .unwrap();
+        f.write_all(&[0; 64]).unwrap();
+        drop(f);
+        let info = only(&root);
+        assert_eq!((info.entries, info.damaged), (2, None));
         let _ = fs::remove_dir_all(&root);
     }
 

@@ -329,6 +329,8 @@ pub struct TileTextures {
     props_change: Option<(sumi_core::LayerId, u64)>,
     /// Tiles composited through kept composites (for the self-test).
     pub(crate) cached_uploads: usize,
+    /// Tiles composited and uploaded (for the self-test).
+    pub(crate) uploads: usize,
     // Pixel capture is populated only in the isolated self-test process.
     pub(crate) pixels: HashMap<TileKey, Vec<u8>>,
     pending: HashSet<TileKey>,
@@ -819,6 +821,7 @@ impl TileTextures {
     ) {
         for (key, rgba) in keys.into_iter().zip(rendered) {
             self.pending.remove(&key);
+            self.uploads += 1;
             let (w, h) = doc.tile_extent(key);
             let image = ColorImage::from_rgba_premultiplied([w, h], &rgba);
             if std::env::var_os("SUMI_SELFTEST").is_some() {

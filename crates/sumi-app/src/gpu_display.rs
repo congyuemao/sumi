@@ -185,14 +185,22 @@ impl GpuDisplay {
     }
 
     pub(crate) fn reset_document(&mut self) {
+        self.reset_view();
+        if let Some(gpu) = &mut self.compositor {
+            gpu.clear_cache();
+        }
+    }
+
+    /// [`Self::reset_document`] for a newer state of the same document (an
+    /// AI call's live preview): the uploaded layer tiles stay, because the
+    /// compositor checks each one against the document before using it, so
+    /// only the tiles that changed are uploaded again.
+    pub(crate) fn reset_view(&mut self) {
         self.shown.clear();
         self.pixels.clear();
         self.free_native(|_| false);
         self.resident.clear();
         self.active = false;
-        if let Some(gpu) = &mut self.compositor {
-            gpu.clear_cache();
-        }
     }
 
     pub(crate) fn invalidate(&mut self, dirty: &Dirty) {

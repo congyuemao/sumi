@@ -586,6 +586,29 @@ impl Document {
         keys
     }
 
+    /// Display tiles that may look different in `self` than in `older`, a
+    /// state of the same document it was cloned from (an AI call's live
+    /// view and result replace the shown document as a whole). Tiles are
+    /// compared by identity: a tile not changed since the clone shares its
+    /// pixels. `None` means everything: the canvas, paper, layer tree or a
+    /// layer's display settings differ.
+    pub fn display_damage(&self, older: &Document) -> Option<HashSet<TileKey>> {
+        if self.width != older.width
+            || self.height != older.height
+            || self.background != older.background
+            || self.canvas_background() != older.canvas_background()
+            || self.effect_color != older.effect_color
+        {
+            return None;
+        }
+        let mut keys = HashSet::new();
+        same_layers(&self.layers, &older.layers, &mut |new, old| {
+            let changed = changed_tiles(new, old);
+            keys.extend(self.composite_damage(new.id, changed.into_iter()));
+        })
+        .then_some(keys)
+    }
+
     /// Pixel size of tile `key` inside the canvas (edge tiles are smaller).
     pub fn tile_extent(&self, key: TileKey) -> (usize, usize) {
         let w = (self.width as i64 - i64::from(key.0) * TILE as i64).clamp(0, TILE as i64);
@@ -1242,6 +1265,78 @@ fn pixel_tile<'a>(layer: &'a Layer, key: TileKey, cx: &Rcx<'a>) -> Option<&'a Ti
 }
 
 /// The enabled mask's tile at `key`, with the stroke preview.
+/// Whether two layer lists are composited the same way apart from their
+/// pixels and mask values; `each` gets every pair of non-folder layers.
+fn same_layers(new: &[Layer], old: &[Layer], each: &mut impl FnMut(&Layer, &Layer)) -> bool {
+    new.len() == old.len()
+        && new.iter().zip(old).all(|(a, b)| {
+            same_look(a, b)
+                && match (&a.children, &b.children) {
+                    (Some(a), Some(b)) => same_layers(a, b, each),
+                    (None, None) => {
+                        each(a, b);
+                        true
+                    }
+                    _ => false,
+                }
+        })
+}
+
+/// The settings of a layer that the compositor reads (not its pixels).
+fn same_look(a: &Layer, b: &Layer) -> bool {
+    // Listed field by field, so a new setting has to be sorted in here.
+    let crate::layer::LayerProps {
+        name: _,
+        opacity,
+        visible,
+        blend,
+        clipping,
+        pass_through,
+        locks: _,
+        selection_source: _,
+        open: _,
+        paper,
+        fringe,
+        binary,
+    } = &a.props;
+    let p = &b.props;
+    let mask = |l: &Layer| l.mask.as_ref().map(|m| (m.enabled, m.flags));
+    a.id == b.id
+        && *opacity == p.opacity
+        && *visible == p.visible
+        && *blend == p.blend
+        && *clipping == p.clipping
+        && *pass_through == p.pass_through
+        && *paper == p.paper
+        && *fringe == p.fringe
+        && *binary == p.binary
+        && a.linework.is_some() == b.linework.is_some()
+        && a.text.is_some() == b.text.is_some()
+        && a.foreign.is_some() == b.foreign.is_some()
+        && mask(a) == mask(b)
+}
+
+/// Tiles of one layer whose pixels or mask values differ.
+fn changed_tiles(new: &Layer, old: &Layer) -> HashSet<TileKey> {
+    let mut keys: HashSet<TileKey> = new
+        .tiles
+        .iter()
+        .filter(|(k, t)| old.tiles.get(k).is_none_or(|o| !t.shares_pixels(o)))
+        .map(|(k, _)| *k)
+        .collect();
+    keys.extend(old.tiles.keys().filter(|k| !new.tiles.contains_key(k)));
+    if let (Some(a), Some(b)) = (&new.mask, &old.mask) {
+        let (a, b) = (&a.hide.tiles, &b.hide.tiles);
+        keys.extend(
+            a.iter()
+                .filter(|(k, t)| b.get(k).is_none_or(|o| o[..] != t[..]))
+                .map(|(k, _)| *k),
+        );
+        keys.extend(b.keys().filter(|k| !a.contains_key(k)));
+    }
+    keys
+}
+
 fn mask_tile<'a>(layer: &'a Layer, key: TileKey, cx: &Rcx<'a>) -> Option<&'a [f32]> {
     let m = layer.active_mask()?;
     cx.preview_for(layer.id)

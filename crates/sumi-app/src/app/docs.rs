@@ -565,7 +565,7 @@ impl App {
         debug_assert_eq!(self.tabs.document(loaded) + 1, self.docs.len());
         if let Some(old) = self.docs[original].as_mut() {
             // The old editor goes away: its batches must not keep limiting undo.
-            super::mcp::forget_mcp_batches(&mut self.mcp_clients, old.editor.instance());
+            super::mcp::forget_mcp_batches(&mut self.mcp.clients, old.editor.instance());
             reference_views::ReferenceView::close_for_document(
                 &mut self.reference_views,
                 original,
@@ -856,7 +856,7 @@ impl App {
             return;
         }
         let document = self.tabs.document(closed);
-        super::mcp::forget_mcp_batches(&mut self.mcp_clients, self.doc.editor.instance());
+        super::mcp::forget_mcp_batches(&mut self.mcp.clients, self.doc.editor.instance());
         // Slots above the removed document shift down; views keep their owner.
         reference_views::ReferenceView::close_for_document(
             &mut self.reference_views,

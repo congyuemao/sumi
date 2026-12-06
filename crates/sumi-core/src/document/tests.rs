@@ -402,3 +402,76 @@ fn layer_effects_show_in_the_composite() {
     );
     assert_eq!(at(&b, 32, 32)[3], 255);
 }
+
+#[test]
+fn display_damage_lists_what_a_later_state_changed() {
+    // 3×2 tiles; a layer with pixels in tiles (0,0), (1,0) and (2,1).
+    let mut base = Document::new(700, 400, Some(Color::WHITE)).unwrap();
+    let mut paint = Layer::new(2, "paint");
+    for (x, y) in [(10, 10), (300, 10), (600, 300)] {
+        paint.set_pixel(x, y, GRAY);
+    }
+    let mut masked_layer = Layer::new(3, "masked");
+    masked_layer.set_pixel(10, 300, TINT);
+    let mut hide = Mask::new();
+    hide.set(10, 300, 0.5);
+    masked_layer.mask = Some(LayerMask {
+        hide,
+        ..LayerMask::new()
+    });
+    base.layers = vec![paint, Layer::folder(4, "F", vec![masked_layer])];
+    let set = |keys: &[TileKey]| keys.iter().copied().collect::<HashSet<_>>();
+
+    // A clone that nothing touched: nothing to redraw.
+    let later = base.clone();
+    assert_eq!(later.display_damage(&base), Some(HashSet::new()));
+
+    // Pixels painted, a tile emptied, a mask value changed (inside a folder).
+    let mut later = base.clone();
+    later.layers[0].set_pixel(310, 20, TINT);
+    later.layers[0].tiles.remove(&(2, 1));
+    let child = &mut later.layers[1].children.as_mut().unwrap()[0];
+    child.mask.as_mut().unwrap().hide.set(20, 300, 1.0);
+    assert_eq!(
+        later.display_damage(&base),
+        Some(set(&[(1, 0), (2, 1), (0, 1)]))
+    );
+    // Renaming, locking or folding does not change the picture.
+    let mut later = base.clone();
+    later.layers[0].props.name = "renamed".into();
+    later.layers[0].props.locks.paint = true;
+    later.layers[1].props.open = false;
+    assert_eq!(later.display_damage(&base), Some(HashSet::new()));
+
+    // A watercolor fringe reaches the neighbors that have pixels.
+    let mut fringed = base.clone();
+    fringed.layers[0].props.fringe = Some(crate::layer::Fringe {
+        kind: "watr".into(),
+        width: 5,
+        strength: 100,
+    });
+    let mut later = fringed.clone();
+    later.layers[0].set_pixel(20, 20, TINT);
+    assert_eq!(later.display_damage(&fringed), Some(set(&[(0, 0), (1, 0)])));
+
+    // Display settings, the tree and the canvas mean redrawing everything.
+    let changes: [&dyn Fn(&mut Document); 6] = [
+        &|d| d.layers[0].props.opacity = 0.5,
+        &|d| d.layers[1].props.visible = false,
+        &|d| d.layers.swap(0, 1),
+        &|d| {
+            d.layers[1].children.as_mut().unwrap()[0]
+                .mask
+                .as_mut()
+                .unwrap()
+                .enabled = false
+        },
+        &|d| d.background = None,
+        &|d| d.effect_color = EffectColor::Vivid,
+    ];
+    for (i, change) in changes.iter().enumerate() {
+        let mut later = base.clone();
+        change(&mut later);
+        assert_eq!(later.display_damage(&base), None, "change {i}");
+    }
+}

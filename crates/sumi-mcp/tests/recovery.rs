@@ -167,7 +167,7 @@ fn review_scratch_pad_keeps_main_canvas_crash_recording() {
 }
 
 #[test]
-fn corrupt_journal_reports_line_and_keeps_current_canvas() {
+fn corrupt_journal_recovers_the_lines_before_it_and_keeps_the_file() {
     let root = Root::new("corrupt-middle");
     let mut crashed = Server::start(&root);
     crashed.call("add_layer", json!({"name":"before crash"}));
@@ -185,14 +185,19 @@ fn corrupt_journal_reports_line_and_keeps_current_canvas() {
         "recover_session",
         json!({"session_id":dir.file_name().unwrap().to_str().unwrap()}),
     );
-    assert_eq!(result["isError"], true);
-    assert!(
-        result["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("journal line 2")
-    );
-    assert_eq!(current.call("document_info", json!({})), before);
+    // What comes before the damaged line comes back; the journal itself is
+    // never cut, and the session is no longer offered.
+    assert_ne!(result["isError"], true, "{result}");
+    let after = current.call("document_info", json!({}));
+    let names: Vec<_> = after["layers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(names.contains(&"before crash".to_owned()), "{names:?}");
+    assert!(!names.contains(&"current".to_owned()), "{names:?}");
+    assert_eq!(after["recoverable"], 0);
     assert_eq!(fs::read(&path).unwrap(), bytes);
     current.close();
 }

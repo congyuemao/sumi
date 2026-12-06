@@ -56,6 +56,9 @@ pub struct GroupResult {
     pub failed: Option<(usize, Error)>,
     /// The commands before the failing one were undone again.
     pub rolled_back: bool,
+    /// Undoing one of them again failed: the commands still in `outcomes`
+    /// stay applied. `failed` keeps the error that started the rollback.
+    pub rollback_error: Option<Error>,
     pub cancelled: bool,
     pub timings: Vec<std::time::Duration>,
 }
@@ -72,8 +75,16 @@ pub enum RecordedEdit {
     Undo,
     Redo,
     ClearRedo,
+    /// A rolled-back batch gave back the redo history it had set aside.
+    RestoreRedo,
     BeginBatch,
     EndBatch,
+}
+
+/// How many bytes of undo records may wait for the disk before editing
+/// waits for them: a quarter of the budget, at least 64 MiB.
+fn spill_backlog(budget: usize) -> usize {
+    (budget / 4).max(64 << 20)
 }
 
 /// A document plus its undo/redo history.
@@ -96,6 +107,9 @@ pub struct Editor {
     last_batch: u64,
     batch: Option<(u64, &'static str)>,
     in_group: bool,
+    /// The redo history at the first change of the current history batch,
+    /// so a rollback can give it back ([`Self::restore_redo`]).
+    stashed_redo: Option<Vec<HistoryEntry>>,
     author: Author,
     execution: Option<Execution>,
     base_state: u64,
@@ -126,6 +140,7 @@ impl Editor {
             last_batch: 0,
             batch: None,
             in_group: false,
+            stashed_redo: None,
             author: Author::User,
             execution: None,
             base_state: 0,
@@ -243,9 +258,14 @@ impl Editor {
             }
             let value = std::mem::replace(&mut entry.revert, Revert::Group(Vec::new()));
             entry.revert = Revert::Spilled {
-                record: queue.enqueue(value),
+                record: queue.enqueue(value, entry.weight),
             };
             total -= entry.weight;
+        }
+        // Queued records stay in memory until written. When the disk falls
+        // this far behind, wait for it rather than let memory keep growing.
+        if queue.pending_bytes() > spill_backlog(self.memory_budget) {
+            queue.wait();
         }
     }
 
@@ -536,7 +556,12 @@ impl Editor {
                 step,
             });
         }
-        self.redo.clear();
+        if self.in_group && self.stashed_redo.is_none() {
+            // The batch may still be rolled back: keep what it replaces.
+            self.stashed_redo = Some(std::mem::take(&mut self.redo));
+        } else {
+            self.redo.clear();
+        }
         if !self.in_group {
             self.trim_history();
         }
@@ -605,17 +630,24 @@ impl Editor {
             }
         }
         let mut rolled_back = false;
+        let mut rollback_error = None;
+        // Once started, a rollback runs to the end: stopping it halfway
+        // would leave a part of a call that was meant to change nothing.
         if failed.is_some() && rollback && !outcomes.is_empty() && !self.cancelled() {
-            while !outcomes.is_empty() && !self.cancelled() {
+            while !outcomes.is_empty() {
                 if let Err(error) = self.undo() {
-                    failed = Some((outcomes.len(), error));
+                    rollback_error = Some(error);
                     break;
                 }
                 outcomes.pop();
                 painted.pop();
             }
-            self.clear_redo();
             rolled_back = outcomes.is_empty();
+            if rolled_back {
+                self.restore_redo();
+            } else {
+                self.clear_redo();
+            }
         }
         self.batch = None;
         self.end_history_batch();
@@ -630,6 +662,7 @@ impl Editor {
             painted,
             failed,
             rolled_back,
+            rollback_error,
             cancelled: self.cancelled(),
             timings,
         }
@@ -644,6 +677,7 @@ impl Editor {
 
     pub fn end_history_batch(&mut self) {
         self.in_group = false;
+        self.stashed_redo = None;
         self.trim_history();
         self.record(RecordedEdit::EndBatch);
     }
@@ -804,6 +838,14 @@ impl Editor {
     pub fn clear_redo(&mut self) {
         self.record(RecordedEdit::ClearRedo);
         self.redo.clear();
+        self.stashed_redo = None;
+    }
+
+    /// After a whole batch was undone again: drop the redo steps that
+    /// undoing it made and bring back the redo history from before it.
+    pub fn restore_redo(&mut self) {
+        self.record(RecordedEdit::RestoreRedo);
+        self.redo = self.stashed_redo.take().unwrap_or_default();
     }
 
     /// Undo the last change; returns its label.
@@ -1329,6 +1371,46 @@ mod tests {
         for after in &states[1..] {
             ed.redo().unwrap();
             assert_eq!(&ed.document().layers[0].tiles, after);
+        }
+    }
+
+    #[test]
+    fn a_stored_step_read_back_is_discarded_from_the_store() {
+        use std::sync::{Arc, Mutex};
+        struct Counting {
+            memory: super::super::MemorySpill,
+            discarded: Arc<Mutex<Vec<u64>>>,
+        }
+        impl SpillStore for Counting {
+            fn put(&mut self, bytes: Vec<u8>) -> std::io::Result<u64> {
+                self.memory.put(bytes)
+            }
+            fn get(&mut self, id: u64) -> std::io::Result<Vec<u8>> {
+                self.memory.get(id)
+            }
+            fn discard(&mut self, id: u64) {
+                self.discarded.lock().unwrap().push(id);
+            }
+        }
+        let discarded = Arc::new(Mutex::new(Vec::new()));
+        let mut ed = editor();
+        let store = Counting {
+            memory: Default::default(),
+            discarded: discarded.clone(),
+        };
+        ed.set_spill(Box::new(store), 0);
+        for n in 1..=4 {
+            fill_color(&mut ed, n * 10);
+        }
+        ed.wait_for_spill();
+        assert!(discarded.lock().unwrap().is_empty());
+        // The newest step stays in memory; the next one comes from the store.
+        ed.undo().unwrap();
+        ed.undo().unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while discarded.lock().unwrap().is_empty() {
+            assert!(std::time::Instant::now() < deadline, "nothing discarded");
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
     }
 

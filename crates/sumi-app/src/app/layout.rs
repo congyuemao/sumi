@@ -107,7 +107,7 @@ impl App {
         let panels = self.ui_cfg.show_all_panels;
         let maxed = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
         let status_h =
-            if (panels && self.ui_cfg.show_status_bar) || self.mcp_running() || self.mcp_paused {
+            if (panels && self.ui_cfg.show_status_bar) || self.mcp_running() || self.mcp.paused {
                 m.status_h
             } else {
                 0.0
