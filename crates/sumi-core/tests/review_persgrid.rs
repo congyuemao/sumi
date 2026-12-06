@@ -81,7 +81,7 @@ fn review_spilled_folder_preserves_grid_masks_and_grid_edit_history() {
     let mut mask = LayerMask::new();
     mask.enabled = false;
     mask.flags = [4, 3, 2, 1];
-    mask.hide.tile_mut((0, 0))[0] = 0.5;
+    mask.hide_mut().tile_mut((0, 0))[0] = 0.5;
     grid.mask = Some(mask.clone());
     let folder_id = doc.alloc_id();
     let mut folder = Layer::folder(folder_id, "folder", vec![grid]);

@@ -86,7 +86,7 @@ fn writing_a_preexisting_collision_keeps_each_blocks_owner() {
     let layer_block = raw(*b"xlay");
     layer.file_extra.blocks.push(layer_block.clone());
     let mask = layer.mask.get_or_insert_with(Default::default);
-    mask.hide.set(2, 2, 1.0);
+    mask.hide_mut().set(2, 2, 1.0);
     doc.file_extra.blocks.push(document_block.clone());
     let back = reopen(&doc);
     let layer = &back.layers[0];

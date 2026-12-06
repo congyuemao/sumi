@@ -354,7 +354,7 @@ mod tests {
         let mut doc = sumi_core::Document::new(99, 33, None).unwrap();
         let mut layer = Layer::new(5, "masked");
         layer.mask = Some(sumi_core::LayerMask {
-            hide: mask,
+            hide: std::sync::Arc::new(mask),
             ..Default::default()
         });
         for x in [0, 32, 64, 98] {

@@ -19,6 +19,7 @@
 //! format and byte meaning as egui's managed textures); reading it back is a
 //! separate step, for tests and for a device other than the window's.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -132,7 +133,12 @@ impl AtlasLayout {
 
 enum Snapshot {
     // Retaining a clone is essential: pixels_id alone misses unique-owner edits
-    // and allocator address reuse. The clone makes every mutation copy-on-write.
+    // and allocator address reuse. The clone makes every mutation copy-on-write,
+    // but edits never rely on writing a tile in place: strokes build new tiles,
+    // and commands that edit in place clone the tile for undo first. So the
+    // clone adds no copies; it only keeps old tiles alive until the atlas
+    // drops them (within its budget). A content-version id instead was judged
+    // not worth the risk of missing an edit.
     Pixels(Tile),
     // Mask tiles are plain boxed values: keep a copy and compare.
     Mask(Box<[f32]>),
@@ -361,8 +367,20 @@ fn encode(program: &TileProgram<'_>, slot: impl Fn(u32) -> u32, words: &mut Vec<
 /// values × 32768 in every channel (the shader reads red), a layer with
 /// effects worked out on the CPU and stored like pixels (each channel on
 /// its own: effects may leave color above alpha), paper values 0..=255 as
-/// they are.
-fn source_texels(data: &SourceData<'_>) -> Vec<[u16; 4]> {
+/// they are. Raw pixel tiles are already the texture's texels, so they are
+/// lent instead of copied.
+fn source_texels<'a>(data: &SourceData<'a>) -> Cow<'a, [[u16; 4]]> {
+    if let SourceData::Pixels(t) = *data {
+        return Cow::Borrowed(t.raw());
+    }
+    Cow::Owned(converted_texels(data))
+}
+
+/// The texels of a source that has to be converted. All of them stay alive
+/// until the upload loop has written them (a drag's first frame can hold
+/// about 100 MiB); converting each just before its `write_texture` would bound
+/// that, at the cost of reordering the atlas growth copies, so it was left.
+fn converted_texels(data: &SourceData<'_>) -> Vec<[u16; 4]> {
     match data {
         SourceData::Paper(p) => match p.values() {
             Some(v) => v.iter().map(|&g| [u16::from(g); 4]).collect(),
@@ -371,11 +389,11 @@ fn source_texels(data: &SourceData<'_>) -> Vec<[u16; 4]> {
             None => vec![[128; 4]; TILE * TILE],
         },
         SourceData::Pixels(t) => t.raw().to_vec(),
-        SourceData::Effected(e) => e
-            .pixels()
-            .iter()
-            .map(|p| p.map(|v| (v.clamp(0.0, 1.0) * 32768.0 + 0.5) as u16))
-            .collect(),
+        SourceData::Effected(e) => e.with_pixels(|px| {
+            px.iter()
+                .map(|p| p.map(|v| (v.clamp(0.0, 1.0) * 32768.0 + 0.5) as u16))
+                .collect()
+        }),
         // a map's numbers offset into 16 bits (they were checked to fit)
         SourceData::Kept(k) if k.is_map() => k
             .pixels()

@@ -462,7 +462,7 @@ impl App {
                                 .flatten()
                         });
                     d.request = None;
-                    self.apply_with(cmd, None, prepared);
+                    self.apply_with(cmd, None, prepared.map(Into::into));
                 }
             }
             None => {

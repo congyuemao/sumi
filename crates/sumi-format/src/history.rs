@@ -213,6 +213,15 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     write_atomic_with(path, |file| file.write_all(bytes))
 }
 
+/// Write a compressed snapshot through [`write_atomic_with`], blob by blob.
+fn write_snapshot(path: &Path, encoded: &snapshot::Encoded) -> std::io::Result<()> {
+    write_atomic_with(path, |file| {
+        let mut out = BufWriter::new(file);
+        encoded.write_to(&mut out)?;
+        out.flush()
+    })
+}
+
 fn write_atomic_with(
     path: &Path,
     write: impl FnOnce(&mut File) -> std::io::Result<()>,
@@ -445,8 +454,8 @@ impl Session {
         let snap = doc.clone();
         let base = dir.join("base.snap");
         let writing = Writing::spawn(true, move || {
-            let bytes = snapshot::encode(&snap).map_err(encode_error)?;
-            write_atomic(&base, &bytes)
+            let encoded = snapshot::Encoded::new(&snap, None).map_err(encode_error)?;
+            write_snapshot(&base, &encoded)
         });
         Ok(Session {
             dir,
@@ -639,9 +648,8 @@ impl Session {
         self.since_checkpoint = 0;
         self.last_checkpoint = SystemTime::now();
         self.writing = Some(Writing::spawn(false, move || {
-            let bytes =
-                snapshot::encode_with_entries(&snap, Some(entries)).map_err(encode_error)?;
-            write_atomic(&dir.join("checkpoint.snap"), &bytes)
+            let encoded = snapshot::Encoded::new(&snap, Some(entries)).map_err(encode_error)?;
+            write_snapshot(&dir.join("checkpoint.snap"), &encoded)
         }));
     }
 

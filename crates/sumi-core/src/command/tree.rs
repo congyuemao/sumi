@@ -22,7 +22,8 @@ use crate::error::{Error, Result};
 use crate::layer::{Layer, LayerId, LayerMask, LayerProps, Target};
 use crate::selection::{Mask, limit};
 use crate::stroke::{self, Rendered, color_mask_value};
-use crate::tile::{TILE, TileKey};
+use crate::tile::{TILE, Tile, TileKey};
+use std::collections::HashMap;
 
 /// What a new layer mask starts as.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -687,16 +688,7 @@ pub(super) fn stroke(
             else {
                 return Err(invalid("a pixel stroke produced a mask"));
             };
-            let l = doc.raster_mut(layer)?;
-            let tiles = snapshot(l, painted.keys().copied());
-            for (key, tile) in painted {
-                if tile.is_empty() {
-                    l.tiles.remove(&key);
-                } else {
-                    l.tiles.insert(key, tile);
-                }
-            }
-            Ok(Revert::Tiles { layer, tiles })
+            install_stroke(doc, layer, painted)
         }
         Target::Mask => {
             mask_of(doc, layer)?;
@@ -706,14 +698,14 @@ pub(super) fn stroke(
             else {
                 return Err(invalid("a mask stroke produced pixels"));
             };
-            let m = mask_of_mut(doc, layer)?;
+            let hide = mask_of_mut(doc, layer)?.hide_mut();
             let tiles: MaskTiles = painted
                 .into_iter()
                 .map(|(key, tile)| {
                     let old = if tile.iter().all(|&v| v == 0.0) {
-                        m.hide.tiles.remove(&key)
+                        hide.tiles.remove(&key)
                     } else {
-                        m.hide.tiles.insert(key, tile)
+                        hide.tiles.insert(key, tile)
                     };
                     (key, old)
                 })
@@ -721,6 +713,25 @@ pub(super) fn stroke(
             Ok(Revert::MaskTiles { layer, tiles })
         }
     }
+}
+
+/// Put a pixel stroke's replacement tiles into the layer (empty ones are
+/// removed); the revert puts the old tiles back.
+pub(super) fn install_stroke(
+    doc: &mut Document,
+    layer: LayerId,
+    painted: HashMap<TileKey, Tile>,
+) -> Result<Revert> {
+    let l = doc.raster_mut(layer)?;
+    let tiles = snapshot(l, painted.keys().copied());
+    for (key, tile) in painted {
+        if tile.is_empty() {
+            l.tiles.remove(&key);
+        } else {
+            l.tiles.insert(key, tile);
+        }
+    }
+    Ok(Revert::Tiles { layer, tiles })
 }
 
 /// Fill the canvas part of a mask (only the selected part, by the selected
@@ -759,12 +770,12 @@ pub(super) fn fill_mask(
         .filter(|k| sel.tiles.is_empty() || sel.tiles.contains_key(k))
         .map(|k| (k, doc.tile_extent(k)))
         .collect();
-    let m = mask_of_mut(doc, layer)?;
+    let hide = mask_of_mut(doc, layer)?.hide_mut();
     let mut old: MaskTiles = Vec::new();
     for (key, (ew, eh)) in keys {
-        let before = m.hide.tiles.get(&key).cloned();
+        let before = hide.tiles.get(&key).cloned();
         let st = sel.limit_tile(key);
-        let tile = m.hide.tile_mut(key);
+        let tile = hide.tile_mut(key);
         for y in 0..eh {
             for x in 0..ew {
                 let i = y * TILE + x;
@@ -775,7 +786,7 @@ pub(super) fn fill_mask(
             }
         }
         if tile.iter().all(|&v| v == 0.0) {
-            m.hide.tiles.remove(&key);
+            hide.tiles.remove(&key);
         }
         old.push((key, before));
     }
@@ -789,11 +800,16 @@ pub(super) fn clear_mask(doc: &mut Document, layer: LayerId) -> Result<Revert> {
     let sel = doc.selection_arc();
     let m = mask_of_mut(doc, layer)?;
     if sel.tiles.is_empty() {
-        let tiles = m.hide.tiles.drain().map(|(k, t)| (k, Some(t))).collect();
+        let old = std::mem::take(&mut m.hide);
+        let tiles = std::sync::Arc::unwrap_or_clone(old)
+            .tiles
+            .into_iter()
+            .map(|(k, t)| (k, Some(t)))
+            .collect();
         return Ok(Revert::MaskTiles { layer, tiles });
     }
-    let keys: Vec<TileKey> = m
-        .hide
+    let hide = m.hide_mut();
+    let keys: Vec<TileKey> = hide
         .tiles
         .keys()
         .filter(|k| sel.tiles.contains_key(k))
@@ -802,7 +818,7 @@ pub(super) fn clear_mask(doc: &mut Document, layer: LayerId) -> Result<Revert> {
     let mut old = Vec::new();
     for key in keys {
         let s = &sel.tiles[&key];
-        let Some(tile) = m.hide.tiles.get_mut(&key) else {
+        let Some(tile) = hide.tiles.get_mut(&key) else {
             continue;
         };
         if !tile.iter().zip(s.iter()).any(|(&v, &a)| v > 0.0 && a > 0.0) {
@@ -815,7 +831,7 @@ pub(super) fn clear_mask(doc: &mut Document, layer: LayerId) -> Result<Revert> {
             }
         }
         if tile.iter().all(|&v| v == 0.0) {
-            m.hide.tiles.remove(&key);
+            hide.tiles.remove(&key);
         }
         old.push((key, Some(before)));
     }
@@ -840,14 +856,12 @@ pub(super) fn add_mask(doc: &mut Document, layer: LayerId, init: MaskInit) -> Re
                 return Err(invalid("nothing is selected"));
             }
             super::ops::check_work_area(w, h)?;
-            let mut m = doc.selection().clone();
-            m.invert(w, h);
-            m
+            doc.selection().inverted(w, h)
         }
     };
     let l = doc.layer_mut(layer)?;
     l.mask = Some(LayerMask {
-        hide,
+        hide: std::sync::Arc::new(hide),
         ..LayerMask::new()
     });
     Ok(Revert::Mask { layer, mask: None })
@@ -927,7 +941,7 @@ pub(super) fn invert_mask(doc: &mut Document, layer: LayerId) -> Result<Revert> 
     super::ops::check_work_area(w, h)?;
     let m = mask_of_mut(doc, layer)?;
     let mut next = m.clone();
-    next.hide.invert(w, h);
+    next.hide = std::sync::Arc::new(m.hide.inverted(w, h));
     let old = std::mem::replace(m, next);
     Ok(Revert::Mask {
         layer,

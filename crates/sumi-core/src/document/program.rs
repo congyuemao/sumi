@@ -199,11 +199,17 @@ impl<'a> Effected<'a> {
     /// The pixels, premultiplied. Color may end up above alpha (as in the
     /// CPU composite, which uses them as they are).
     pub fn pixels(&self) -> Vec<Px> {
+        self.with_pixels(<[Px]>::to_vec)
+    }
+
+    /// Lends [`Self::pixels`] to `f` from the pooled scratch buffer they are
+    /// worked out in, so a caller that converts them needs no copy.
+    pub fn with_pixels<R>(&self, f: impl FnOnce(&[Px]) -> R) -> R {
         let cx = self.cx();
         let mut buf = layer_content(self.layer, self.key, &cx)
             .unwrap_or_else(|| Scratch::zeroed(TILE * TILE));
         apply_effects(self.layer, self.key, &cx, &mut buf);
-        buf.to_vec()
+        f(&buf)
     }
 }
 
@@ -827,7 +833,7 @@ mod tests {
         if rng.next().is_multiple_of(5) {
             let mut m = LayerMask::default();
             for &k in keys {
-                let v = m.hide.tile_mut(k);
+                let v = m.hide_mut().tile_mut(k);
                 for (j, x) in v.iter_mut().enumerate() {
                     *x = (j % 509) as f32 / 400.0;
                 }

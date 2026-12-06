@@ -423,7 +423,7 @@ impl Import {
                     rec.tail,
                     rec.rect,
                     canvas_size,
-                    &mut mask.hide,
+                    mask.hide_mut(),
                     &mut self.pixels,
                 )?;
                 parent.mask = Some(mask);

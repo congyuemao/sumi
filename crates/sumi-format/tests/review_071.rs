@@ -92,7 +92,7 @@ fn psd_keeps_off_canvas_folder_mask_with_its_child() {
     paint.set_pixel(-1, 2, [1.0, 0.0, 0.0, 1.0]);
     let mut folder = Layer::folder(doc.alloc_id(), "group", vec![paint]);
     let mut mask = LayerMask::new();
-    mask.hide.set(-1, 2, 1.0);
+    mask.hide_mut().set(-1, 2, 1.0);
     folder.mask = Some(mask);
     doc.layers.push(folder);
     let values = [false, true].map(|big| {

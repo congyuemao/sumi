@@ -880,7 +880,7 @@ impl R<'_> {
         let enabled = self.bool()?;
         let flags = self.tag()?;
         Ok(Some(LayerMask {
-            hide,
+            hide: Arc::new(hide),
             enabled,
             flags,
             blocks: if marker == 2 {
@@ -1052,7 +1052,7 @@ impl R<'_> {
                 let mut masks = Vec::with_capacity(n as usize);
                 for _ in 0..n {
                     let id = self.u32()?;
-                    masks.push((id, self.mask()?));
+                    masks.push((id, Arc::new(self.mask()?)));
                 }
                 Revert::Canvas {
                     width,

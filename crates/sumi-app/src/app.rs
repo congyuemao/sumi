@@ -116,6 +116,9 @@ struct ActiveStroke {
     pen: bool,
     /// A straight drag replaces its preview instead of accumulating samples.
     straight: bool,
+    /// What the stroke started from: if nothing changed by the time the pen
+    /// lifts, the builder's pixels are the committed stroke.
+    start: sumi_core::command::StrokeStart,
 }
 
 impl ActiveStroke {

@@ -77,6 +77,11 @@ impl Combine {
 /// A mask without tiles means "no selection" (see [`Mask::amount`]);
 /// operations that build or change a selection prune all-zero tiles, so a
 /// selection that ends up empty becomes "no selection", as in GrazySAI.
+///
+/// Tiles are owned boxes, so cloning a mask copies all of them. Documents
+/// share whole masks instead (the selection and `LayerMask::hide` are
+/// `Arc<Mask>`), so copying a document copies no mask and only an edit
+/// copies one; sharing tile by tile would touch about 70 places for little.
 #[derive(Clone, Default, PartialEq)]
 pub struct Mask {
     pub tiles: HashMap<TileKey, Box<[f32]>>,
@@ -314,6 +319,12 @@ impl Mask {
 
     /// Invert the selection within the `width`×`height` canvas.
     pub fn invert(&mut self, width: u32, height: u32) {
+        *self = self.inverted(width, height);
+    }
+
+    /// [`Self::invert`] into a new mask: the inverse is built from scratch,
+    /// so a caller keeping the original needs no copy of it first.
+    pub fn inverted(&self, width: u32, height: u32) -> Mask {
         let (w, h) = (width as i32, height as i32);
         let mut out = Mask::new();
         if w > 0 && h > 0 {
@@ -333,8 +344,8 @@ impl Mask {
                 }
             }
         }
-        *self = out;
-        self.prune();
+        out.prune();
+        out
     }
 
     /// Grow (`grow`) or shrink the selection by 1 px: the largest or smallest

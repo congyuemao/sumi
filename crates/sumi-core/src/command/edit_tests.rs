@@ -1427,7 +1427,7 @@ fn large_square_wand_and_fills_use_their_sparse_targets() {
     assert_eq!(layer_px(&ed, id, 99_993, 99_994), [0., 0., 0., 1.]);
     assert_eq!(ed.document().layers[0].tiles.len(), 1);
     let mut mask = LayerMask::new();
-    mask.hide.set(99_993, 99_994, 1.);
+    mask.hide_mut().set(99_993, 99_994, 1.);
     ed.doc.layers[0].mask = Some(mask);
     roundtrip(
         &mut ed,

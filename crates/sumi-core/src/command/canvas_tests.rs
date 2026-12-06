@@ -106,7 +106,7 @@ fn fixture(text: bool, grid: bool, mixed: bool) -> Document {
         })
         .unwrap();
         ed.doc.layer_mut(layer).unwrap().mask.as_mut().unwrap().hide =
-            crate::selection::rect(8., 10., 12., 20.);
+            Arc::new(crate::selection::rect(8., 10., 12., 20.));
     }
     ed.doc.selection = Arc::new(crate::selection::rect(3., 4., 12., 16.));
     ed.doc
@@ -759,7 +759,7 @@ fn trim_uses_soft_selection_bounds_and_translates_the_whole_tree() {
         }
         if let Some(mask) = &old.mask {
             assert_eq!(
-                new.mask.as_ref().unwrap().hide,
+                *new.mask.as_ref().unwrap().hide,
                 canvas_ops::reframe_mask(&mask.hide, 16, 20, -5, -7)
             );
         }
@@ -864,7 +864,7 @@ fn opposite_edges_translate_even_at_the_original_size_and_undo_exactly() {
         }
         if let Some(mask) = &old.mask {
             assert_eq!(
-                new.mask.as_ref().unwrap().hide,
+                *new.mask.as_ref().unwrap().hide,
                 canvas_ops::reframe_mask(&mask.hide, 160, 120, 7, -3)
             );
         }

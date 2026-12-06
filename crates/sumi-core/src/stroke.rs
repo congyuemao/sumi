@@ -404,6 +404,32 @@ impl StrokeBuilder {
         Ok(())
     }
 
+    /// Whether this builder paints a layer's pixels exactly as
+    /// [`render_target`] does for [`Target::Pixels`] with these arguments:
+    /// the same brush, canvas size, selection and symmetry, and none of the
+    /// other modes (mask, selection, pen line, density override).
+    pub(crate) fn paints_pixels_as(
+        &self,
+        brush: &BrushParams,
+        (width, height): (u32, u32),
+        selection: &Arc<Mask>,
+        symmetry: Option<Symmetry>,
+    ) -> bool {
+        let same_selection = match &self.selection {
+            Some(s) => Arc::ptr_eq(s, selection),
+            None => selection.tiles.is_empty(),
+        };
+        self.brush == *brush
+            && self.mix == brush.mix()
+            && self.clip == (width as i32, height as i32)
+            && same_selection
+            && self.symmetry == symmetry.map(Symmetry::normalized)
+            && self.mask_target.is_none()
+            && self.selection_base.is_none()
+            && !self.linework
+            && self.density_override.is_none()
+    }
+
     /// The pen lifted: paint what mixing tools still hold back (the last,
     /// incomplete batch). After this, [`Self::tiles`] is the final stroke.
     pub fn finish(&mut self, layer: &Layer) {

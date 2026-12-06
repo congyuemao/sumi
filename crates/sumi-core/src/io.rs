@@ -200,9 +200,18 @@ fn write_png_stream(doc: &Document, file: std::fs::File) -> Result<()> {
     Ok(())
 }
 
-/// Scanline bands, at most one tile tall and 8 MiB of RGBA per band.
+/// Scanline bands for exporting in pieces: one tile row each while that
+/// takes at most 32 MiB of RGBA (canvases up to 32768 px wide). A band
+/// composites every tile it touches in full, so a band shorter than a tile
+/// row costs that row's compositing again; wider canvases get a power-of-two
+/// fraction of a tile row, so every tile row is split evenly.
 pub fn render_bands(width: u32, height: u32) -> impl DoubleEndedIterator<Item = (u32, u32)> {
-    let rows = (2 * 1024 * 1024 / width.max(1)).clamp(1, crate::TILE as u32);
+    let fit = (8 * 1024 * 1024 / width.max(1)).max(1);
+    let rows = if fit >= crate::TILE as u32 {
+        crate::TILE as u32
+    } else {
+        1 << fit.ilog2()
+    };
     (0..height)
         .step_by(rows as usize)
         .map(move |top| (top, (top + rows).min(height)))
@@ -643,6 +652,30 @@ mod tests {
         assert_eq!((w, h), (257, 2));
         assert_eq!(&rgb[..3], &[191; 3]);
         assert_eq!(&rgb[rgb.len() - 3..], &[127, 127, 255]);
+    }
+
+    #[test]
+    fn export_bands_never_split_a_tile_row_unevenly() {
+        for (width, rows) in [
+            (1, 256),
+            (4000, 256),
+            (32768, 256),
+            (32769, 128),
+            (100_000, 64),
+        ] {
+            let height = 1000;
+            let bands: Vec<_> = render_bands(width, height).collect();
+            assert_eq!(bands[0], (0, rows), "width {width}");
+            assert_eq!(bands.last().unwrap().1, height);
+            for w in bands.windows(2) {
+                assert_eq!(w[0].1, w[1].0);
+            }
+            for (top, bottom) in bands {
+                // within one tile row, at most 32 MiB of RGBA
+                assert_eq!(top / 256, (bottom - 1) / 256, "width {width}");
+                assert!(u64::from(bottom - top) * u64::from(width) * 4 <= 32 << 20);
+            }
+        }
     }
 
     #[test]

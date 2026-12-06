@@ -345,14 +345,14 @@ fn tree_doc() -> Document {
     }
     hard.prune();
     b.mask = Some(LayerMask {
-        hide: hard,
+        hide: std::sync::Arc::new(hard),
         ..LayerMask::new()
     });
     let mut inner = Layer::folder(doc.alloc_id(), "inner", vec![a, clip]);
     inner.props.blend = BlendMode::Overlay;
     inner.props.opacity = 0.75;
     inner.mask = Some(LayerMask {
-        hide: soft,
+        hide: std::sync::Arc::new(soft),
         enabled: false,
         flags: [1, 0, 1, 0],
         blocks: Vec::new(),

@@ -718,7 +718,7 @@ impl<R: Read + Seek> Builder<'_, R> {
                 }
                 if let (Some(hide), Some((mid, _, flags))) = (d.mask, li.mask) {
                     layer.mask = Some(LayerMask {
-                        hide,
+                        hide: std::sync::Arc::new(hide),
                         enabled: !li.mask_disabled,
                         blocks: self.mask_blocks.remove(&mid).unwrap_or_default(),
                         flags,

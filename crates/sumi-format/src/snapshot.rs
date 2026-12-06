@@ -54,6 +54,35 @@ enum Source<'a> {
 }
 
 impl Source<'_> {
+    /// Writes the bytes [`Self::bytes`] lists to `out` without collecting
+    /// them first: borrowed data goes as it is, pixel values through a small
+    /// buffer. Deflate's output does not depend on how its input is split.
+    fn write_to(&self, out: &mut impl Write) -> std::io::Result<()> {
+        fn by_chunks<const N: usize>(
+            out: &mut impl Write,
+            values: impl Iterator<Item = [u8; N]>,
+        ) -> std::io::Result<()> {
+            let mut buf = Vec::with_capacity(8192);
+            for v in values {
+                buf.extend(v);
+                if buf.len() >= 8192 {
+                    out.write_all(&buf)?;
+                    buf.clear();
+                }
+            }
+            out.write_all(&buf)
+        }
+        match self {
+            Source::Tile(t) => by_chunks(out, t.raw().iter().flatten().map(|c| c.to_le_bytes())),
+            Source::Mask(m) => by_chunks(out, m.iter().map(|v| v.to_le_bytes())),
+            Source::Bytes(b) => out.write_all(b),
+            Source::Owned(b) => out.write_all(b),
+        }
+    }
+
+    /// The bytes a blob holds, little-endian (the reference for
+    /// [`Self::write_to`]).
+    #[cfg(test)]
     fn bytes(&self) -> Vec<u8> {
         match self {
             Source::Tile(t) => {
@@ -246,87 +275,103 @@ impl<'a> Writer<'a> {
     }
 }
 
-fn deflate(data: &[u8]) -> Vec<u8> {
+fn deflate(source: &Source) -> Vec<u8> {
     let mut e = DeflateEncoder::new(Vec::new(), Compression::fast());
     // writing into a Vec cannot fail
-    let _ = e.write_all(data);
+    let _ = source.write_to(&mut e);
     e.finish().unwrap_or_default()
 }
 
 /// Encode `doc` as a snapshot.
 pub fn encode(doc: &Document) -> Result<Vec<u8>> {
-    encode_with_entries(doc, None)
+    let mut out = Vec::new();
+    Encoded::new(doc, None)?.write_to(&mut out)?;
+    Ok(out)
 }
 
-pub(crate) fn encode_with_entries(
-    doc: &Document,
-    journal_entries: Option<usize>,
-) -> Result<Vec<u8>> {
-    let mut w = Writer {
-        sources: Vec::new(),
-    };
-    let layers = doc.layers.iter().map(|l| w.layer(l)).collect();
-    let selection = w.mask(doc.selection());
-    let doc_blocks = doc
-        .file_extra
-        .blocks
-        .iter()
-        .map(|(b, id)| {
-            (
-                BlockRef {
-                    tag: b.tag,
-                    blob: w.blob(Source::Bytes(&b.data)),
-                },
-                *id,
-            )
-        })
-        .collect();
-    let node = DocNode {
-        journal_entries,
-        ruler: None,
-        symmetry: None,
-        width: doc.width,
-        height: doc.height,
-        background: doc.background,
-        canvas_background: Some(doc.canvas_background()),
-        resolution: doc.resolution,
-        effect_color: doc.effect_color,
-        next_id: doc.next_id(),
-        current_layer: doc.file_extra.current_layer,
-        active_symmetry: doc.active_symmetry_ruler().map_or(0, |l| l.id),
-        selection,
-        flags: doc.file_extra.flags,
-        doc_blocks,
-        mask_ids: doc.file_extra.mask_ids.clone(),
-        layers,
-    };
-    let meta = serde_json::to_vec(&node).map_err(|e| bad(e.to_string()))?;
-    // compress the blobs on all cores
-    let n = w.sources.len();
-    let mut packed: Vec<Vec<u8>> = vec![Vec::new(); n];
-    let threads = crate::threads().clamp(1, n.max(1));
-    let chunk = n.div_ceil(threads).max(1);
-    std::thread::scope(|scope| {
-        for (src, out) in w.sources.chunks(chunk).zip(packed.chunks_mut(chunk)) {
-            scope.spawn(move || {
-                for (s, o) in src.iter().zip(out.iter_mut()) {
-                    *o = deflate(&s.bytes());
-                }
-            });
+/// A snapshot with its blobs compressed, ready to be written. History
+/// writes it straight into the file instead of joining it into one buffer
+/// first (which held the compressed data twice).
+pub(crate) struct Encoded {
+    meta: Vec<u8>,
+    packed: Vec<Vec<u8>>,
+}
+
+impl Encoded {
+    /// The snapshot's bytes in file order: magic, metadata length and
+    /// metadata, blob count, blob lengths, then the blobs.
+    pub(crate) fn write_to(&self, out: &mut impl Write) -> std::io::Result<()> {
+        let mut head = Vec::with_capacity(16 + self.meta.len() + 8 * self.packed.len());
+        head.extend(MAGIC);
+        head.extend((self.meta.len() as u32).to_le_bytes());
+        head.extend(&self.meta);
+        head.extend((self.packed.len() as u32).to_le_bytes());
+        for p in &self.packed {
+            head.extend((p.len() as u64).to_le_bytes());
         }
-    });
-    let mut out = Vec::with_capacity(packed.iter().map(Vec::len).sum::<usize>() + meta.len() + 64);
-    out.extend(MAGIC);
-    out.extend((meta.len() as u32).to_le_bytes());
-    out.extend(&meta);
-    out.extend((n as u32).to_le_bytes());
-    for p in &packed {
-        out.extend((p.len() as u64).to_le_bytes());
+        out.write_all(&head)?;
+        for p in &self.packed {
+            out.write_all(p)?;
+        }
+        Ok(())
     }
-    for p in packed {
-        out.extend(p);
+
+    pub(crate) fn new(doc: &Document, journal_entries: Option<usize>) -> Result<Encoded> {
+        let mut w = Writer {
+            sources: Vec::new(),
+        };
+        let layers = doc.layers.iter().map(|l| w.layer(l)).collect();
+        let selection = w.mask(doc.selection());
+        let doc_blocks = doc
+            .file_extra
+            .blocks
+            .iter()
+            .map(|(b, id)| {
+                (
+                    BlockRef {
+                        tag: b.tag,
+                        blob: w.blob(Source::Bytes(&b.data)),
+                    },
+                    *id,
+                )
+            })
+            .collect();
+        let node = DocNode {
+            journal_entries,
+            ruler: None,
+            symmetry: None,
+            width: doc.width,
+            height: doc.height,
+            background: doc.background,
+            canvas_background: Some(doc.canvas_background()),
+            resolution: doc.resolution,
+            effect_color: doc.effect_color,
+            next_id: doc.next_id(),
+            current_layer: doc.file_extra.current_layer,
+            active_symmetry: doc.active_symmetry_ruler().map_or(0, |l| l.id),
+            selection,
+            flags: doc.file_extra.flags,
+            doc_blocks,
+            mask_ids: doc.file_extra.mask_ids.clone(),
+            layers,
+        };
+        let meta = serde_json::to_vec(&node).map_err(|e| bad(e.to_string()))?;
+        // compress the blobs on all cores
+        let n = w.sources.len();
+        let mut packed: Vec<Vec<u8>> = vec![Vec::new(); n];
+        let threads = crate::threads().clamp(1, n.max(1));
+        let chunk = n.div_ceil(threads).max(1);
+        std::thread::scope(|scope| {
+            for (src, out) in w.sources.chunks(chunk).zip(packed.chunks_mut(chunk)) {
+                scope.spawn(move || {
+                    for (s, o) in src.iter().zip(out.iter_mut()) {
+                        *o = deflate(s);
+                    }
+                });
+            }
+        });
+        Ok(Encoded { meta, packed })
     }
-    Ok(out)
 }
 
 struct Reader<'a> {
@@ -419,7 +464,7 @@ impl Reader<'_> {
         l.tiles = self.tiles(&n.tiles)?;
         l.mask = match n.mask {
             Some(m) => Some(LayerMask {
-                hide: self.mask(&m.tiles)?,
+                hide: Arc::new(self.mask(&m.tiles)?),
                 blocks: self.blocks(&m.blocks)?,
                 enabled: m.enabled,
                 flags: m.flags,
@@ -926,8 +971,56 @@ mod tests {
     }
 
     #[test]
+    fn blobs_compress_the_same_written_in_pieces_as_whole() {
+        // noisy values so deflate's matches cross the 8 KiB pieces
+        let mut seed = 0x9e37_79b9_u32;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed
+        };
+        let raw: Box<[Px16]> = (0..TILE * TILE)
+            .map(|i| {
+                let n = next();
+                let a = if i % 7 == 0 { 0 } else { (n >> 17) as u16 };
+                [
+                    (n & 0x7fff) as u16 % (a + 1),
+                    3,
+                    (n >> 8) as u16 % (a + 1),
+                    a,
+                ]
+            })
+            .collect();
+        let tile = Tile::from_raw(raw);
+        let mask: Vec<f32> = (0..TILE * TILE)
+            .map(|i| {
+                if i % 5 == 0 {
+                    -0.0
+                } else {
+                    (next() % 1000) as f32 / 999.0
+                }
+            })
+            .collect();
+        let odd: Vec<u8> = (0..20_001).map(|_| next() as u8).collect();
+        for source in [
+            Source::Tile(&tile),
+            Source::Mask(&mask),
+            Source::Bytes(&odd),
+            Source::Owned(odd.clone()),
+        ] {
+            let mut written = Vec::new();
+            source.write_to(&mut written).unwrap();
+            assert_eq!(written, source.bytes());
+            let mut whole = DeflateEncoder::new(Vec::new(), Compression::fast());
+            whole.write_all(&source.bytes()).unwrap();
+            assert_eq!(deflate(&source), whole.finish().unwrap());
+        }
+    }
+
+    #[test]
     fn deflate_bombs_stop_at_tile_mask_and_shared_limits() {
-        let packed = deflate(&vec![0; TILE * TILE * 8 + 1]);
+        let packed = deflate(&Source::Owned(vec![0; TILE * TILE * 8 + 1]));
         let reader = Reader {
             blobs: vec![&packed],
             remaining: Cell::new(BASE_DECODED),
@@ -950,7 +1043,7 @@ mod tests {
                 .to_string()
                 .contains("size limit")
         );
-        let packed = deflate(&[0; 8]);
+        let packed = deflate(&Source::Bytes(&[0; 8]));
         let reader = Reader {
             blobs: vec![&packed],
             remaining: Cell::new(8),

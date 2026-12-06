@@ -12,7 +12,7 @@ fn review_grid_snapshot_preserves_nested_masked_layers() {
     layer.grid = Some(Arc::new(grid.clone()));
     let mut mask = sumi_core::LayerMask::new();
     mask.enabled = false;
-    mask.hide.tile_mut((0, 0))[0] = 0.5;
+    mask.hide_mut().tile_mut((0, 0))[0] = 0.5;
     layer.mask = Some(mask);
     let grid_id = layer.id;
     let folder_id = doc.alloc_id();

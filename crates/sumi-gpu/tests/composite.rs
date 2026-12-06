@@ -334,7 +334,7 @@ fn random_tree(rng: &mut Random, next: &mut u32, depth: usize) -> Vec<Layer> {
             if rng.next().is_multiple_of(5) {
                 let mut m = LayerMask::default();
                 for key in [(0, 0), (1, 1)] {
-                    for (j, v) in m.hide.tile_mut(key).iter_mut().enumerate() {
+                    for (j, v) in m.hide_mut().tile_mut(key).iter_mut().enumerate() {
                         *v = (j % 509) as f32 / 400.0;
                     }
                 }
@@ -550,7 +550,7 @@ fn gpu_applies_folder_paper_like_the_cpu() {
                 f.props.blend = MODES[i * 5 % MODES.len()];
                 if strength == 37 {
                     let mut m = LayerMask::default();
-                    for (j, v) in m.hide.tile_mut((0, 0)).iter_mut().enumerate() {
+                    for (j, v) in m.hide_mut().tile_mut((0, 0)).iter_mut().enumerate() {
                         *v = (j % 300) as f32 / 299.0;
                     }
                     f.mask = Some(m);

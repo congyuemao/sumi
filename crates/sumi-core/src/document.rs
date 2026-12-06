@@ -954,7 +954,10 @@ impl Document {
         }
         let t = TILE as u32;
         let keys = self.content_keys_in_region([x0, y0, x1, y1]);
-        // 64 tiles a batch keep every worker busy; their RGBA8 is 16 MiB
+        // 64 tiles a batch keep every worker busy; their RGBA8 is 16 MiB.
+        // Copying each tile into the area is cheap beside compositing it, and
+        // export bands are one tile row (`io::render_bands`), so writing
+        // straight into `out` from the workers was judged not worth it.
         for batch in keys.chunks(64) {
             for (&key, rgba) in batch.iter().zip(self.render_tiles_rgba8(batch, None)) {
                 let (tw, th) = self.tile_extent(key);
@@ -1135,6 +1138,9 @@ fn simd_normal_over_matches_the_scalar_one_bit_for_bit() {
 /// Run `f` for every tile key on all cores (each thread with its own
 /// `TILE × TILE` scratch buffer); results in the order of `keys`. Threads
 /// take the next tile as they finish one, since tiles differ a lot in cost.
+/// Spawning scoped threads per call costs about 0.2–0.3 ms for 4–6 threads
+/// (measured 2026-12), a few percent of a multi-tile refresh, so a
+/// persistent pool was judged not worth its machinery.
 pub(crate) fn par_tiles<T: Send>(
     keys: &[TileKey],
     f: impl Fn(TileKey, &mut [Px]) -> T + Sync,

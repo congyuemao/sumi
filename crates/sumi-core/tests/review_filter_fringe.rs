@@ -68,7 +68,7 @@ fn binary_hit_coverage_matches_composited_alpha() {
         layer.set_pixel(x as i32, 0, [alpha; 4]);
     }
     let mut mask = LayerMask::new();
-    mask.hide.set(3, 0, 1.);
+    mask.hide_mut().set(3, 0, 1.);
     layer.mask = Some(mask);
     let displayed = doc.render_rgba8();
     for (x, expected) in [false, false, true, false].into_iter().enumerate() {

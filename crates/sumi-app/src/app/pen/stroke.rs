@@ -53,6 +53,7 @@ impl App {
             points: Vec::new(),
             pen: true,
             straight: false,
+            start: self.doc.editor.stroke_start(),
         }));
         self.extend_stroke(area, pos)
     }

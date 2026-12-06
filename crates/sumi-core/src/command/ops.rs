@@ -340,8 +340,7 @@ fn wand_area(
 
 pub(super) fn invert_selection(doc: &mut Document) -> Result<Revert> {
     check_work_area(doc.width, doc.height)?;
-    let mut next = (*doc.selection).clone();
-    next.invert(doc.width, doc.height);
+    let next = doc.selection.inverted(doc.width, doc.height);
     Ok(set_selection(doc, next))
 }
 
@@ -661,12 +660,12 @@ fn replace_mask_values(doc: &mut Document, layer: LayerId, hide: Mask) -> Result
     let Some(m) = doc.layer_mut(layer)?.mask.as_mut() else {
         return Ok(None);
     };
-    if m.hide == hide {
+    if *m.hide == hide {
         return Ok(None);
     }
     let old = LayerMask {
         blocks: m.blocks.clone(),
-        hide: std::mem::replace(&mut m.hide, hide),
+        hide: std::mem::replace(&mut m.hide, Arc::new(hide)),
         enabled: m.enabled,
         flags: m.flags,
     };
@@ -1237,7 +1236,7 @@ fn replace_canvas(
         }
         if let Some(m) = l.mask.as_mut() {
             let new = g(&m.hide);
-            masks.push((l.id, std::mem::replace(&mut m.hide, new)));
+            masks.push((l.id, std::mem::replace(&mut m.hide, Arc::new(new))));
         }
     });
     let revert = Revert::Canvas {

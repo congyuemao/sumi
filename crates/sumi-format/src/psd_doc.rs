@@ -483,7 +483,7 @@ fn read_sparse_mask(
             {
                 charge_tile(budget, TILE * TILE * 4)?;
             }
-            mask.hide.set(x, y, 1.0 - f32::from(v) / 255.0);
+            mask.hide_mut().set(x, y, 1.0 - f32::from(v) / 255.0);
         }
         Ok(())
     };
@@ -744,7 +744,7 @@ fn import_mask(m: &PsdMask, width: u32, height: u32) -> LayerMask {
         for y in 0..height as i32 {
             for x in 0..width as i32 {
                 if !ys.contains(&y) || !xs.contains(&x) {
-                    mask.hide.set(x, y, outside);
+                    mask.hide_mut().set(x, y, outside);
                 }
             }
         }
@@ -753,7 +753,7 @@ fn import_mask(m: &PsdMask, width: u32, height: u32) -> LayerMask {
         for (col, x) in xs.clone().enumerate() {
             let value = m.data[row * m.width as usize + col];
             if value != 255 {
-                mask.hide.set(x, y, 1.0 - f32::from(value) / 255.0);
+                mask.hide_mut().set(x, y, 1.0 - f32::from(value) / 255.0);
             }
         }
     }
@@ -771,8 +771,8 @@ mod tests {
         let child = doc.layers.pop().unwrap();
         let mut folder = Layer::folder(doc.alloc_id(), "组", vec![child]);
         let mut mask = LayerMask::new();
-        mask.hide.set(-1, -1, 1.0);
-        mask.hide.set(2, 2, 1.0);
+        mask.hide_mut().set(-1, -1, 1.0);
+        mask.hide_mut().set(2, 2, 1.0);
         folder.mask = Some(mask);
         doc.layers.push(folder);
         for (flags, units) in [([1, 0], [0, 1, 0, 1]), ([0, 1], [0, 2, 0, 2])] {
@@ -801,8 +801,8 @@ mod tests {
         layer.set_pixel(0, 0, [1.0, 0.0, 0.0, 1.0]);
         layer.set_pixel(edge, edge, [0.0, 0.0, 1.0, 1.0]);
         let mut mask = LayerMask::default();
-        mask.hide.set(2, 2, 0.5);
-        mask.hide.set(edge - 2, edge - 2, 1.0);
+        mask.hide_mut().set(2, 2, 0.5);
+        mask.hide_mut().set(edge - 2, edge - 2, 1.0);
         layer.mask = Some(mask);
 
         let path = std::env::temp_dir().join(format!(
@@ -863,7 +863,7 @@ mod tests {
                 layer.set_pixel(i, 1, [0.731 * af, (1.0 - af) * af, 0.01 * af, af]);
             }
             let mut mask = LayerMask::default();
-            mask.hide.set(257, 258, 0.5);
+            mask.hide_mut().set(257, 258, 0.5);
             layer.mask = Some(mask);
             for big in [false, true] {
                 let (bytes, _) = psd_bytes(&doc, big).unwrap();
@@ -896,7 +896,7 @@ mod tests {
         inner.props.clipping = true;
         inner.set_pixel(5, 5, [0.0, 0.0, 1.0, 1.0]);
         let mut mask = LayerMask::default();
-        mask.hide.set(5, 6, 1.0);
+        mask.hide_mut().set(5, 6, 1.0);
         inner.mask = Some(mask);
         let fid = doc.alloc_id();
         let mut folder = Layer::folder(fid, "组", vec![inner]);
@@ -1019,7 +1019,7 @@ mod tests {
         folder.props.opacity = 200.0 / 255.0;
         folder.props.locks.all = true;
         let mut mask = LayerMask::default();
-        mask.hide.set(4, 3, 1.0);
+        mask.hide_mut().set(4, 3, 1.0);
         mask.flags[2] = 0;
         folder.mask = Some(mask);
         doc.layers.push(painted(2, "base", [1.0, 1.0, 0.0]));

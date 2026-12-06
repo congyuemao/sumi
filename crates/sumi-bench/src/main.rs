@@ -343,6 +343,38 @@ fn main() {
                     apply(&mut s.0, s.1.clone());
                 },
             );
+            // What lifting the pen costs in the window: the stroke was drawn
+            // live, so committing finishes and installs the builder's tiles
+            // (until 2026-12 it replayed the stroke: `stroke.replay`).
+            let name = format!("stroke.lift.{tool:?}");
+            b.run(
+                &name,
+                params.clone(),
+                npoints as f64,
+                "points/s",
+                || {
+                    let e = scene(w, h, 1, false);
+                    let start = e.stroke_start();
+                    let mut builder =
+                        StrokeBuilder::for_document(brush.clone(), e.document()).unwrap();
+                    for &p in &points {
+                        builder.push(&e.document().layers[0], p).unwrap();
+                    }
+                    let c = Command::Stroke {
+                        layer: e.document().layers[0].id,
+                        brush: brush.clone(),
+                        points: points.clone(),
+                        symmetry: None,
+                        target: Target::Pixels,
+                    };
+                    (e, Some((c, start, builder)))
+                },
+                |s| {
+                    let (c, start, builder) = s.1.take().unwrap();
+                    let prepared = s.0.prepare_live_stroke(&c, start, builder).unwrap();
+                    s.0.apply_prepared(c, prepared).unwrap();
+                },
+            );
             let name = format!("stroke.push.{tool:?}");
             b.run(
                 &name,

@@ -17,7 +17,7 @@ impl DocState {
         &mut self,
         cmd: Command,
         key: Option<u64>,
-        prepared: Option<sumi_core::command::PreparedEffect>,
+        prepared: Option<sumi_core::command::Prepared>,
     ) -> (Option<Outcome>, Option<String>) {
         let journalled = self.session.is_some().then(|| cmd.clone());
         // a change of only a layer's opacity or blend mode keeps what the

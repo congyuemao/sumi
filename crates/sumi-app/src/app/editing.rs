@@ -276,7 +276,7 @@ impl App {
         &mut self,
         cmd: Command,
         key: Option<u64>,
-        prepared: Option<sumi_core::command::PreparedEffect>,
+        prepared: Option<sumi_core::command::Prepared>,
     ) -> Option<Outcome> {
         self.cancel_filter();
         self.finish_text(true);

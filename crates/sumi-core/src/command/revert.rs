@@ -88,7 +88,7 @@ pub(super) enum Revert {
         width: u32,
         height: u32,
         layers: Vec<(LayerId, Tiles)>,
-        masks: Vec<(LayerId, Mask)>,
+        masks: Vec<(LayerId, Arc<Mask>)>,
         selection: Arc<Mask>,
     },
     /// The record was moved out of memory ([`super::SpillStore`]); it is read back
@@ -146,7 +146,7 @@ impl Editor {
                     .ok_or_else(|| Error::Invalid(format!("layer {layer} has no mask")))?;
                 Revert::MaskTiles {
                     layer,
-                    tiles: swap_mask_tiles(&mut m.hide, tiles),
+                    tiles: swap_mask_tiles(m.hide_mut(), tiles),
                 }
             }
             Revert::Mask { layer, mask } => {

@@ -470,16 +470,16 @@ impl Editor {
     pub fn apply_prepared(
         &mut self,
         cmd: Command,
-        preview: super::PreparedEffect,
+        preview: impl Into<super::Prepared>,
     ) -> Result<Outcome> {
-        self.apply_inner(cmd, None, Some(preview), None)
+        self.apply_inner(cmd, None, Some(preview.into()), None)
     }
 
     fn apply_inner(
         &mut self,
         cmd: Command,
         merge_key: Option<u64>,
-        preview: Option<super::PreparedEffect>,
+        preview: Option<super::Prepared>,
         painted: Option<&mut bool>,
     ) -> Result<Outcome> {
         let recorded = (self.recording.is_some() || self.journal.is_some()).then(|| cmd.clone());

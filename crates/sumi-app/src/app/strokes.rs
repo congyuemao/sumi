@@ -227,6 +227,7 @@ impl App {
             points: Vec::new(),
             pen: false,
             straight: self.shortcut_line_mode(),
+            start: self.doc.editor.stroke_start(),
         }));
         self.extend_stroke(area, pos)
     }
@@ -349,16 +350,25 @@ impl App {
         if let Some(last) = s.points.last() {
             self.doc.last_stroke_end = Some((s.layer, *last));
         }
-        // Replaying the points gives exactly the previewed pixels (plus the
-        // last batch a mixing tool holds back until the pen lifts), and
-        // makes the stroke a normal, replayable command.
-        self.apply(Command::Stroke {
+        // The stroke is committed as a normal, replayable command. Replaying
+        // its points gives exactly the previewed pixels (plus the last batch
+        // a mixing tool holds back until the pen lifts), so the live builder
+        // finishes them instead of painting the whole stroke again; the core
+        // falls back to replaying when anything changed since the stroke
+        // began.
+        let cmd = Command::Stroke {
             layer: s.layer,
             brush,
             points: s.points,
             target: s.target,
             symmetry: s.symmetry,
-        });
+        };
+        let prepared = self
+            .doc
+            .editor
+            .prepare_live_stroke(&cmd, s.start, s.builder)
+            .map(Into::into);
+        self.apply_with(cmd, None, prepared);
     }
 
     fn extend_straight_stroke(&mut self, raw: StrokePoint) -> bool {

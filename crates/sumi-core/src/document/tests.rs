@@ -275,7 +275,7 @@ fn masked(values: [f32; 4]) -> LayerMask {
         hide.set(x as i32, 0, *v);
     }
     LayerMask {
-        hide,
+        hide: Arc::new(hide),
         ..LayerMask::new()
     }
 }
@@ -416,7 +416,7 @@ fn display_damage_lists_what_a_later_state_changed() {
     let mut hide = Mask::new();
     hide.set(10, 300, 0.5);
     masked_layer.mask = Some(LayerMask {
-        hide,
+        hide: Arc::new(hide),
         ..LayerMask::new()
     });
     base.layers = vec![paint, Layer::folder(4, "F", vec![masked_layer])];
@@ -431,7 +431,7 @@ fn display_damage_lists_what_a_later_state_changed() {
     later.layers[0].set_pixel(310, 20, TINT);
     later.layers[0].tiles.remove(&(2, 1));
     let child = &mut later.layers[1].children.as_mut().unwrap()[0];
-    child.mask.as_mut().unwrap().hide.set(20, 300, 1.0);
+    child.mask.as_mut().unwrap().hide_mut().set(20, 300, 1.0);
     assert_eq!(
         later.display_damage(&base),
         Some(set(&[(1, 0), (2, 1), (0, 1)]))

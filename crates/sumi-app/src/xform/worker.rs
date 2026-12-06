@@ -404,7 +404,7 @@ mod tests {
         let mut mask = LayerMask::new();
         for y in 2..6 {
             for x in 3..9 {
-                mask.hide.set(x, y, 1.0);
+                mask.hide_mut().set(x, y, 1.0);
             }
         }
         l.mask = Some(mask);

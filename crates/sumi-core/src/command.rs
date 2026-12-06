@@ -21,6 +21,8 @@ mod types;
 mod effects;
 pub(crate) mod ops;
 mod pen;
+mod prepared;
+pub use prepared::{Prepared, PreparedStroke, StrokeStart};
 mod persgrid;
 pub(crate) mod spill;
 mod text;

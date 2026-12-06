@@ -375,7 +375,12 @@ mod tests {
         let mut saved = before.clone();
         let layer = &mut saved.layers[0];
         layer.set_pixel(0, 0, [1., 0., 0., 1.]);
-        layer.mask.as_mut().unwrap().hide.set(99_999, 99_999, 1.);
+        layer
+            .mask
+            .as_mut()
+            .unwrap()
+            .hide_mut()
+            .set(99_999, 99_999, 1.);
         let report = compare(&before, &saved);
         assert_eq!(report["composite"]["native_15"]["changed_pixels"], 0);
         let row = &report["layers"][0];

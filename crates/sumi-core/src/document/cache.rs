@@ -213,6 +213,10 @@ impl StrokeCache {
             match (above, part) {
                 (Some(Above::Over(px)), 1) => Some(px),
                 (Some(Above::Map(m, _)), 2..=4) => {
+                    // A 1 MiB copy per part, but the GPU asks once per tile
+                    // when a drag starts (its atlas keeps it after), and
+                    // making the map cost far more; reading the map in place
+                    // was checked and judged not worth a second accessor.
                     let at = usize::from(part - 2) * 4;
                     Some(
                         m.iter()
@@ -266,6 +270,11 @@ impl StrokeCache {
         )
     }
 
+    /// `make` runs outside the lock, so two threads missing the same key
+    /// would both build it. Rendering never does that: `par_tiles` gives each
+    /// tile key to one worker, which renders that tile's strips in order, and
+    /// one thread drives a cache at a time (the filter preview has its own).
+    /// Only the tests race on purpose; no single-flight guard is needed.
     fn get_or_make<K: std::hash::Hash + Eq, T: Clone>(
         &self,
         map: impl Fn(&mut Entries) -> &mut HashMap<K, T>,

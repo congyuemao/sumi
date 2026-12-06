@@ -117,7 +117,7 @@ fn rich_doc() -> Document {
     let mut f = Layer::folder(9, "F", vec![pen]);
     f.mask = Some(sumi_core::LayerMask::new());
     if let Some(m) = f.mask.as_mut() {
-        m.hide
+        m.hide_mut()
             .tiles
             .insert((0, 0), vec![0.3; 256 * 256].into_boxed_slice());
     }
@@ -140,6 +140,20 @@ fn snapshots_are_exact() {
         doc.layers[1].children()[0].foreign
     );
     assert_eq!(back.render_rgba8(), doc.render_rgba8());
+}
+
+#[test]
+fn the_base_snapshot_is_written_as_encode_makes_it() {
+    // the session streams the snapshot into its file; the bytes must be
+    // the ones `encode` returns
+    let root = temp_root("streamed-base");
+    let doc = rich_doc();
+    let mut s = Session::start(&root, &doc, None).unwrap();
+    assert!(s.wait().is_none());
+    let written = std::fs::read(s.dir().join("base.snap")).unwrap();
+    assert_eq!(written, snapshot::encode(&doc).unwrap());
+    drop(s);
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 fn stroke(layer: u32, x: f32) -> Command {

@@ -107,7 +107,7 @@ mod tests {
             for x in 0..256 {
                 let a = (next() % 32769) as f32 / 32768.0;
                 layer.set_pixel(x, y, [a * 0.3, a, a * 0.125, a]);
-                layer_mask.hide.set(x, y, a);
+                layer_mask.hide_mut().set(x, y, a);
                 selection.set(x, y, [0.0, a, 1.0][(x + y) as usize % 3]);
             }
         }

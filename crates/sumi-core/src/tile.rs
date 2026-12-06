@@ -96,6 +96,9 @@ impl Tile {
         }
     }
 
+    /// Dense even when every pixel is the same: a compact one-colour form
+    /// would make every `raw`/`raw_mut` caller (about 90) handle it, and such
+    /// tiles are rare on layers (the paper colour is a document setting).
     pub fn filled(p: Px) -> Self {
         Tile {
             px: vec![quantize(p); TILE * TILE].into(),

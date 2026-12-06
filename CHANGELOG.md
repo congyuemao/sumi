@@ -4,6 +4,15 @@
 
 Versions before 1.0.0 were the author's own test builds and were not published.
 
+## Unreleased
+
+- **Faster**
+  - Lifting the pen no longer paints the whole stroke a second time: the pixels drawn while the pen moved are kept as they are. A long stroke with a large brush used to make the canvas pause for up to about a tenth of a second when the pen lifted, longer with watercolor and blending tools. The result is the same to the bit.
+  - Layer masks are no longer copied each time the document is copied, which happens many times a second while an AI call paints, and when recovery or undo takes a copy. Inverting the selection or a mask no longer copies it first.
+  - Exporting images wider than 8192 pixels no longer composites part of the picture twice.
+  - With GPU display, moving, transforming and gradient drags copy less pixel data each frame.
+  - Recovery snapshots are written straight into their file, with less memory and copying.
+
 ## 1.1.1 (2026-12-06)
 
 - **Fixes**

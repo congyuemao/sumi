@@ -368,7 +368,7 @@ pub(super) mod tests {
                 let alpha = (next() % 257) as f32 / 256.0;
                 layer.set_pixel(x, y, [0.75 * alpha, 0.35 * alpha, 0.13 * alpha, alpha]);
                 selection.set(x, y, [0.0, 0.375, 1.0][(x + y) as usize % 3]);
-                layer_mask.hide.set(x, y, alpha);
+                layer_mask.hide_mut().set(x, y, alpha);
             }
         }
         layer.mask = Some(layer_mask);

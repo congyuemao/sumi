@@ -97,7 +97,7 @@ fn review_undo_moves_encoded_mask_while_store_is_blocked() {
 
     let mut doc = Document::new(8, 8, None).unwrap();
     let mut mask = sumi_core::LayerMask::default();
-    mask.hide.set(3, 3, 1.0);
+    mask.hide_mut().set(3, 3, 1.0);
     let tile_address = mask.hide.tiles[&(0, 0)].as_ptr();
     doc.layers[0].mask = Some(mask);
     let mut ed = Editor::new(doc);

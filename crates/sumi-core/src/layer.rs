@@ -210,7 +210,10 @@ pub struct FileExtra {
 pub struct LayerMask {
     /// Unknown table blocks owned by this mask in the native file.
     pub blocks: Vec<RawBlock>,
-    pub hide: Mask,
+    /// Shared, so copying a document (undo snapshots, background saves, the
+    /// AI's live views) does not copy every mask; an edit copies the mask
+    /// only while another copy still shares it (`hide_mut`).
+    pub hide: Arc<Mask>,
     /// A disabled mask is kept but not applied (sumi's own switch; saved in
     /// `.sai2` as a private nested block that SAI skips).
     pub enabled: bool,
@@ -223,7 +226,7 @@ impl Default for LayerMask {
     fn default() -> Self {
         LayerMask {
             blocks: Vec::new(),
-            hide: Mask::new(),
+            hide: Arc::new(Mask::new()),
             enabled: true,
             flags: [1, 1, 1, 0],
         }
@@ -234,6 +237,12 @@ impl LayerMask {
     /// A mask that hides nothing (SAI's "New Layer Mask").
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The mask's values to change, unshared first if a copy of the
+    /// document still holds them.
+    pub fn hide_mut(&mut self) -> &mut Mask {
+        Arc::make_mut(&mut self.hide)
     }
 
     /// How much is hidden at a pixel (0..=1).
