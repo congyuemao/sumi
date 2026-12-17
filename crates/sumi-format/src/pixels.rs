@@ -70,13 +70,25 @@ impl<'a> Bits<'a> {
         self.pos - (self.have / 8) as usize
     }
 
+    #[inline]
     fn refill(&mut self) {
-        while self.have <= 56 {
-            let byte = self.data.get(self.pos).copied().unwrap_or(0);
-            self.pos += 1;
-            self.acc |= u64::from(byte) << self.have;
-            self.have += 8;
+        // The longest valid code consumes 9 prefix, 14 magnitude and 1
+        // sign bits. Load an entire word only when the next code needs it.
+        if self.have >= 24 {
+            return;
         }
+        let rest = self.data.get(self.pos..).unwrap_or_default();
+        let word = if let Some(bytes) = rest.first_chunk::<4>() {
+            u32::from_le_bytes(*bytes)
+        } else {
+            // Preserve the decoder's zero padding and exact bytes_used at EOF.
+            let mut bytes = [0; 4];
+            bytes[..rest.len()].copy_from_slice(rest);
+            u32::from_le_bytes(bytes)
+        };
+        self.acc |= u64::from(word) << self.have;
+        self.pos += 4;
+        self.have += 32;
     }
 
     fn take(&mut self, n: u32) -> u32 {
@@ -98,10 +110,10 @@ impl<'a> Bits<'a> {
 }
 
 /// Decode residuals: `planes` channels one after another, `count` values
-/// each. In the output the channels are interleaved with a stride of 4. The
-/// second value is how many bytes of the stream were read.
-fn decode_residuals(data: &[u8], count: usize, planes: usize) -> Result<(Vec<i16>, usize)> {
-    let mut out = vec![0i16; count * 4];
+/// each. Write channels with a stride of 4 and return the bytes consumed.
+fn decode_residuals(data: &[u8], count: usize, planes: usize, out: &mut Vec<i16>) -> Result<usize> {
+    out.clear();
+    out.resize(count * 4, 0);
     let mut bits = Bits::new(data);
     for channel in 0..planes {
         let mut i = 0;
@@ -124,13 +136,13 @@ fn decode_residuals(data: &[u8], count: usize, planes: usize) -> Result<(Vec<i16
             }
         }
     }
-    Ok((out, bits.bytes_used()))
+    Ok(bits.bytes_used())
 }
 
-/// Rebuild a block's pixels from its residuals. Returns BGRA, 0..=0x4000.
-fn reconstruct(residuals: &[i16]) -> Vec<SaiPx> {
+/// Rebuild a block's pixels from its residuals in BGRA, 0..=0x4000.
+fn reconstruct(residuals: &[i16], out: &mut Vec<SaiPx>) {
     let b = BLOCK as usize;
-    let mut out = vec![[0u16; 4]; BLOCK_LEN];
+    out.resize(BLOCK_LEN, [0; 4]);
     for y in 0..b {
         let mut left = [0u16; 4]; // the value on the left before clamping
         let mut up_left = [0u16; 4];
@@ -154,7 +166,22 @@ fn reconstruct(residuals: &[i16]) -> Vec<SaiPx> {
             up_left = up;
         }
     }
-    out
+}
+
+/// Keep a solid record as one pixel until it reaches the destination tile.
+#[derive(Clone, Copy)]
+pub(crate) enum PixelBlock<'a> {
+    Solid(SaiPx),
+    Pixels(&'a [SaiPx]),
+}
+
+impl PixelBlock<'_> {
+    pub(crate) fn is_empty(self) -> bool {
+        match self {
+            Self::Solid(p) => p == [0; 4],
+            Self::Pixels(px) => px.iter().all(|p| *p == [0; 4]),
+        }
+    }
 }
 
 fn u16_at(d: &[u8], o: usize) -> Result<u16> {
@@ -165,12 +192,12 @@ fn u16_at(d: &[u8], o: usize) -> Result<u16> {
 }
 
 /// Decode a whole `lpix` block over `rect` (32 px blocks: left, top, width,
-/// height). `put(bx, by, pixels)` receives every non-empty block (32×32 BGRA,
-/// row-major); skipped blocks are transparent.
+/// height). The callback receives each solid or decoded 32×32 BGRA record.
+/// Skipped blocks are transparent.
 pub(crate) fn decode_lpix(
     data: &[u8],
     rect: [i32; 4],
-    mut put: impl FnMut(i32, i32, &[SaiPx]),
+    mut put: impl FnMut(i32, i32, PixelBlock<'_>),
 ) -> Result<()> {
     let [left, top, width, height] = rect;
     if width <= 0 || height <= 0 {
@@ -189,7 +216,8 @@ pub(crate) fn decode_lpix(
     let (right, bottom) = (left + width, top + height);
     let rows = (bottom - top) as usize;
     let mut o = 4 + rows * 4;
-    let mut uniform = vec![[0u16; 4]; BLOCK_LEN];
+    let mut pixels = Vec::new();
+    let mut residuals = Vec::new();
     for by in top..bottom {
         let mut bx = left;
         loop {
@@ -217,8 +245,7 @@ pub(crate) fn decode_lpix(
                         u16::from_le_bytes([raw[c * 2], raw[c * 2 + 1]]).min(SAI_ONE)
                     });
                     if px != [0; 4] {
-                        uniform.fill(px);
-                        put(bx, by, &uniform);
+                        put(bx, by, PixelBlock::Solid(px));
                     }
                     bx += 1;
                 }
@@ -232,11 +259,9 @@ pub(crate) fn decode_lpix(
                         .get(o..o + len)
                         .ok_or_else(|| bad("layer data is cut short"))?;
                     o += len;
-                    put(
-                        bx,
-                        by,
-                        &reconstruct(&decode_residuals(body, BLOCK_LEN, 4)?.0),
-                    );
+                    decode_residuals(body, BLOCK_LEN, 4, &mut residuals)?;
+                    reconstruct(&residuals, &mut pixels);
+                    put(bx, by, PixelBlock::Pixels(&pixels));
                     bx += 1;
                 }
                 _ => {
@@ -306,6 +331,7 @@ fn decode_intg_with(
         return Err(bad("the flattened image is shorter than its size"));
     }
     let mut img = vec![0u8; w * h * 4];
+    let mut res = Vec::new();
     let mut o = start;
     let marker = |o: usize, n: usize| -> Result<()> {
         match data.get(o..o + 2) {
@@ -324,8 +350,7 @@ fn decode_intg_with(
                 let rest = data
                     .get(o..)
                     .ok_or_else(|| bad("the flattened image is cut short"))?;
-                let (res, used) = decode_residuals(rest, cols, planes)?;
-                o += used;
+                o += decode_residuals(rest, cols, planes, &mut res)?;
                 let mut left = [0i16; 4];
                 let mut up_left = [0i16; 4];
                 let row = (by * 256 + y) * w + bx * 256;
@@ -417,6 +442,7 @@ pub(crate) fn decode_mpix(
     }
     let right = left + width;
     let mut o = 4 + height as usize * 4;
+    let mut residuals = Vec::new();
     for by in top..top + height {
         let mut bx = left;
         loop {
@@ -450,7 +476,8 @@ pub(crate) fn decode_mpix(
                         .get(o..o + len)
                         .ok_or_else(|| bad("mask data is cut short"))?;
                     o += len;
-                    let values = reconstruct_mask(&decode_residuals(body, BLOCK_LEN, 1)?.0);
+                    decode_residuals(body, BLOCK_LEN, 1, &mut residuals)?;
+                    let values = reconstruct_mask(&residuals);
                     if keep(bx, by) {
                         out.insert((bx, by), MaskBlock::Values(values));
                     }
@@ -465,4 +492,68 @@ pub(crate) fn decode_mpix(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::write::{BitWriter, encode_plane};
+
+    #[test]
+    fn codes_match_bit_by_bit_and_consume_only_the_current_row() {
+        let mut values: Vec<i32> = (-16384..=16384).collect();
+        for n in [1, 2, 7, 8, 9, 134, 135, 136, 142, 143, 270, 1024] {
+            values.push(-31);
+            values.extend(std::iter::repeat_n(0, n));
+        }
+        let mut bits = Vec::new();
+        let mut emit = |value: u32, n: u32| {
+            bits.extend((0..n).map(|i| ((value >> i) & 1) as u8));
+        };
+        let mut pos = 0;
+        while pos < values.len() {
+            let v = values[pos];
+            let run = values[pos..]
+                .iter()
+                .take(135)
+                .take_while(|&&d| d == 0)
+                .count();
+            let k = if run >= 8 {
+                15
+            } else {
+                (v.unsigned_abs() + 1).ilog2()
+            };
+            emit(0, k / 2);
+            emit(1, 1);
+            emit(k & 1, 1);
+            if run >= 8 {
+                emit(run as u32 - 8, 7);
+                pos += run;
+            } else {
+                if v != 0 {
+                    emit(v.unsigned_abs() + 1, k);
+                    emit(u32::from(v < 0), 1);
+                }
+                pos += 1;
+            }
+        }
+        let expected: Vec<u8> = bits
+            .chunks(8)
+            .map(|chunk| chunk.iter().rev().fold(0, |v, bit| (v << 1) | bit))
+            .collect();
+        let mut buf = vec![0xFF, 0xA2];
+        let mut writer = BitWriter::new(&mut buf);
+        encode_plane(&mut writer, values.iter().copied());
+        writer.finish();
+        assert_eq!(buf[2..], expected);
+        let mut out = vec![123; values.len() * 4];
+        for tail in [0, 1, 2, 3, 8] {
+            buf.resize(2 + expected.len() + tail, 0xff);
+            let used = decode_residuals(&buf[2..], values.len(), 1, &mut out).unwrap();
+            assert_eq!(used, expected.len());
+            for (px, &v) in out.as_chunks::<4>().0.iter().zip(&values) {
+                assert_eq!(*px, [v as i16, 0, 0, 0]);
+            }
+        }
+    }
 }

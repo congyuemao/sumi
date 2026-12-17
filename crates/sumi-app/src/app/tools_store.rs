@@ -184,7 +184,10 @@ pub struct Recall {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToolsFile {
-    /// The six built-in brushes' settings (in `ToolKind::ALL` order).
+    /// Old settings have no revision. Only upgrade an unedited factory
+    /// brush once, even if someone later recreates the old parameters.
+    brush_revision: u8,
+    /// The built-in brushes' settings (in `ToolKind::ALL` order).
     pub brushes: Vec<BrushParams>,
     pub custom: Vec<CustomTool>,
     /// Index into `Level::all()`.
@@ -210,6 +213,48 @@ pub struct ToolsFile {
 }
 
 impl ToolsFile {
+    const BRUSH_REVISION: u8 = 1;
+
+    pub(super) fn upgrade_factory_brushes(&mut self) {
+        if self.brush_revision >= Self::BRUSH_REVISION {
+            return;
+        }
+        for b in &mut self.brushes {
+            if matches!(
+                b.tool,
+                ToolKind::Pencil
+                    | ToolKind::Airbrush
+                    | ToolKind::Brush
+                    | ToolKind::Watercolor
+                    | ToolKind::Marker
+            ) && !self
+                .recorded
+                .brushes
+                .iter()
+                .any(|saved| saved.tool == b.tool)
+                && (*b == b.tool.previous_basic_preset() || *b == early_basic(b.tool))
+            {
+                *b = b.tool.basic_preset();
+            }
+        }
+        for c in &mut self.custom {
+            if c.set == 3
+                && c.link.is_none()
+                && c.recorded.is_none()
+                && c.smoothing.is_none()
+                && c.note.is_empty()
+                && c.role.is_none()
+                && let Some(p) = sumi_core::presets::builtin_preset(c.set, c.cell)
+                && c.uid == CustomTool::legacy_uid(c.set, c.cell, false)
+                && c.factory_name() == Some(p.name)
+                && c.params == p.previous_params()
+            {
+                c.params = p.params();
+            }
+        }
+        self.brush_revision = Self::BRUSH_REVISION;
+    }
+
     fn within_limits(&self) -> bool {
         self.brushes.len() <= 64
             && self.custom.len() <= 4096
@@ -257,6 +302,27 @@ impl ToolsFile {
         std::fs::write(&tmp, json)?;
         std::fs::rename(&tmp, path)
     }
+}
+
+// The first eight-tool editor predates BrushDetails. Match the full set of
+// parameters rather than identifying an old default by name or diameter.
+fn early_basic(tool: ToolKind) -> BrushParams {
+    let mut b = tool.preset();
+    b.sharpness = 0.0;
+    b.blend_by_pressure = true;
+    b.blur_pressure = if tool == ToolKind::Marker { 0.0 } else { 0.5 };
+    b.min_size = 0.5;
+    b.blending = if tool == ToolKind::Watercolor {
+        0.3
+    } else {
+        0.0
+    };
+    b.persistence = 0.5;
+    if tool == ToolKind::Pencil {
+        b.size = 10.0;
+        b.min_size = 0.0;
+    }
+    b
 }
 
 impl CustomTool {
@@ -495,6 +561,7 @@ impl App {
         let mut mult: Vec<(ToolKind, f32)> = self.tool_ui_mults();
         mult.sort_by_key(|(k, _)| ToolKind::ALL.iter().position(|t| t == k));
         ToolsFile {
+            brush_revision: ToolsFile::BRUSH_REVISION,
             pen_curve_interpolation: pen.curve_interpolation,
             pen_stabilizer_mode: pen.stabilizer_mode,
             brushes: self.brushes.clone(),
@@ -907,8 +974,8 @@ impl App {
                 && oil
                     .shape
                     .as_ref()
-                    .is_some_and(|s| s.kind == ShapeKind::Bristle && s.name == "圆笔") // i18n: keep
-                && (oil.blending, oil.dilution, oil.persistence) == (0.5, 0.25, 0.5),
+                    .is_some_and(|s| s.kind == ShapeKind::Bristle && s.name == "sumi 榛形") // i18n: keep
+                && oil == sumi_core::presets::builtin_preset(3, 5).unwrap().params(),
             format!("{:?}", oil),
         );
         app.brush_mut().size = 37.0;
@@ -1023,6 +1090,60 @@ mod tests {
     }
 
     #[test]
+    fn only_unchanged_original_brushes_upgrade() {
+        let oil = sumi_core::presets::builtin_preset(3, 5).unwrap();
+        let original: CustomTool = serde_json::from_value(serde_json::json!({
+            "set": 3, "cell": 5, "uid": CustomTool::legacy_uid(3, 5, false),
+            "name": oil.name, "params": oil.previous_params()
+        }))
+        .unwrap();
+        let mut edited = original.clone();
+        edited.params.size = 37.0;
+        let mut duplicate = original.clone();
+        duplicate.uid = 1 << 32;
+        let mut saved_oil = original.clone();
+        saved_oil.recorded = Some(original.params.clone());
+        let saved_marker = ToolKind::Marker.previous_basic_preset();
+        let mut pencil = ToolKind::Pencil.previous_basic_preset();
+        pencil.size = 28.0;
+        let mut file = ToolsFile {
+            brushes: vec![
+                early_basic(ToolKind::Watercolor),
+                ToolKind::Brush.previous_basic_preset(),
+                pencil.clone(),
+                saved_marker.clone(),
+            ],
+            recorded: Recorded {
+                brushes: vec![saved_marker.clone()],
+                ..Default::default()
+            },
+            custom: vec![
+                original,
+                edited.clone(),
+                duplicate.clone(),
+                saved_oil.clone(),
+            ],
+            ..ToolsFile::default()
+        };
+        file.upgrade_factory_brushes();
+        assert_eq!(
+            file.brushes,
+            [
+                ToolKind::Watercolor.basic_preset(),
+                ToolKind::Brush.basic_preset(),
+                pencil,
+                saved_marker
+            ]
+        );
+        assert_eq!(file.custom[0].params, oil.params());
+        assert_eq!(file.custom[1..], [edited, duplicate, saved_oil]);
+        file.custom[0].params = oil.previous_params();
+        let saved = file.clone();
+        file.upgrade_factory_brushes();
+        assert_eq!(file, saved);
+    }
+
+    #[test]
     fn factory_names_follow_identity_and_preserve_user_names() {
         let mut cell: CustomTool = serde_json::from_value(serde_json::json!({
             "uid": CustomTool::legacy_uid(2, 18, false), "set": 2, "cell": 18,
@@ -1101,6 +1222,7 @@ mod tests {
         let mut pencil = ToolKind::Pencil.preset();
         pencil.details.stabilizer_mode = StabilizerMode::Normal;
         let f = ToolsFile {
+            brush_revision: ToolsFile::BRUSH_REVISION,
             brushes: ToolKind::ALL.iter().map(|t| t.preset()).collect(),
             custom: vec![CustomTool {
                 name: "勾线".into(),

@@ -646,7 +646,8 @@ impl App {
         };
         crate::startup_timing::mark("App fields");
         app.load_keymap();
-        if let Some(f) = tools_store::ToolsFile::load(&app.tools_path) {
+        if let Some(mut f) = tools_store::ToolsFile::load(&app.tools_path) {
+            f.upgrade_factory_brushes();
             app.restore_tools(f);
         } else {
             app.ensure_builtin_presets();

@@ -97,6 +97,9 @@ impl Shown {
 
 pub(crate) struct GpuDisplay {
     shared: Option<RenderState>,
+    // The window queue exists even when all layer compositing is on the CPU.
+    pace_dx12: bool,
+    window_fence: Option<wgpu::SubmissionIndex>,
     compositor: Option<Compositor>,
     /// Compiling the compositor's pipeline (about a second on a UHD 630)
     /// on a worker thread; the CPU tiles show meanwhile.
@@ -152,8 +155,14 @@ pub(crate) struct GpuDisplay {
 
 impl GpuDisplay {
     pub(crate) fn new(shared: Option<RenderState>) -> Self {
+        let pace_dx12 = shared.as_ref().is_some_and(|state| {
+            let info = state.adapter.get_info();
+            info.backend == wgpu::Backend::Dx12 && info.device_type == wgpu::DeviceType::Cpu
+        });
         Self {
             shared,
+            pace_dx12,
+            window_fence: None,
             compositor: None,
             startup: None,
             deep_startup: None,
@@ -295,6 +304,30 @@ impl GpuDisplay {
                 valid: true,
             });
         }
+    }
+
+    /// DX12 software presentation can accept new frames much faster than it
+    /// retires their resources, especially in a remote or occluded window.
+    /// eframe submits after our UI returns. Insert a marker behind that work
+    /// on the next input pass and wait only for the older marker. This
+    /// bounds the backlog while letting one frame overlap input handling.
+    pub(crate) fn pace_window(&mut self) {
+        let Some(state) = self.shared.as_ref().filter(|_| self.pace_dx12) else {
+            return;
+        };
+        if let Some(previous) = &self.window_fence
+            && state
+                .device
+                .poll(wgpu::PollType::Wait {
+                    submission_index: Some(previous.clone()),
+                    timeout: Some(Duration::from_secs(5)),
+                })
+                .is_err()
+        {
+            // Retain the marker for the next frame on a timeout.
+            return;
+        }
+        self.window_fence = Some(state.queue.submit([]));
     }
 
     /// The previous frame's CPU time as eframe reports it (everything but

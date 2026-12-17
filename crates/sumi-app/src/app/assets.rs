@@ -277,17 +277,23 @@ impl AssetLists {
 /// tools refer to); any other name as it is.
 pub fn asset_label(name: &str) -> &str {
     match name {
-        "图画纸" => trc("素材名", "图画纸"), // i18n: keep (pattern)
-        "画布" => trc("素材名", "画布"),     // i18n: keep (pattern)
-        "水彩1" => trc("素材名", "水彩1"),   // i18n: keep (pattern)
-        "水彩2" => trc("素材名", "水彩2"),   // i18n: keep (pattern)
-        "渗化" => trc("素材名", "渗化"),     // i18n: keep (pattern)
+        "sumi 石墨" => trc("素材名", "sumi 石墨"), // i18n: keep (pattern)
+        "sumi 棉纸" => trc("素材名", "sumi 棉纸"), // i18n: keep (pattern)
+        "sumi 砂纸" => trc("素材名", "sumi 砂纸"), // i18n: keep (pattern)
+        "sumi 湿边" => trc("素材名", "sumi 湿边"), // i18n: keep (pattern)
+        "sumi 榛形" => trc("素材名", "sumi 榛形"), // i18n: keep (pattern)
+        "sumi 斜头" => trc("素材名", "sumi 斜头"), // i18n: keep (pattern)
+        "图画纸" => trc("素材名", "图画纸"),       // i18n: keep (pattern)
+        "画布" => trc("素材名", "画布"),           // i18n: keep (pattern)
+        "水彩1" => trc("素材名", "水彩1"),         // i18n: keep (pattern)
+        "水彩2" => trc("素材名", "水彩2"),         // i18n: keep (pattern)
+        "渗化" => trc("素材名", "渗化"),           // i18n: keep (pattern)
         "渗化和杂色" => trc("素材名", "渗化和杂色"), // i18n: keep (pattern)
-        "圆笔" => trc("素材名", "圆笔"),     // i18n: keep (pattern)
-        "平笔" => trc("素材名", "平笔"),     // i18n: keep (pattern)
-        "平面" => trc("素材名", "平面"),     // i18n: keep (pattern)
-        "水彩洇染" => trc("素材名", "水彩洇染"), // i18n: keep (pattern)
-        "星" => trc("素材名", "星"),         // i18n: keep (pattern)
+        "圆笔" => trc("素材名", "圆笔"),           // i18n: keep (pattern)
+        "平笔" => trc("素材名", "平笔"),           // i18n: keep (pattern)
+        "平面" => trc("素材名", "平面"),           // i18n: keep (pattern)
+        "水彩洇染" => trc("素材名", "水彩洇染"),   // i18n: keep (pattern)
+        "星" => trc("素材名", "星"),               // i18n: keep (pattern)
         _ => name,
     }
 }

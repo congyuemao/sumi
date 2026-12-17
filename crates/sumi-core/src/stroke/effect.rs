@@ -6,6 +6,20 @@ use super::*;
 
 use crate::tile::Px16;
 
+/// Reused across dabs. Only the active tool's pixels are allocated.
+#[derive(Default)]
+pub(super) struct Buffers {
+    blur: crate::mix::BlurScratch,
+    blurred: Vec<[f64; 4]>,
+    smudged: Vec<Px16>,
+    xs: Axis,
+    ys: Axis,
+}
+
+// A very large effect can cover most of the canvas. Don't pin its snapshot
+// after a push or let geometric capacity growth double that allocation.
+const RETAIN_BYTES: usize = 8 * 1024 * 1024;
+
 /// Source runs stop at tile boundaries so both the uniformity check and
 /// snapshot copy need just one lookup per tile in a scanline.
 fn source_runs<'a>(
@@ -33,41 +47,52 @@ fn source_runs<'a>(
 /// so each lookup serves an entire run of stored pixels. Blur repeats edge
 /// pixels and smudge leaves its off-canvas padding transparent.
 fn snapshot<T: Copy + Default>(
+    out: &mut Vec<T>,
     canvas: &Canvas<'_>,
     clip: (i32, i32),
     (x0, y0): (i32, i32),
     (w, h): (usize, usize),
     repeat: bool,
     copy_run: impl Fn(&mut [T], &[Px16]),
-) -> Vec<T> {
-    let mut out = vec![T::default(); w * h];
+) {
+    if w * h > out.capacity() && w * h * size_of::<T>() > RETAIN_BYTES {
+        *out = Vec::new();
+    }
+    out.resize(w * h, T::default());
     let start = (-x0).clamp(0, w as i32) as usize;
     let end = clip.0.saturating_sub(x0).clamp(0, w as i32) as usize;
     if start >= end {
-        return out;
+        out.fill(T::default());
+        return;
     }
     for (j, row) in out.chunks_exact_mut(w).enumerate() {
         let y = y0.saturating_add(j as i32);
         if !repeat && !(0..clip.1).contains(&y) {
+            row.fill(T::default());
             continue;
         }
         let y = y.clamp(0, clip.1 - 1);
         for (run, pixels) in source_runs(canvas, x0 + start as i32, x0 + (end - 1) as i32, y) {
+            let dst = &mut row[start + run.start..start + run.end];
             if let Some(pixels) = pixels {
-                copy_run(&mut row[start + run.start..start + run.end], pixels);
+                copy_run(dst, pixels);
+            } else {
+                dst.fill(T::default());
             }
         }
-        if repeat {
-            let (first, last) = (row[start], row[end - 1]);
-            row[..start].fill(first);
-            row[end..].fill(last);
-        }
+        let (first, last) = if repeat {
+            (row[start], row[end - 1])
+        } else {
+            (T::default(), T::default())
+        };
+        row[..start].fill(first);
+        row[end..].fill(last);
     }
-    out
 }
 
 /// Keep the original f32 translation and floor at each coordinate: adding a
 /// fractional offset need not round the same way on both sides of a power of two.
+#[derive(Default)]
 struct Axis {
     origin: i32,
     len: usize,
@@ -75,41 +100,43 @@ struct Axis {
 }
 
 impl Axis {
-    fn new(first: i32, last: i32, delta: f32, limit: i32) -> Self {
+    fn reset(&mut self, first: i32, last: i32, delta: f32, limit: i32) {
         let base = |floor: f32| (floor as i32).clamp(-2, limit);
         // Two transparent taps suffice however far the source is outside.
         let origin = base((first as f32 + delta).floor());
-        let taps: Vec<_> = (first..=last)
-            .map(|x| {
-                let value = x as f32 + delta;
-                let floor = value.floor();
-                ((base(floor) - origin) as usize, f64::from(value - floor))
-            })
-            .collect();
-        Self {
-            origin,
-            len: taps.last().unwrap().0 + 2,
-            taps,
-        }
+        self.taps.clear();
+        self.taps.extend((first..=last).map(|x| {
+            let value = x as f32 + delta;
+            let floor = value.floor();
+            ((base(floor) - origin) as usize, f64::from(value - floor))
+        }));
+        self.origin = origin;
+        self.len = self.taps.last().unwrap().0 + 2;
     }
 }
 
-enum Samples {
+enum Samples<'a> {
     Flat([f64; 4]),
     Blur {
-        pixels: Vec<[f64; 4]>,
+        pixels: &'a [[f64; 4]],
         w: usize,
         offset: usize,
     },
     Smudge {
-        pixels: Vec<Px16>,
-        xs: Axis,
-        ys: Axis,
+        pixels: &'a [Px16],
+        xs: &'a Axis,
+        ys: &'a Axis,
     },
 }
 
-impl Samples {
-    fn blur(canvas: &Canvas<'_>, clip: (i32, i32), bounds: [i32; 4], radius: usize) -> Self {
+impl<'a> Samples<'a> {
+    fn blur(
+        scratch: &'a mut Buffers,
+        canvas: &Canvas<'_>,
+        clip: (i32, i32),
+        bounds: [i32; 4],
+        radius: usize,
+    ) -> Self {
         let [x0, y0, x1, y1] = bounds;
         let halo = 3 * radius;
         let w = (x1 - x0 + 1) as usize + 2 * halo;
@@ -132,24 +159,39 @@ impl Samples {
         }) {
             return Self::Flat(first.map(f64::from));
         }
-        let mut pixels = snapshot(canvas, clip, (bx, by), (w, h), true, |out, run| {
+        let pixels = &mut scratch.blurred;
+        snapshot(pixels, canvas, clip, (bx, by), (w, h), true, |out, run| {
             for (p, &raw) in out.iter_mut().zip(run) {
                 *p = expand(raw).map(f64::from);
             }
         });
-        crate::mix::blur_effect(&mut pixels, w, radius);
-        Self::Blur {
+        scratch.blur.apply(pixels, w, &[radius; 3]);
+        Samples::Blur {
             pixels,
             w,
             offset: halo * w + halo,
         }
     }
 
-    fn smudge(canvas: &Canvas<'_>, clip: (i32, i32), bounds: [i32; 4], dx: f32, dy: f32) -> Self {
+    fn smudge(
+        scratch: &'a mut Buffers,
+        canvas: &Canvas<'_>,
+        clip: (i32, i32),
+        bounds: [i32; 4],
+        dx: f32,
+        dy: f32,
+    ) -> Self {
         let [x0, y0, x1, y1] = bounds;
-        let xs = Axis::new(x0, x1, dx, clip.0);
-        let ys = Axis::new(y0, y1, dy, clip.1);
-        let pixels = snapshot(
+        let Buffers {
+            xs,
+            ys,
+            smudged: pixels,
+            ..
+        } = scratch;
+        xs.reset(x0, x1, dx, clip.0);
+        ys.reset(y0, y1, dy, clip.1);
+        snapshot(
+            pixels,
             canvas,
             clip,
             (xs.origin, ys.origin),
@@ -157,7 +199,7 @@ impl Samples {
             false,
             <[Px16]>::copy_from_slice,
         );
-        Self::Smudge { pixels, xs, ys }
+        Samples::Smudge { pixels, xs, ys }
     }
 
     #[inline]
@@ -193,6 +235,7 @@ impl StrokeBuilder {
     /// Both interpolate premultiplied RGBA by footprint * density_at(pressure)
     /// * selection; alpha lock restores the destination's original alpha.
     pub(super) fn paint_effect(&mut self, layer: &Layer) {
+        let scratch = self.effect.get_or_insert_default();
         let mut canvas = Canvas {
             base: layer,
             tiles: &mut self.tiles,
@@ -226,10 +269,10 @@ impl StrokeBuilder {
                     let sigma =
                         (self.brush.diameter_at(d.pressure) / 8.0 * (2.0 * width)).clamp(0.5, 16.0);
                     let radius = ((sigma * sigma + 0.25).sqrt() - 0.5).round().max(1.0) as usize;
-                    Samples::blur(&canvas, self.clip, bounds, radius)
+                    Samples::blur(scratch, &canvas, self.clip, bounds, radius)
                 } else {
                     let (x, y) = previous.unwrap();
-                    Samples::smudge(&canvas, self.clip, bounds, x - d.x, y - d.y)
+                    Samples::smudge(scratch, &canvas, self.clip, bounds, x - d.x, y - d.y)
                 };
                 let strength = self.brush.density_at(d.pressure)
                     * if self.brush.details.image_shape {
@@ -300,6 +343,11 @@ impl StrokeBuilder {
                     }
                 }
             }
+        }
+        if scratch.blurred.capacity() * size_of::<[f64; 4]>() > RETAIN_BYTES
+            || scratch.smudged.capacity() * size_of::<Px16>() > RETAIN_BYTES
+        {
+            self.effect = None;
         }
     }
 }

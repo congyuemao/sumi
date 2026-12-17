@@ -701,6 +701,67 @@ fn hard_selection_limits_mixing_strokes() {
 }
 
 #[test]
+fn flat_fills_share_storage_and_detach_on_edit() {
+    use crate::tile::TILE;
+    let (mut ed, id) = editor(533, 529);
+    let fill = |opacity| Command::Fill {
+        layer: id,
+        color: Color([37, 155, 201]),
+        opacity,
+        target: Target::Pixels,
+    };
+    roundtrip(&mut ed, fill(0.000001));
+    assert!(ed.document().layer(id).unwrap().tiles.is_empty());
+    for opacity in [0.37, 1.0] {
+        roundtrip(&mut ed, fill(opacity));
+        let tiles = &ed.document().layer(id).unwrap().tiles;
+        assert_eq!(tiles.len(), 9);
+        assert!(tiles[&(0, 0)].shares_pixels(&tiles[&(1, 1)]));
+        assert!(tiles[&(2, 0)].shares_pixels(&tiles[&(2, 1)]));
+        let [r, g, b] = Color([37, 155, 201]).to_f32();
+        let pixel = crate::tile::quantize([r * opacity, g * opacity, b * opacity, opacity]);
+        for (&(tx, ty), t) in tiles {
+            for (i, &p) in t.raw().iter().enumerate() {
+                let inside =
+                    tx as usize * TILE + i % TILE < 533 && ty as usize * TILE + i / TILE < 529;
+                assert_eq!(p, if inside { pixel } else { [0; 4] });
+            }
+        }
+    }
+    let saved = state(&ed);
+    ed.apply(rect(1., 1., 6., 6., Combine::Replace)).unwrap();
+    roundtrip(
+        &mut ed,
+        Command::Clear {
+            layer: id,
+            target: Target::Pixels,
+        },
+    );
+    let after = &ed.document().layer(id).unwrap().tiles;
+    assert!(!after[&(0, 0)].shares_pixels(&after[&(1, 1)]));
+    assert_eq!(after[&(1, 1)], saved.layers[0].1[&(1, 1)]);
+    assert_eq!(after[&(0, 0)].get(2, 2), [0.; 4]);
+    assert_ne!(saved.layers[0].1[&(0, 0)].get(2, 2), [0.; 4]);
+}
+
+#[test]
+fn filling_an_edge_keeps_existing_off_canvas_pixels() {
+    let (mut ed, id) = editor_with(259, 15, &[((261, 4), RED), ((1, 19), BLUE)]);
+    roundtrip(
+        &mut ed,
+        Command::Fill {
+            layer: id,
+            color: Color([0, 255, 0]),
+            opacity: 1.0,
+            target: Target::Pixels,
+        },
+    );
+    assert_eq!(layer_px(&ed, id, 261, 4), RED);
+    assert_eq!(layer_px(&ed, id, 1, 19), BLUE);
+    assert_eq!(layer_px(&ed, id, 258, 14), [0., 1., 0., 1.]);
+}
+
+#[test]
 fn fill_and_clear_respect_hard_and_soft_selections() {
     let (mut ed, id) = editor(300, 200);
     // no selection: everything

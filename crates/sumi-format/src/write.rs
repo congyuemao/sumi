@@ -26,7 +26,7 @@ use std::io::{self, Seek, SeekFrom, Write};
 
 use sumi_core::document::{MAX_DEPTH, MAX_LAYERS, check_canvas_size};
 use sumi_core::selection::Mask;
-use sumi_core::tile::{TILE, tile_key};
+use sumi_core::tile::{TILE, TileKey, tile_key};
 use sumi_core::{BlendMode, Document, Layer, RawBlock};
 
 use crate::container::{self, Entry, LPIX_RECT_TAG, MAGIC, SUMI_MASK_TAG};
@@ -35,6 +35,7 @@ use crate::pixels::{BLOCK, BLOCK_LEN, SAI_ONE, SaiPx};
 use crate::{Error, Result};
 
 const B: usize = BLOCK as usize;
+const MAX_ZERO_RUN: u32 = 135;
 
 /// The file's blend tag for a mode (the reverse of `read::blend_from_tag`).
 pub(crate) fn blend_tag(mode: BlendMode) -> &'static [u8; 4] {
@@ -42,76 +43,93 @@ pub(crate) fn blend_tag(mode: BlendMode) -> &'static [u8; 4] {
 }
 
 /// Writes bits from the least significant to the most significant.
-#[derive(Default)]
-pub(crate) struct BitWriter {
-    out: Vec<u8>,
+pub(crate) struct BitWriter<'a> {
+    out: &'a mut Vec<u8>,
     acc: u64,
     have: u32,
 }
 
-impl BitWriter {
+impl<'a> BitWriter<'a> {
+    pub(crate) fn new(out: &'a mut Vec<u8>) -> Self {
+        Self {
+            out,
+            acc: 0,
+            have: 0,
+        }
+    }
+
+    // Every code fits in 32 bits. Flush a word at a time and keep fewer
+    // than 32 bits, even when a code straddles a word boundary.
+    #[inline]
     fn put(&mut self, value: u32, n: u32) {
-        if n == 0 {
-            return;
-        }
-        self.acc |= (u64::from(value) & ((1u64 << n) - 1)) << self.have;
+        debug_assert!(n <= 32 && u64::from(value) < (1u64 << n));
+        self.acc |= u64::from(value) << self.have;
         self.have += n;
-        while self.have >= 8 {
-            self.out.push(self.acc as u8);
-            self.acc >>= 8;
-            self.have -= 8;
+        if self.have >= 32 {
+            self.out.extend_from_slice(&(self.acc as u32).to_le_bytes());
+            self.acc >>= 32;
+            self.have -= 32;
         }
     }
 
-    /// Code number `k`: `k/2` zeros, a one, then the low bit of `k`.
-    fn code(&mut self, k: u32) {
-        self.put(1 << (k / 2), k / 2 + 1);
-        self.put(k & 1, 1);
+    #[inline]
+    fn zeros(&mut self, count: u32) {
+        if count >= 8 {
+            // Nine-bit code 15 followed by a seven-bit excess length.
+            self.put(0x180 | ((count - 8) << 9), 16);
+        } else if count != 0 {
+            // One two-bit code 0 per zero, least significant bit first.
+            let n = count * 2;
+            self.put(0x5555 & ((1 << n) - 1), n);
+        }
     }
 
-    pub(crate) fn finish(mut self) -> Vec<u8> {
-        if self.have > 0 {
-            self.out.push(self.acc as u8);
-        }
+    pub(crate) fn finish(self) {
+        let remaining = self.have.div_ceil(8) as usize;
         self.out
+            .extend_from_slice(&self.acc.to_le_bytes()[..remaining]);
     }
 }
 
 /// Encode the residuals of one channel (the codes `decode_residuals` reads).
-pub(crate) fn encode_plane(w: &mut BitWriter, values: impl Iterator<Item = i32>) {
-    let values: Vec<i32> = values.collect();
-    let mut i = 0;
-    while i < values.len() {
-        let r = values[i];
+pub(crate) fn encode_plane(w: &mut BitWriter<'_>, values: impl Iterator<Item = i32>) {
+    let mut zeros = 0;
+    for r in values {
         if r == 0 {
-            let run = values[i..]
-                .iter()
-                .take(135)
-                .take_while(|v| **v == 0)
-                .count();
-            if run >= 8 {
-                w.code(15);
-                w.put((run - 8) as u32, 7);
-                i += run;
-            } else {
-                w.code(0);
-                i += 1;
+            zeros += 1;
+            if zeros == MAX_ZERO_RUN {
+                w.zeros(zeros);
+                zeros = 0;
             }
             continue;
         }
+        w.zeros(zeros);
+        zeros = 0;
         let m = r.unsigned_abs() + 1;
         let k = 31 - m.leading_zeros(); // 2^k ≤ m < 2^(k+1)
-        w.code(k);
-        w.put(m - (1 << k), k);
-        w.put(u32::from(r < 0), 1);
-        i += 1;
+        // k/2 zeros, a one, the low bit of k, then k low magnitude
+        // bits and one sign bit. Pack them as one LSB-first code.
+        let prefix = (1 | ((k & 1) << 1)) << (k / 2);
+        let payload = (m - (1 << k)) | (u32::from(r < 0) << k);
+        let shift = k / 2 + 2;
+        w.put(prefix | (payload << shift), shift + k + 1);
     }
+    w.zeros(zeros);
 }
 
-/// Residuals of a 32×32 block (BGRA, 0..=0x4000, color at most alpha) and
-/// their bit stream.
-fn encode_block(px: &[SaiPx]) -> Vec<u8> {
-    let mut res = vec![[0i32; 4]; BLOCK_LEN];
+/// Write a compressed record directly into the row and backfill its length.
+fn compressed(row: &mut Vec<u8>, bx: usize, write: impl FnOnce(&mut BitWriter<'_>)) {
+    row.extend([0xFF, 0xA0 | (bx & 0x0F) as u8, 0, 0]);
+    let start = row.len();
+    let mut w = BitWriter::new(row);
+    write(&mut w);
+    w.finish();
+    let size = (row.len() - start) as u16;
+    row[start - 2..start].copy_from_slice(&size.to_le_bytes());
+}
+
+/// Residuals of a 32×32 block (BGRA, 0..=0x4000, color at most alpha).
+fn block_residuals(px: &[SaiPx], res: &mut [[i32; 4]]) {
     for y in 0..B {
         let mut left = [0u16; 4];
         let mut up_left = [0u16; 4];
@@ -133,11 +151,6 @@ fn encode_block(px: &[SaiPx]) -> Vec<u8> {
             up_left = up;
         }
     }
-    let mut w = BitWriter::default();
-    for c in 0..4 {
-        encode_plane(&mut w, res.iter().map(|r| r[c]));
-    }
-    w.finish()
 }
 
 /// A stored sumi pixel (RGBA, 0x8000 = 1.0) as a file pixel (BGRA,
@@ -178,6 +191,7 @@ fn lpix_row(layer: &Layer, bw: usize, by: usize) -> Vec<u8> {
     let mut row = Vec::new();
     let mut empty_run = 0usize;
     let mut px = vec![[0u16; 4]; BLOCK_LEN];
+    let mut res = Vec::new();
     for bx in 0..bw {
         let (gx, gy) = ((bx * B) as i32, (by * B) as i32);
         let Some(tile) = layer.tiles.get(&tile_key(gx, gy)) else {
@@ -188,10 +202,24 @@ fn lpix_row(layer: &Layer, bw: usize, by: usize) -> Vec<u8> {
             gx.rem_euclid(TILE as i32) as usize,
             gy.rem_euclid(TILE as i32) as usize,
         );
+        // Compare the raw rows first. Most blocks of a base color or
+        // empty margin can skip all 1024 conversions. Distinct stored
+        // colors may still round to one SAI color, checked below.
+        let src = &tile.raw().as_chunks::<TILE>().0[oy..oy + B];
+        let first = src[0][ox];
+        let constant = [first; B];
+        if src.iter().all(|r| r[ox..ox + B] == constant) {
+            if first[3] == 0 {
+                empty_run += 1;
+            } else {
+                flush_empty(&mut row, &mut empty_run, bx);
+                write_solid(&mut row, bx, stored_to_sai(first));
+            }
+            continue;
+        }
         let mut any = false;
-        for y in 0..B {
-            let src = &tile.raw()[(oy + y) * TILE + ox..][..B];
-            for (x, p) in src.iter().enumerate() {
+        for (y, line) in src.iter().enumerate() {
+            for (x, p) in line[ox..ox + B].iter().enumerate() {
                 let v = stored_to_sai(*p);
                 any |= v[3] != 0;
                 px[y * B + x] = v;
@@ -203,20 +231,27 @@ fn lpix_row(layer: &Layer, bw: usize, by: usize) -> Vec<u8> {
         }
         flush_empty(&mut row, &mut empty_run, bx);
         if px.iter().all(|p| *p == px[0]) {
-            row.extend([0xFF, 0x50 | (bx & 0x0F) as u8]);
-            for c in px[0] {
-                row.extend(c.to_le_bytes());
-            }
+            write_solid(&mut row, bx, px[0]);
         } else {
-            let stream = encode_block(&px);
-            row.extend([0xFF, 0xA0 | (bx & 0x0F) as u8]);
-            row.extend((stream.len() as u16).to_le_bytes());
-            row.extend(stream);
+            res.resize(BLOCK_LEN, [0; 4]);
+            block_residuals(&px, &mut res);
+            compressed(&mut row, bx, |w| {
+                for c in 0..4 {
+                    encode_plane(w, res.iter().map(|r| r[c]));
+                }
+            });
         }
     }
     flush_empty(&mut row, &mut empty_run, bw);
     row.extend([0xFF, 0xF0 | (bw & 0x0F) as u8]);
     row
+}
+
+fn write_solid(row: &mut Vec<u8>, bx: usize, pixel: SaiPx) {
+    row.extend([0xFF, 0x50 | (bx & 0x0F) as u8]);
+    for c in pixel {
+        row.extend(c.to_le_bytes());
+    }
 }
 
 /// A single block's pixel rows. Its column marker is written separately so
@@ -225,7 +260,22 @@ fn intg_payload(rgba: &[u8], cols: usize, rows: usize, planes: usize) -> Vec<u8>
     let mut out = Vec::new();
     let mut above = vec![[0i32; 4]; cols];
     let mut residuals = vec![[0i32; 4]; cols];
+    let mut previous = &[][..];
     for row in rgba.chunks_exact(cols * 4).take(rows) {
+        // Identical scanlines predict perfectly, including at x=0.
+        // Runs restart at each channel and never exceed 135 samples.
+        if row == previous {
+            let mut bits = BitWriter::new(&mut out);
+            for _ in 0..planes {
+                for _ in 0..cols as u32 / MAX_ZERO_RUN {
+                    bits.zeros(MAX_ZERO_RUN);
+                }
+                bits.zeros(cols as u32 % MAX_ZERO_RUN);
+            }
+            bits.finish();
+            continue;
+        }
+        previous = row;
         let mut left = [0i32; 4];
         let mut up_left = [0i32; 4];
         for (x, p) in row.as_chunks::<4>().0.iter().enumerate() {
@@ -239,11 +289,11 @@ fn intg_payload(rgba: &[u8], cols: usize, rows: usize, planes: usize) -> Vec<u8>
             up_left = up;
             above[x] = value;
         }
-        let mut bits = BitWriter::default();
+        let mut bits = BitWriter::new(&mut out);
         for c in 0..planes {
             encode_plane(&mut bits, residuals.iter().map(|r| r[c]));
         }
-        out.extend(bits.finish());
+        bits.finish();
     }
     out
 }
@@ -274,7 +324,7 @@ fn write_rows<'a>(
     out: &mut (impl Write + Seek),
     cols: usize,
     rows: usize,
-    keys: impl Iterator<Item = &'a sumi_core::tile::TileKey>,
+    keys: impl Iterator<Item = &'a TileKey>,
     row: impl Fn(usize) -> Vec<u8> + Sync,
 ) -> io::Result<()> {
     let occupied: HashSet<_> = keys.map(|k| k.1).collect();
@@ -302,7 +352,45 @@ fn write_rows<'a>(
     })
 }
 
-fn write_intg(doc: &Document, planes: usize, out: &mut (impl Write + Seek)) -> io::Result<()> {
+// The thumbnail precedes the full-size composite in the file. Keep only
+// a bounded amount of compressed data between the two blocks. For noisy
+// images the rest is rendered row by row just as for a thumbnail-less file.
+const INTG_CACHE_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Default)]
+struct IntegratedCache {
+    blocks: HashMap<TileKey, Vec<u8>>,
+    remaining: usize,
+}
+
+impl IntegratedCache {
+    fn capture(&mut self, doc: &Document, planes: usize, keys: &[TileKey], tiles: &[Vec<u8>]) {
+        for (keys, tiles) in keys.chunks(16).zip(tiles.chunks(16)) {
+            if self.remaining == 0 {
+                return;
+            }
+            let payloads = crate::par_map(keys.len(), |i| {
+                let (cols, rows) = doc.tile_extent(keys[i]);
+                intg_payload(&tiles[i], cols, rows, planes)
+            });
+            for (&key, payload) in keys.iter().zip(payloads) {
+                if payload.capacity() > self.remaining {
+                    self.remaining = 0;
+                    return;
+                }
+                self.remaining -= payload.capacity();
+                self.blocks.insert(key, payload);
+            }
+        }
+    }
+}
+
+fn write_intg(
+    doc: &Document,
+    planes: usize,
+    mut cache: IntegratedCache,
+    out: &mut (impl Write + Seek),
+) -> io::Result<()> {
     let (bw, bh) = doc.tile_grid();
     let keys: HashSet<_> =
         sumi_core::io::content_keys_in_region(doc, [0, 0, doc.width, doc.height])
@@ -312,23 +400,25 @@ fn write_intg(doc: &Document, planes: usize, out: &mut (impl Write + Seek)) -> i
     let mut empty = HashMap::new();
     write_dpcm(out, bw as usize * bh as usize, |out, sizes| {
         for by in 0..bh {
-            // a row of tiles composited and encoded on all cores
-            let rendered = crate::par_map(bw as usize, |bx| {
-                let key = (bx as i32, by);
-                keys.contains(&key).then(|| {
-                    let (cols, rows) = doc.tile_extent(key);
-                    intg_payload(&doc.render_tile_rgba8(key, None), cols, rows, planes)
-                })
+            let missing: Vec<_> = (0..bw)
+                .map(|bx| (bx, by))
+                .filter(|key| keys.contains(key) && !cache.blocks.contains_key(key))
+                .collect();
+            let rendered = crate::par_map(missing.len(), |i| {
+                let key = missing[i];
+                let (cols, rows) = doc.tile_extent(key);
+                intg_payload(&doc.render_tile_rgba8(key, None), cols, rows, planes)
             });
-            for (bx, rendered) in (0..bw).zip(&rendered) {
+            cache.blocks.extend(missing.into_iter().zip(rendered));
+            for bx in 0..bw {
                 let key = (bx, by);
                 let (cols, rows) = doc.tile_extent(key);
-                let payload = match rendered {
-                    Some(payload) => payload,
-                    None => empty.entry((cols, rows)).or_insert_with(|| {
+                let rendered = cache.blocks.remove(&key);
+                let payload = rendered.as_deref().unwrap_or_else(|| {
+                    empty.entry((cols, rows)).or_insert_with(|| {
                         intg_payload(&paper.repeat(cols * rows), cols, rows, planes)
-                    }),
-                };
+                    })
+                });
                 sizes.push((2 + payload.len()) as u32);
                 out.write_all(&[0xff, bx as u8])?;
                 out.write_all(payload)?;
@@ -498,6 +588,7 @@ fn to_sai_mask(v: f32) -> u16 {
 /// without a tile are empty without looking at values.
 fn mpix_row(hide: &Mask, bw: usize, by: usize) -> Vec<u8> {
     let mut v = vec![0u16; BLOCK_LEN];
+    let mut res = Vec::new();
     let mut row = Vec::new();
     let mut empty_run = 0usize;
     for bx in 0..bw {
@@ -520,7 +611,7 @@ fn mpix_row(hide: &Mask, bw: usize, by: usize) -> Vec<u8> {
             continue;
         }
         flush_empty(&mut row, &mut empty_run, bx);
-        let mut res = vec![0i32; BLOCK_LEN];
+        res.resize(BLOCK_LEN, 0);
         for y in 0..B {
             let (mut left, mut up_left) = (0u16, 0u16);
             for x in 0..B {
@@ -531,12 +622,7 @@ fn mpix_row(hide: &Mask, bw: usize, by: usize) -> Vec<u8> {
                 up_left = up;
             }
         }
-        let mut w = BitWriter::default();
-        encode_plane(&mut w, res.into_iter());
-        let stream = w.finish();
-        row.extend([0xFF, 0xA0 | (bx & 0x0F) as u8]);
-        row.extend((stream.len() as u16).to_le_bytes());
-        row.extend(stream);
+        compressed(&mut row, bx, |w| encode_plane(w, res.iter().copied()));
     }
     flush_empty(&mut row, &mut empty_run, bw);
     row.extend([0xFF, 0xF0 | (bw & 0x0F) as u8]);
@@ -1003,17 +1089,24 @@ pub(crate) fn save(doc: &Document, out: &mut (impl Write + Seek)) -> Result<()> 
     out.write_all(&header_bytes(&header, blocks.len()))?;
     out.seek(SeekFrom::Current((16 * blocks.len()) as i64))?;
     let mut table = Vec::with_capacity(16 * blocks.len());
+    let mut cache = IntegratedCache {
+        remaining: INTG_CACHE_BYTES,
+        ..Default::default()
+    };
     for (tag, id, body) in blocks {
         table.extend(tag);
         table.extend(id.to_le_bytes());
         table.extend(out.stream_position()?.to_le_bytes());
         match body {
             Body::Thumbnail => {
-                let (tw, th, rgb) = sumi_core::io::thumbnail_rgb(doc, level)
+                let (tw, th, rgb) =
+                    sumi_core::io::thumbnail_rgb_with_tiles(doc, level, |keys, tiles| {
+                        cache.capture(doc, planes, keys, tiles);
+                    })
                     .map_err(|e| Error::Unsupported(e.to_string()))?;
                 out.write_all(&jssf::thum_block(tw, th, &rgb))?;
             }
-            Body::Integrated => write_intg(doc, planes, out)?,
+            Body::Integrated => write_intg(doc, planes, std::mem::take(&mut cache), out)?,
             Body::LayerRecord(prefix, nested) => {
                 out.write_all(&prefix)?;
                 for b in nested {
@@ -1101,11 +1194,11 @@ mod tests {
                         up_left = up;
                         above[x] = v;
                     }
-                    let mut wr = BitWriter::default();
+                    let mut wr = BitWriter::new(&mut body);
                     for c in 0..planes {
                         encode_plane(&mut wr, res.iter().map(|r| r[c]));
                     }
-                    body.extend(wr.finish());
+                    wr.finish();
                 }
                 table[by * bw + bx] = (body.len() - start) as u32;
             }
@@ -1130,11 +1223,28 @@ mod tests {
             }
             doc.layers[0].set_pixel(699, 530, [0.0, 1.0, 0.0, 1.0]);
             let planes = if background.is_some() { 3 } else { 4 };
-            let mut out = Cursor::new(Vec::new());
-            write_intg(&doc, planes, &mut out).unwrap();
             let dense = doc.render_rgba8();
             let expected = encode_intg_reference(&dense, 700, 531, planes);
-            assert_eq!(out.into_inner(), expected);
+            for limit in [0, 8192, INTG_CACHE_BYTES] {
+                let mut cache = IntegratedCache {
+                    remaining: limit,
+                    ..Default::default()
+                };
+                let thumb = sumi_core::io::thumbnail_rgb_with_tiles(&doc, 2, |keys, tiles| {
+                    cache.capture(&doc, planes, keys, tiles);
+                })
+                .unwrap();
+                assert_eq!(thumb, jssf::thumbnail(&dense, 700, 531, 2));
+                let count = cache.blocks.len();
+                match limit {
+                    0 => assert_eq!(count, 0),
+                    INTG_CACHE_BYTES => assert_eq!(count, 5),
+                    _ => assert!((1..5).contains(&count)),
+                }
+                let mut out = Cursor::new(Vec::new());
+                write_intg(&doc, planes, cache, &mut out).unwrap();
+                assert_eq!(out.into_inner(), expected);
+            }
         }
     }
 

@@ -192,7 +192,7 @@ pub(super) fn mask_into_tile(
     }
 }
 
-/// Two RGBA pixels per vector. Each lane uses the original expand, blend and
+/// Two RGBA pixels per vector. Each lane uses the original blend and
 /// quantize operations, including the normal effect mode's distinct alpha
 /// expression. Select the blend once per rectangle and keep the row contiguous.
 #[cfg(target_arch = "x86_64")]
@@ -202,9 +202,36 @@ unsafe fn composite_rows<const ERASE: bool, const EFFECT: bool>(
     base: Option<&[crate::tile::Px16]>,
     mask: &[u16],
     color: [f32; 4],
+    area: Area,
+) {
+    // SAFETY: a wide row always contains eight full pixels and a short
+    // row contains at least two. Neither path reads across a row boundary.
+    unsafe {
+        if area[2] - area[0] >= 7 {
+            composite_batch::<ERASE, EFFECT, 8>(dst, base, mask, color, area);
+        } else {
+            composite_batch::<ERASE, EFFECT, 2>(dst, base, mask, color, area);
+        }
+    }
+}
+
+// Read the whole group's coverage once. The last group can overlap the
+// preceding one because every blend reads from the untouched base tile.
+// Keep pixel and coverage values in Q15 units. The scale is a power of
+// two, so moving it through the original f32 arithmetic changes only the
+// exponent, with the same rounding at each step. Background attenuation
+// still uses alpha in [0, 1].
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn composite_batch<const ERASE: bool, const EFFECT: bool, const N: usize>(
+    dst: &mut [crate::tile::Px16],
+    base: Option<&[crate::tile::Px16]>,
+    mask: &[u16],
+    color: [f32; 4],
     [x0, y0, x1, y1]: Area,
 ) {
     use std::arch::x86_64::*;
+    const { assert!(N == 2 || N == 8) };
     let [r, g, b, a] = color;
     let rgb = _mm256_setr_ps(r, g, b, a, r, g, b, a);
     let scale = _mm256_set1_ps(ONE as f32);
@@ -212,49 +239,67 @@ unsafe fn composite_rows<const ERASE: bool, const EFFECT: bool>(
     let one = _mm256_set1_ps(1.0);
     for y in y0..=y1 {
         let start = y * TILE + x0;
-        let end = y * TILE + x1;
-        // An odd row reuses its penultimate pixel; both visits read the
-        // untouched base, so the second store has exactly the same value.
-        let last_pair = ((end - start).is_multiple_of(2)).then_some(end - 1);
-        for i in (start..end).step_by(2).chain(last_pair) {
-            let (m, n) = (mask[i], mask[i + 1]);
-            if m == 0 && n == 0 {
+        let end = y * TILE + x1 + 1;
+        let tail = (!(end - start).is_multiple_of(N)).then_some(end - N);
+        for k in (start..=end - N).step_by(N).chain(tail) {
+            // Duplicate the short pair so the all-zero test is the same.
+            let group = if N == 8 {
+                // SAFETY: [k, k+8) is inside this scanline.
+                unsafe { _mm_loadu_si128(mask[k..k + 8].as_ptr().cast()) }
+            } else {
+                _mm_set1_epi32((u32::from(mask[k]) | (u32::from(mask[k + 1]) << 16)) as i32)
+            };
+            let empty = _mm_movemask_epi8(_mm_cmpeq_epi16(group, _mm_setzero_si128()));
+            if empty == 0xffff {
                 continue;
             }
-            let a0 = f32::from(m) / ONE as f32;
-            let a1 = f32::from(n) / ONE as f32;
-            let alpha = _mm256_set_m128(_mm_set1_ps(a1), _mm_set1_ps(a0));
-            // SAFETY: i and i+1 are inside this tile row in both buffers.
-            unsafe {
-                let words = base.map_or(_mm_setzero_si128(), |p| {
-                    _mm_loadu_si128(p.as_ptr().add(i).cast())
-                });
-                let px = _mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepu16_epi32(words)), inv_scale);
-                let bg = _mm256_mul_ps(px, _mm256_sub_ps(one, alpha));
-                let mut out = if ERASE {
-                    bg
-                } else {
-                    _mm256_add_ps(_mm256_mul_ps(rgb, alpha), bg)
-                };
-                if EFFECT {
-                    let oa = _mm256_sub_ps(_mm256_add_ps(alpha, px), _mm256_mul_ps(alpha, px));
-                    out = _mm256_blend_ps::<0x88>(out, oa);
-                }
-                let clamped = _mm256_min_ps(one, _mm256_max_ps(_mm256_setzero_ps(), out));
-                let q = _mm256_cvttps_epi32(_mm256_add_ps(
-                    _mm256_mul_ps(clamped, scale),
-                    _mm256_set1_ps(0.5),
-                ));
-                let q = _mm256_min_epi32(q, _mm256_shuffle_epi32::<0xff>(q));
-                let packed =
-                    _mm_packus_epi32(_mm256_castsi256_si128(q), _mm256_extracti128_si256::<1>(q));
-                let ptr = dst.as_mut_ptr().add(i).cast();
-                if m == 0 || n == 0 {
-                    let previous = _mm_loadu_si128(ptr);
-                    let keep = _mm_set_epi64x(-i64::from(n == 0), -i64::from(m == 0));
-                    _mm_storeu_si128(ptr, _mm_blendv_epi8(packed, previous, keep));
-                } else {
-                    _mm_storeu_si128(ptr, packed);
+            let values = _mm256_cvtepi32_ps(_mm256_cvtepu16_epi32(group));
+            for j in 0..N / 2 {
+                let i = k + j * 2;
+                let x = (j * 2) as i32;
+                let coverage = _mm256_permutevar8x32_ps(
+                    values,
+                    _mm256_setr_epi32(x, x, x, x, x + 1, x + 1, x + 1, x + 1),
+                );
+                let alpha = _mm256_mul_ps(coverage, inv_scale);
+                // SAFETY: i and i+1 are in this group in both tile buffers.
+                unsafe {
+                    let words = base.map_or(_mm_setzero_si128(), |p| {
+                        _mm_loadu_si128(p.as_ptr().add(i).cast())
+                    });
+                    let px = _mm256_cvtepi32_ps(_mm256_cvtepu16_epi32(words));
+                    let bg = _mm256_mul_ps(px, _mm256_sub_ps(one, alpha));
+                    let mut out = if ERASE {
+                        bg
+                    } else {
+                        _mm256_add_ps(_mm256_mul_ps(rgb, coverage), bg)
+                    };
+                    if EFFECT {
+                        let oa =
+                            _mm256_sub_ps(_mm256_add_ps(coverage, px), _mm256_mul_ps(alpha, px));
+                        out = _mm256_blend_ps::<0x88>(out, oa);
+                    }
+                    let clamped = _mm256_min_ps(scale, _mm256_max_ps(_mm256_setzero_ps(), out));
+                    let q = _mm256_cvttps_epi32(_mm256_add_ps(clamped, _mm256_set1_ps(0.5)));
+                    let q = _mm256_min_epi32(q, _mm256_shuffle_epi32::<0xff>(q));
+                    let packed = _mm_packus_epi32(
+                        _mm256_castsi256_si128(q),
+                        _mm256_extracti128_si256::<1>(q),
+                    );
+                    let ptr = dst.as_mut_ptr().add(i).cast();
+
+                    // Two bits per u16. Preserve the destination of each zero mask.
+                    let skip = (empty >> (j * 4)) & 15;
+                    if skip == 0 {
+                        _mm_storeu_si128(ptr, packed);
+                    } else {
+                        let previous = _mm_loadu_si128(ptr);
+                        let keep = _mm_set_epi64x(
+                            -i64::from(skip & 0b1100 != 0),
+                            -i64::from(skip & 0b0011 != 0),
+                        );
+                        _mm_storeu_si128(ptr, _mm_blendv_epi8(packed, previous, keep));
+                    }
                 }
             }
         }
@@ -437,7 +482,15 @@ mod tests {
         }
         for tool in [ToolKind::Pencil, ToolKind::Eraser, ToolKind::EffectPen] {
             for source in [Some(&base), None] {
-                for area in [[0, 0, 255, 255], [7, 18, 239, 241], [254, 0, 255, 255]] {
+                for area in [
+                    [0, 0, 255, 255],
+                    [7, 18, 239, 241],
+                    [254, 0, 255, 255],
+                    [249, 0, 255, 255],
+                    [248, 0, 255, 255],
+                    [247, 0, 255, 255],
+                    [3, 0, 17, 255],
+                ] {
                     let mut brush = tool.preset();
                     brush.color = crate::Color([next() as u8, 255, 71]);
                     // Make skipped and out-of-area writes observable, even on

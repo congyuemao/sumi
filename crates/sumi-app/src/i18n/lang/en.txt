@@ -1798,6 +1798,12 @@ BMP 文件大小超过了 32 位长度字段的上限。 = The BMP file would ex
 素材名|平面 = Flat Face
 素材名|水彩洇染 = Watercolor Blot
 素材名|星 = Star
+素材名|sumi 石墨 = sumi Graphite
+素材名|sumi 棉纸 = sumi Cotton Paper
+素材名|sumi 砂纸 = sumi Sanded Paper
+素材名|sumi 湿边 = sumi Wet Edge
+素材名|sumi 榛形 = sumi Filbert
+素材名|sumi 斜头 = sumi Chisel
 
 # About window
 关于 sumi(&B) ... = A&bout sumi ...

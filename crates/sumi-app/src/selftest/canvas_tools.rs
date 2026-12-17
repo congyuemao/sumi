@@ -1077,9 +1077,14 @@ pub(super) fn basic_tool_defaults(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         let b = app.brush();
         check(
-            "basic watercolor has a 60% minimum size",
-            b.tool == ToolKind::Watercolor && b.size == 50.0 && b.min_size == 0.6,
-            format!("size={} min={}", b.size, b.min_size),
+            "basic watercolor deposits colour below half pressure",
+            b.tool == ToolKind::Watercolor
+                && b.size == 55.0
+                && b.min_size == 0.38
+                && b.blur_pressure == 0.0
+                && !b.blend_by_pressure
+                && b.density_at(0.4) > 0.0,
+            format!("{b:?}"),
         );
     }));
     s.push(Step::ToolCell(0, 5));
@@ -1104,13 +1109,14 @@ pub(super) fn basic_tool_defaults(s: &mut Vec<Step>) {
     s.push(Step::Do(|app| {
         let b = app.brush();
         check(
-            "basic pencil has a 1 px tip with size pressure",
+            "basic pencil tapers its 6 px tip with pressure",
             app.tool.selection_pen().is_none()
                 && b.tool == ToolKind::Pencil
-                && b.size == 1.0
+                && b.size == 6.0
+                && b.diameter_at(0.1) < 1.0
                 && b.size_by_pressure
                 && !b.density_by_pressure
-                && b.sharpness == 0.5,
+                && b.sharpness == 0.72,
             format!("{b:?}"),
         );
     }));

@@ -1794,6 +1794,12 @@ BMP 文件大小超过了 32 位长度字段的上限。 = BMP 파일 크기가 
 素材名|平面 = 평면
 素材名|水彩洇染 = 수채 번짐
 素材名|星 = 별
+素材名|sumi 石墨 = sumi 흑연
+素材名|sumi 棉纸 = sumi 면지
+素材名|sumi 砂纸 = sumi 사포
+素材名|sumi 湿边 = sumi 번짐
+素材名|sumi 榛形 = sumi 필버트
+素材名|sumi 斜头 = sumi 사선촉
 
 # About window
 关于 sumi(&B) ... = sumi 정보(&B) ...

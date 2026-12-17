@@ -141,14 +141,22 @@ impl Grain {
             self.texture.as_ref()?
         };
         let invert = which == 1 && self.paper;
+        // A native 256px repeat is already one aligned sample tile. All
+        // canvas tiles, including negative ones, use the same phase. Share
+        // the result within the stroke, after applying either inversion.
+        let aligned = *scale == 100 && tex.width == TILE && tex.height == TILE;
         let (tx0, ty0) = (x0.div_euclid(TILE_I32), y0.div_euclid(TILE_I32));
         let (tx1, ty1) = (x1.div_euclid(TILE_I32), y1.div_euclid(TILE_I32));
         let mut tiles = Vec::new();
         for ty in ty0..=ty1 {
             for tx in tx0..=tx1 {
-                let t = self.cache[which].entry((tx, ty)).or_insert_with(|| {
-                    let mut v =
-                        texture::sample(tex, *scale, tx * TILE_I32, ty * TILE_I32, TILE, TILE);
+                let key = if aligned { (0, 0) } else { (tx, ty) };
+                let t = self.cache[which].entry(key).or_insert_with(|| {
+                    let mut v = if aligned {
+                        tex.gray.clone()
+                    } else {
+                        texture::sample(tex, *scale, tx * TILE_I32, ty * TILE_I32, TILE, TILE)
+                    };
                     if invert {
                         // SAI reads the layer paper as negated 32-bit words
                         for c in v.as_chunks_mut::<4>().0 {
@@ -330,6 +338,35 @@ mod tests {
             ty0: 0,
             nx: 1,
             tiles: vec![vec![value; TILE * TILE].into()],
+        }
+    }
+
+    #[test]
+    fn native_repeat_shares_samples_across_negative_tiles_and_inversions() {
+        let tex = Arc::new(Texture {
+            width: TILE,
+            height: TILE,
+            gray: (0..TILE * TILE)
+                .map(|i| (i * 73 + i / TILE) as u8)
+                .collect(),
+        });
+        for (paper, inverted) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut g = Grain::test_pattern(0.0, 1.0, paper).unwrap();
+            g.texture = Some((tex.clone(), 1.0, 100));
+            g.inverted[1] = inverted;
+            let t = g.tiles(1, -4, -1, TILE_I32, 3).unwrap();
+            assert_eq!(t.tiles.len(), 6);
+            assert!(t.tiles.iter().all(|p| Arc::ptr_eq(&t.tiles[0], p)));
+            let mut expected = texture::sample(&tex, 100, -TILE_I32, -TILE_I32, TILE, TILE);
+            if paper {
+                for chunk in expected.as_chunks_mut::<4>().0 {
+                    *chunk = u32::from_le_bytes(*chunk).wrapping_neg().to_le_bytes();
+                }
+            }
+            if inverted {
+                expected.iter_mut().for_each(|v| *v = 255 - *v);
+            }
+            assert_eq!(&*t.tiles[0], expected);
         }
     }
 

@@ -6,7 +6,18 @@ Versions before 1.0.0 were the author's own test builds and were not published.
 
 ## Unreleased
 
+- **Rendering stability**
+  - Limit queued window frames on Windows software DirectX 12 adapters to prevent runaway memory use during continuous redraws.
+  - Split large previews into smaller submissions on software adapters to avoid timeouts. Each tile still runs its complete layer stack in the original order.
+
+- **Default brushes**
+  - Retuned the Basic pencil, airbrush, brush, watercolor and marker, and all five Artistic brushes. Watercolor now deposits pigment through light pressure instead of alternating between paint and blur around half pressure. The marker has a chisel tip, oils use a filbert, and graphite, gouache and chalk have distinct grain and coverage.
+  - Added four original textures and two tips. Only saved brushes that still match their factory settings are upgraded. Existing stroke replay, older assets and Ver.1 tools keep their original settings.
+
 - **Faster**
+  - Reuse scratch space while blurring, smudging and painting with watercolor. Large flat fills share identical tiles until they are edited.
+  - Native saves reuse composited tiles from the thumbnail within a fixed memory budget. Opening a .sai2 file can also share matching solid tiles, including partially filled ones.
+  - Native 256 × 256 brush textures and blot maps share a single sample across a stroke. On AVX2 CPUs, the marker blends only the winning color.
   - Lifting the pen no longer paints the whole stroke a second time: the pixels drawn while the pen moved are kept as they are. A long stroke with a large brush used to make the canvas pause for up to about a tenth of a second when the pen lifted, longer with watercolor and blending tools. The result is the same to the bit.
   - Layer masks are no longer copied each time the document is copied, which happens many times a second while an AI call paints, and when recovery or undo takes a copy. Inverting the selection or a mask no longer copies it first.
   - Exporting images wider than 8192 pixels no longer composites part of the picture twice.

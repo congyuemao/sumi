@@ -56,7 +56,9 @@ use crate::document::StrokePreview;
 use crate::error::{Error, Result};
 use crate::grain::{DabGrain, Grain};
 use crate::layer::{Layer, LayerId, Target};
-use crate::mix::{MixParams, Mixer, Sample, batch_dabs, box_blur, water_blur_level};
+#[cfg(test)]
+use crate::mix::box_blur;
+use crate::mix::{MixParams, Mixer, Sample, batch_dabs, water_blur_level};
 use crate::scatter::{AngleControl, ScatterParams, Stamp};
 use crate::selection::{Mask, limit};
 use crate::symmetry::{Image, Symmetry};
@@ -112,6 +114,10 @@ pub struct StrokeBuilder {
     queued: Vec<Placed>,
     /// Mixing and effect tools: one chain per symmetry image.
     chains: Vec<Chain>,
+    // Scratch pixels carry no brush state. All symmetry images use them
+    // sequentially, so a stroke needs just one workspace of the relevant kind.
+    water: Option<Box<mixing::WaterBuffers>>,
+    effect: Option<Box<effect::Buffers>>,
     /// Every dab is repeated at the symmetry's images.
     symmetry: Option<Symmetry>,
     /// The brush shape and texture (looked up on the first point, which
@@ -161,6 +167,8 @@ impl StrokeBuilder {
             carry: 0.0,
             queued: Vec::new(),
             chains: vec![Chain::default()],
+            water: None,
+            effect: None,
             symmetry: None,
             grain: None,
             grain_ready: false,

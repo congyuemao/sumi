@@ -5,6 +5,7 @@ use crate::i18n::tr;
 
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.gpu_display.pace_window();
         SelfTest::hook(self, ctx, raw_input);
     }
 

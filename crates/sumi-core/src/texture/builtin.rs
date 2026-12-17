@@ -17,7 +17,7 @@ use super::Texture;
 
 /// Bumped whenever the generated images change; each version has its own
 /// folder, so an older sumi's folder is left alone.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// One generated file: folder (a [`super::Kind`] folder), file name, bytes.
 pub struct File {
@@ -153,6 +153,10 @@ pub fn files() -> Vec<File> {
         gray("papertex", "水彩2", watercolor_paper(14, 40.0, 48.0)),
         gray("brushtex", "图画纸", drawing_paper(21)),
         gray("brushtex", "画布", canvas(22)),
+        gray("brushtex", "sumi 石墨", graphite()),
+        gray("brushtex", "sumi 棉纸", cotton()),
+        gray("brushtex", "sumi 砂纸", pastel()),
+        gray("brushfom/blotmap", "sumi 湿边", wet_edge()),
         gray("brushfom/blotmap", "渗化", bleed(31, false)),
         gray("brushfom/blotmap", "渗化和杂色", bleed(32, true)),
         gray("brushfom/brshape", "水彩洇染", watercolor_blot(41)),
@@ -162,6 +166,8 @@ pub fn files() -> Vec<File> {
         ("圆笔", round_bristles()),
         ("平笔", flat_bristles()),
         ("平面", line_bristles()),
+        ("sumi 榛形", filbert()),
+        ("sumi 斜头", chisel()),
     ] {
         out.push(File {
             folder: "brushfom/bristle",
@@ -272,6 +278,44 @@ fn to_texture(size: usize, v: &[f32], mean: f32, sd: f32) -> Texture {
 
 // ---------------------------------------------------------------------------
 // the images
+
+/// Fine tooth with short fibres. Wrap the horizontal neighbours within
+/// each row so that strokes can cross either edge of a tile.
+fn graphite() -> Texture {
+    const N: usize = 256;
+    let mut v = fbm(N, 201, &[(53, 0.30), (137, 0.7), (256, 1.0)]);
+    for (y, row) in v.as_chunks_mut::<N>().0.iter_mut().enumerate() {
+        for (x, p) in row.iter_mut().enumerate() {
+            let fibre = |dx: i64| hash((x as i64 + dx).rem_euclid(N as i64), y as i64, 204);
+            *p += 0.35 * (fibre(-1) + fibre(0) + fibre(1));
+        }
+    }
+    to_texture(N, &v, 144.0, 51.0)
+}
+
+/// Fine pulp above the larger irregular pockets of cold-pressed paper.
+fn cotton() -> Texture {
+    let v = fbm(256, 211, &[(13, 0.25), (39, 0.8), (91, 0.7), (256, 0.44)]);
+    to_texture(256, &v, 149.0, 52.0)
+}
+
+/// Clusters of abrasive grains with occasional deep pores.
+fn pastel() -> Texture {
+    let mut v = fbm(256, 221, &[(29, 0.5), (83, 0.9), (171, 0.7), (256, 1.0)]);
+    for p in &mut v {
+        *p -= (1.25 - *p).max(0.0) * 0.8;
+    }
+    to_texture(256, &v, 125.0, 73.0)
+}
+
+fn wet_edge() -> Texture {
+    let v = fbm(
+        256,
+        231,
+        &[(11, 0.55), (30, 1.0), (65, 0.75), (128, 0.44), (256, 0.30)],
+    );
+    to_texture(256, &v, 96.0, 49.0)
+}
 
 /// Fine, even paper grain.
 fn drawing_paper(seed: u32) -> Texture {
@@ -458,6 +502,55 @@ fn bristles(hairs: impl IntoIterator<Item = (f32, f32)>) -> Vec<u8> {
     points
 }
 
+/// Offsets across the stroke and along it. Stagger the two ranks and
+/// taper their ends so the tip leaves a rounded, slightly slanted cap.
+fn filbert() -> Vec<u8> {
+    bristles(
+        [
+            (-24, 0),
+            (-20, 4),
+            (-17, 7),
+            (-14, 9),
+            (-11, 11),
+            (-8, 13),
+            (-5, 12),
+            (-2, 14),
+            (1, 13),
+            (4, 12),
+            (7, 11),
+            (10, 9),
+            (13, 8),
+            (16, 6),
+            (19, 2),
+            (22, -1),
+            (26, -3),
+            (-18, -2),
+            (-13, -5),
+            (-9, -6),
+            (-4, -9),
+            (0, -10),
+            (5, -9),
+            (9, -10),
+            (14, -8),
+            (18, -5),
+        ]
+        .into_iter()
+        .map(|(x, y)| ((31 + x) as f32, (31 + y) as f32)),
+    )
+}
+
+/// A marker nib with a fixed slant. Two staggered rows give it thickness
+/// even when the stroke runs exactly parallel to the long edge.
+fn chisel() -> Vec<u8> {
+    bristles((-11..=11).map(|i: i32| {
+        let x = i as f32 * 2.0;
+        (
+            31.0 + x,
+            31.0 + x * 0.42 + if i % 2 == 0 { 2.0 } else { -2.0 },
+        )
+    }))
+}
+
 /// A round brush: hairs spread over a disk (sunflower spiral).
 fn round_bristles() -> Vec<u8> {
     let n = 28;
@@ -502,7 +595,7 @@ mod tests {
     fn generated_assets_are_valid_and_stable() {
         let a = files();
         let b = files();
-        assert_eq!(a.len(), 15);
+        assert_eq!(a.len(), 21);
         for (x, y) in a.iter().zip(&b) {
             assert_eq!(x.bytes, y.bytes, "{} is deterministic", x.name);
         }
@@ -514,7 +607,13 @@ mod tests {
                 assert!((10.0..200.0).contains(&mean), "{} mean {mean}", f.name);
             }
         }
-        for name in ["圆笔.bmp", "平笔.bmp", "平面.bmp"] {
+        for name in [
+            "圆笔.bmp",
+            "平笔.bmp",
+            "平面.bmp",
+            "sumi 榛形.bmp",
+            "sumi 斜头.bmp",
+        ] {
             let f = a.iter().find(|f| f.name == name).unwrap();
             let hairs = super::super::hairs_from_bmp(&f.bytes).expect("bristle grid");
             assert!((1..=63).contains(&hairs.len()), "{name}: {}", hairs.len());

@@ -266,8 +266,8 @@ pub(super) fn tool_record(s: &mut Vec<Step>) {
         check(
             "recall without a record applies the tool type's defaults",
             *app.brush() == ToolKind::Pencil.basic_preset()
-                && app.brush().size == 1.0
-                && app.brush().sharpness == 0.5
+                && app.brush().size == 6.0
+                && app.brush().sharpness == 0.72
                 && app.recall_is_on(),
             app.brush().size,
         );
@@ -714,10 +714,12 @@ pub(super) fn tool_recall_links(s: &mut Vec<Step>) {
         app.set_brush_tool(ToolKind::Pencil);
     }));
     s.push(Step::Wait);
-    s.push(Step::UiNamedId(
-        "basic tool group",
-        egui::Id::unique(("sumi-toolset", 0usize)),
-    ));
+    // The pressure controls can leave the tab strip scrolled behind the
+    // menu bar. Reveal it before clicking, just like the lower controls.
+    let basic = egui::Id::unique(("sumi-toolset", 0usize));
+    s.push(Step::RevealToolOption(basic));
+    s.push(Step::Wait);
+    s.push(Step::UiNamedId("basic tool group", basic));
 }
 
 fn ver1_packet_stroke(s: &mut Vec<Step>) {

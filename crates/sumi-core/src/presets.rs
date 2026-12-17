@@ -5,6 +5,8 @@ use std::fmt::Write;
 
 use crate::{BrushParams, saitool};
 
+mod art;
+
 /// A factory cell. Its settings are kept in the units of a SAI 2 tool file so
 /// that importing a Ver.1 tool can start from the matching cell.
 pub struct BuiltinPreset {
@@ -185,6 +187,16 @@ texnam={paper_name}
     }
 
     pub fn params(&self) -> BrushParams {
+        let mut b = self.previous_params();
+        if self.set == 3 {
+            art::configure(self.cell, &mut b);
+        }
+        b
+    }
+
+    /// The original settings are also the baseline for upgrading untouched
+    /// factory tools. Importing a Ver.1 file still uses the original text.
+    pub fn previous_params(&self) -> BrushParams {
         let raw = saitool::parse_tool(&self.sai_text()).expect("factory tool data");
         let mut params = saitool::to_brush(&raw)
             .or_else(|| saitool::to_selection_pen(&raw))
@@ -583,8 +595,60 @@ mod tests {
     }
 
     #[test]
+    fn light_strokes_survive_pressure_changes_and_cross_tile_edges() {
+        use crate::{Layer, StrokeBuilder, StrokePoint, ToolKind, texture};
+        let _guard = texture::ROOT_TEST.lock().unwrap();
+        texture::use_builtin(true);
+        texture::set_roots(vec![]);
+        let art = |cell| builtin_preset(3, cell).unwrap().params();
+        for b in [
+            ToolKind::Watercolor.basic_preset(),
+            art(4),
+            art(0),
+            ToolKind::Marker.basic_preset(),
+        ] {
+            if let Some(shape) = &b.shape {
+                match shape.kind {
+                    ShapeKind::Bristle => assert!(texture::bristle(&shape.name).is_some()),
+                    ShapeKind::Blot => {
+                        assert!(texture::texture(texture::Kind::Blot, &shape.name).is_some())
+                    }
+                }
+            }
+            if let Some(name) = b.texture.as_ref().and_then(|t| t.name.as_deref()) {
+                assert!(texture::texture(texture::Kind::BrushTexture, name).is_some());
+            }
+            let mut layer = Layer::new(1, "pressure");
+            let mut s = StrokeBuilder::new(b.clone(), 512, 96).unwrap();
+            // Sparse input oscillates through the old blur-only threshold.
+            for i in 0..=16 {
+                s.push(
+                    &layer,
+                    StrokePoint {
+                        x: 64.0 + 24.0 * i as f32,
+                        y: 48.0,
+                        pressure: [0.50, 0.58, 0.50, 0.42][i % 4],
+                        tip_angle: None,
+                    },
+                )
+                .unwrap();
+            }
+            s.finish(&layer);
+            layer.tiles.extend(s.into_tiles());
+            for x in 88..424 {
+                let peak = (0..96)
+                    .map(|y| layer.pixel(x, y)[3])
+                    .fold(0.0_f32, f32::max);
+                assert!(peak > 0.08, "{:?} at {x}: {peak}", b.tool);
+            }
+        }
+        texture::use_builtin(false);
+        texture::set_roots(vec![]);
+    }
+
+    #[test]
     fn recovered_oil_and_legacy_settings() {
-        let oil = builtin_preset(3, 5).unwrap().params();
+        let oil = builtin_preset(3, 5).unwrap().previous_params();
         assert_eq!((oil.size, oil.min_size), (50.0, 0.5));
         assert_eq!(
             (oil.blending, oil.dilution, oil.persistence),

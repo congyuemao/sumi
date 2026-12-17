@@ -93,6 +93,72 @@ impl ToolKind {
     /// A newly created Basic-group tool. Replay and sparse historical brush specs use
     /// neutral sensitivities through `preset`, including the older hard-round raster.
     pub fn basic_preset(self) -> BrushParams {
+        let mut b = self.previous_basic_preset();
+        match self {
+            Self::Pencil => {
+                // A fine ink line with a usable pressure range, even at 100% zoom.
+                b.size = 6.0;
+                b.min_size = 0.04;
+                b.details.size_sensitivity = 90;
+                b.sharpness = 0.72;
+            }
+            Self::Airbrush => {
+                b.size = 96.0;
+                b.min_size = 0.72;
+                b.density = 0.32;
+            }
+            Self::Brush => {
+                b.size = 32.0;
+                b.min_size = 0.20;
+                b.min_density = 0.25;
+                b.blending = 0.30;
+                b.persistence = 0.32;
+                b.blend_by_pressure = false;
+                b.blur_pressure = 0.0;
+            }
+            Self::Watercolor => {
+                // Let pressure control the amount of wash continuously. Crossing
+                // the old 50% blur-only threshold left isolated stamps on white.
+                b.size = 55.0;
+                b.min_size = 0.38;
+                b.hardness = 0.75;
+                b.density = 0.81;
+                b.min_density = 0.18;
+                b.blending = 0.63;
+                b.dilution = 0.22;
+                b.persistence = 0.66;
+                b.blend_by_pressure = false;
+                b.blur_pressure = 0.0;
+                b.ver1_density = false;
+                b.amplify = 0.0;
+            }
+            Self::Marker => {
+                b.size = 32.0;
+                b.min_size = 0.84;
+                b.hardness = 0.9;
+                b.blending = 0.25;
+                b.persistence = 0.36;
+                b.shape = Some(BrushShape {
+                    kind: ShapeKind::Bristle,
+                    name: "sumi 斜头".into(),
+                    strength: 1.0,
+                    scale: 100,
+                    bristle: Bristle {
+                        hair_size: 0.9,
+                        hair_min: 0.8,
+                        randomize: 0.0,
+                        direction: 0,
+                    },
+                });
+            }
+            _ => {}
+        }
+        b
+    }
+
+    /// Match saved, unedited Basic tools without mistaking a sparse command
+    /// or a custom brush for a factory default.
+    pub fn previous_basic_preset(self) -> BrushParams {
         let mut b = self.preset();
         b.details.flatten = !self.binary() && !matches!(self, Self::Scatter | Self::Smudge);
         b.details.density_sensitivity = if self == Self::Brush {

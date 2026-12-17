@@ -92,7 +92,9 @@ impl PartialEq for Tile {
 impl Tile {
     pub fn transparent() -> Self {
         Tile {
-            px: vec![[0; 4]; TILE * TILE].into(),
+            // Collect a known-length iterator straight into the shared slice.
+            // A temporary Vec would copy another 512 KiB per new tile.
+            px: std::iter::repeat_n([0; 4], TILE * TILE).collect(),
         }
     }
 
@@ -101,7 +103,7 @@ impl Tile {
     /// tiles are rare on layers (the paper colour is a document setting).
     pub fn filled(p: Px) -> Self {
         Tile {
-            px: vec![quantize(p); TILE * TILE].into(),
+            px: std::iter::repeat_n(quantize(p), TILE * TILE).collect(),
         }
     }
 

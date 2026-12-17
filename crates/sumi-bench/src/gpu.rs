@@ -52,6 +52,7 @@ pub(super) fn run(b: &mut Bench) {
         "composite.gpu.cpu_changed_tile",
         "composite.gpu.tree_frame",
         "composite.gpu.preview_view",
+        "composite.gpu.preview_view_direct",
     ];
     if !names.iter().any(|name| b.wants(name)) {
         return;
@@ -78,7 +79,7 @@ pub(super) fn run(b: &mut Bench) {
     if b.wants(names[6]) {
         tree_frame(b, &mut gpu);
     }
-    if b.wants(names[7]) {
+    if b.wants(names[7]) || b.wants(names[8]) {
         preview_view(b, &mut gpu);
     }
     for (w, h) in [(800, 600), (4000, 3000)] {

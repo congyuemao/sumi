@@ -15,6 +15,42 @@ use crate::write::{BitWriter, Header, Record, assemble, encode_intg, encode_lpix
 
 const B: usize = BLOCK as usize;
 
+#[test]
+fn shared_flat_blocks_keep_holes_and_detach_on_edit() {
+    use sumi_core::tile::{TILE, Tile};
+
+    let mut doc = Document::new(6 * TILE as u32, TILE as u32, None).unwrap();
+    let tiles = &mut doc.layers[0].tiles;
+    for x in 0..6 {
+        let mut tile = Tile::filled([0.125, 0.25, 0.0, 0.5]);
+        for line in tile
+            .raw_mut()
+            .as_chunks_mut::<TILE>()
+            .0
+            .iter_mut()
+            .skip(TILE - B)
+        {
+            match x {
+                2 => line[B..B * 2].fill([0; 4]),
+                3 => line[..B].fill([8192, 0, 0, 16384]),
+                4 => line[TILE - 1] = [0, 0, 8192, 16384],
+                5 => (),
+                _ => line[..B].fill([0; 4]),
+            }
+        }
+        tiles.insert((x, 0), tile);
+    }
+    let mut back = crate::load_bytes(&crate::save_bytes(&doc).unwrap())
+        .unwrap()
+        .doc;
+    let tiles = &mut back.layers[0].tiles;
+    assert_eq!(tiles, &doc.layers[0].tiles);
+    assert!(tiles[&(0, 0)].shares_pixels(&tiles[&(1, 0)]));
+    tiles.get_mut(&(0, 0)).unwrap().set(2, 3, [0.0; 4]);
+    assert!(!tiles[&(0, 0)].shares_pixels(&tiles[&(1, 0)]));
+    assert_eq!(tiles[&(1, 0)], doc.layers[0].tiles[&(1, 0)]);
+}
+
 /// A mask block `mpix` (one channel, 0..=0x4000) over `bw`×`bh` blocks from
 /// the canvas corner. Empty blocks are skipped, the rest written as pictures
 /// (as SAI does).
@@ -55,9 +91,10 @@ fn encode_mpix(hide: impl Fn(i32, i32) -> u16, bw: usize, bh: usize) -> Vec<u8> 
                     up_left = up;
                 }
             }
-            let mut w = BitWriter::default();
+            let mut stream = Vec::new();
+            let mut w = BitWriter::new(&mut stream);
             encode_plane(&mut w, res.into_iter());
-            let stream = w.finish();
+            w.finish();
             row.extend([0xFF, 0xA0 | (bx & 0x0F) as u8]);
             row.extend((stream.len() as u16).to_le_bytes());
             row.extend(stream);

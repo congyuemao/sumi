@@ -129,6 +129,7 @@ pub fn box_blur(buf: &mut [[f64; 4]], w: usize, h: usize, r: usize, horizontal: 
 }
 
 /// Box blur of one line `src` into `out` (edges repeat).
+#[inline(always)]
 fn blur_line(src: &[[f64; 4]], out: &mut [[f64; 4]], r: usize) {
     let len = src.len();
     let n = (2 * r + 1) as f64;
@@ -152,41 +153,79 @@ fn blur_line(src: &[[f64; 4]], out: &mut [[f64; 4]], r: usize) {
     }
 }
 
-/// Three column/row box passes on a dab snapshot. Traverse columns together
-/// in row order, keeping each column's original running sum. The horizontal
-/// pass can consume a vertical row immediately: only the last r+1 original
-/// input rows are still needed for future subtractions.
-pub(crate) fn blur_effect(buf: &mut [[f64; 4]], w: usize, r: usize) {
-    let h = buf.len() / w;
-    let n = (2 * r + 1) as f64;
-    let mut sums = vec![[0.0; 4]; w];
-    let mut vertical = vec![[0.0; 4]; w];
-    let mut history = vec![[0.0; 4]; w * (r + 1)];
-    for _ in 0..3 {
-        sums.fill([0.0; 4]);
-        for k in 0..=2 * r {
-            let row = k.saturating_sub(r).min(h - 1) * w;
-            for (sum, px) in sums.iter_mut().zip(&buf[row..row + w]) {
-                for c in 0..4 {
-                    sum[c] += px[c];
-                }
-            }
+/// Shared by the blur tool and the reduced watercolor snapshot. Each pass
+/// keeps the exact column-then-row sums of `box_blur`. Only the last r+1
+/// original rows are needed for subtractions, so we can write back in place.
+#[derive(Default)]
+pub(crate) struct BlurScratch {
+    sums: Vec<[f64; 4]>,
+    vertical: Vec<[f64; 4]>,
+    history: Vec<[f64; 4]>,
+}
+
+impl BlurScratch {
+    pub(crate) fn apply(&mut self, buf: &mut [[f64; 4]], w: usize, radii: &[usize]) {
+        debug_assert!(w > 0 && !buf.is_empty() && buf.len().is_multiple_of(w));
+        self.sums.resize(w, [0.; 4]);
+        self.vertical.resize(w, [0.; 4]);
+        let max = radii.iter().copied().max().unwrap_or_default();
+        self.history.resize(w * (max + 1), [0.; 4]);
+        #[cfg(target_arch = "x86_64")]
+        if std::is_x86_feature_detected!("avx2") {
+            // SAFETY: the runtime feature check permits AVX2. The same loop
+            // can process all four channels of a pixel in a single register.
+            return unsafe { self.passes_avx2(buf, radii) };
         }
-        for y in 0..h {
-            let row = y * w;
-            let slot = y % (r + 1) * w;
-            history[slot..slot + w].copy_from_slice(&buf[row..row + w]);
-            let head = (y + r + 1).min(h - 1) * w;
-            let tail = y.saturating_sub(r) % (r + 1) * w;
-            let add = &buf[head..head + w];
-            let sub = &history[tail..tail + w];
-            for x in 0..w {
-                vertical[x] = sums[x].map(|s| s / n);
-                for c in 0..4 {
-                    sums[x][c] += add[x][c] - sub[x][c];
+        self.passes(buf, radii);
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn passes_avx2(&mut self, buf: &mut [[f64; 4]], radii: &[usize]) {
+        self.passes(buf, radii);
+    }
+
+    #[inline(always)]
+    fn passes(&mut self, buf: &mut [[f64; 4]], radii: &[usize]) {
+        let Self {
+            sums,
+            vertical,
+            history,
+        } = self;
+        let w = sums.len();
+        let h = buf.len() / w;
+        for &r in radii {
+            if r == 0 {
+                continue;
+            }
+            let n = (2 * r + 1) as f64;
+            sums.fill([0.0; 4]);
+            for k in 0..=2 * r {
+                let row = k.saturating_sub(r).min(h - 1) * w;
+                for (sum, px) in sums.iter_mut().zip(&buf[row..row + w]) {
+                    for c in 0..4 {
+                        sum[c] += px[c];
+                    }
                 }
             }
-            blur_line(&vertical, &mut buf[row..row + w], r);
+            for y in 0..h {
+                let row = y * w;
+                let slot = y % (r + 1) * w;
+                history[slot..slot + w].copy_from_slice(&buf[row..row + w]);
+                let head = (y + r + 1).min(h - 1) * w;
+                let tail = y.saturating_sub(r) % (r + 1) * w;
+                let add = &buf[head..head + w];
+                let sub = &history[tail..tail + w];
+                for (((sum, dst), a), b) in
+                    sums.iter_mut().zip(vertical.iter_mut()).zip(add).zip(sub)
+                {
+                    *dst = sum.map(|s| s / n);
+                    for c in 0..4 {
+                        sum[c] += a[c] - b[c];
+                    }
+                }
+                blur_line(vertical, &mut buf[row..row + w], r);
+            }
         }
     }
 }
@@ -328,7 +367,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn three_box_passes_match_reference_bits() {
+    fn reused_blur_passes_match_reference_bits() {
+        let mut scratch = BlurScratch::default();
         let mut seed = 0xb685_9d13u32;
         let mut next = || {
             seed ^= seed << 13;
@@ -344,12 +384,16 @@ mod tests {
                 .map(|_| std::array::from_fn(|_| f64::from(next()) / f64::from(u32::MAX)))
                 .collect();
             let mut actual = expected.clone();
-            for _ in 0..3 {
+            let mut portable = expected.clone();
+            let radii: &[usize] = if case % 3 == 0 { &[r - 1, r] } else { &[r; 3] };
+            for &r in radii {
                 box_blur(&mut expected, w, h, r, false);
                 box_blur(&mut expected, w, h, r, true);
             }
-            blur_effect(&mut actual, w, r);
+            scratch.apply(&mut actual, w, radii);
+            scratch.passes(&mut portable, radii);
             for (i, (got, want)) in actual.iter().zip(expected).enumerate() {
+                assert_eq!(portable[i].map(f64::to_bits), want.map(f64::to_bits));
                 assert_eq!(
                     got.map(f64::to_bits),
                     want.map(f64::to_bits),

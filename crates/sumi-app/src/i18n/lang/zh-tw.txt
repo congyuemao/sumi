@@ -1797,6 +1797,12 @@ BMP 文件大小超过了 32 位长度字段的上限。 = BMP 檔案大小超�
 素材名|平面 = 平面
 素材名|水彩洇染 = 水彩洇染
 素材名|星 = 星
+素材名|sumi 石墨 = sumi 石墨
+素材名|sumi 棉纸 = sumi 棉紙
+素材名|sumi 砂纸 = sumi 砂紙
+素材名|sumi 湿边 = sumi 濕邊
+素材名|sumi 榛形 = sumi 榛形
+素材名|sumi 斜头 = sumi 斜頭
 
 # About window
 关于 sumi(&B) ... = 關於 sumi(&B) ...

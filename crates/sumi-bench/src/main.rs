@@ -237,7 +237,13 @@ fn main() {
         let h = args[2].parse().unwrap();
         let n = args[3].parse().unwrap();
         let e = scene(w, h, n, false);
-        let tiles: usize = e.document().walk().iter().map(|l| l.tiles.len()).sum();
+        let tiles = e
+            .document()
+            .walk()
+            .into_iter()
+            .flat_map(|l| l.tiles.values().map(|t| t.pixels_id()))
+            .collect::<std::collections::HashSet<_>>()
+            .len();
         let per_tile = std::mem::size_of_val(sumi_core::tile::Tile::transparent().raw());
         println!("{} {}", tiles * per_tile, peak());
         black_box(e);
@@ -397,7 +403,7 @@ fn main() {
     }
     // bristle tufts on the mixing brush (the slow case an agent hit): a
     // generated 63×63 bristle picture, so no SAI assets are needed
-    if b.wants("stroke.bristle") {
+    if b.wants("stroke.bristle.Brush") {
         let dir = std::env::temp_dir().join(format!("sumi-bench-assets-{}", std::process::id()));
         let tufts = dir.join("brushfom").join("bristle");
         std::fs::create_dir_all(&tufts).unwrap();
@@ -663,8 +669,7 @@ fn main() {
         if ![
             "composite.tile",
             "composite.full_rgba8",
-            "composite.stroke_frame",
-            "composite.preview_frame",
+            "composite.tile_rgba8",
         ]
         .iter()
         .any(|c| b.wants(c))
@@ -707,7 +712,16 @@ fn main() {
     // screen refresh of 4 tiles, without and with the kept composites of
     // the layers below and above
     for (n, complex) in [(10, true), (50, true), (50, false)] {
-        if !b.wants("stroke_frame") {
+        if ![
+            "composite.stroke_frame.full",
+            "composite.stroke_frame.cached",
+            "composite.preview_frame.full",
+            "composite.preview_frame.first",
+            "composite.preview_frame.cached",
+        ]
+        .iter()
+        .any(|name| b.wants(name))
+        {
             break;
         }
         let e = scene(w, h, n, complex);
@@ -768,7 +782,16 @@ fn main() {
         );
         // a preview on the whole layer (moving its pixels, a filter): every
         // tile again, through the cache the first refresh filled
-        if complex && n == 50 {
+        if complex
+            && n == 50
+            && [
+                "composite.preview_frame.full",
+                "composite.preview_frame.first",
+                "composite.preview_frame.cached",
+            ]
+            .iter()
+            .any(|name| b.wants(name))
+        {
             let (nx, ny) = d.tile_grid();
             let all: Vec<_> = (0..ny).flat_map(|y| (0..nx).map(move |x| (x, y))).collect();
             let label = format!("{w}x{h}, {n} raster layers, all {} tiles", all.len());
@@ -845,7 +868,10 @@ fn main() {
             (e, layer)
         };
         let params = format!("{w}x{h}, {lines} lines");
-        if b.wants("pen.") {
+        if ["pen.add_line", "pen.erase", "pen.render_all"]
+            .iter()
+            .any(|name| b.wants(name))
+        {
             b.run(
                 "pen.add_line",
                 params.clone(),
@@ -1187,7 +1213,10 @@ fn main() {
         || scene(w, h, 1, false),
         |e| apply(e, Command::RotateCanvas90 { clockwise: true }),
     );
-    if b.wants("files") {
+    if ["files.save_bytes", "files.load_bytes", "files.png_export"]
+        .iter()
+        .any(|name| b.wants(name))
+    {
         let e = scene(w, h, 10, true);
         let d = e.document();
         let params = format!("{w}x{h}, 10 layers, mixed tree");
@@ -1201,17 +1230,19 @@ fn main() {
                 black_box(sumi_format::save_bytes(d).unwrap());
             },
         );
-        let bytes = sumi_format::save_bytes(d).unwrap();
-        b.run(
-            "files.load_bytes",
-            format!("{params}, {} encoded bytes", bytes.len()),
-            bytes.len() as f64,
-            "bytes/s",
-            || (),
-            |_| {
-                black_box(sumi_format::load_bytes(&bytes).unwrap());
-            },
-        );
+        if b.wants("files.load_bytes") {
+            let bytes = sumi_format::save_bytes(d).unwrap();
+            b.run(
+                "files.load_bytes",
+                format!("{params}, {} encoded bytes", bytes.len()),
+                bytes.len() as f64,
+                "bytes/s",
+                || (),
+                |_| {
+                    black_box(sumi_format::load_bytes(&bytes).unwrap());
+                },
+            );
+        }
         b.run(
             "files.png_export",
             params,

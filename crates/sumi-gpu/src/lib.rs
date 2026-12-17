@@ -36,6 +36,11 @@ use sumi_core::{BlendMode, Document};
 pub use wgpu::PowerPreference;
 
 const TILE_BYTES: u64 = (TILE * TILE * 8) as u64;
+// A software adapter runs every shader instruction on the CPU. Bound
+// pending work to 256 source tiles (128 MiB of cold uploads) or as many
+// program operations, with a minimum charge for dispatch and clear.
+const SOFTWARE_BATCH: usize = 256;
+const DISPATCH_COST: usize = 16;
 /// Bytes per row of a read-back tile: copies need a multiple of 256.
 const READ_ROW: usize = TILE * 4;
 
@@ -226,6 +231,8 @@ pub struct Compositor {
     /// For deeper ones, made when first needed.
     deep: Option<wgpu::ComputePipeline>,
     adapter: wgpu::AdapterInfo,
+    /// Upper bound since the last software batch drain, across draw calls.
+    queued_work: usize,
     stacks: HashMap<TileKey, Stack>,
     outputs: HashMap<TileKey, Output>,
     readback: Option<Readback>,
@@ -481,6 +488,7 @@ impl Compositor {
             pipeline,
             deep: None,
             adapter,
+            queued_work: 0,
             stacks: HashMap::new(),
             outputs: HashMap::new(),
             readback: None,
@@ -709,8 +717,8 @@ impl Compositor {
 
     /// Composite `keys` into their output textures ([`Self::output`]),
     /// premultiplied as [`Self::render_tiles_premul8_with`], without reading
-    /// anything back. Nothing here waits for the GPU: the window's frame,
-    /// submitted later on the same queue, sees the result.
+    /// anything back. The window sees the result on the same queue. Hardware
+    /// submission is asynchronous. Software adapters pace large batches.
     pub fn render_tiles_to_textures(
         &mut self,
         doc: &Document,
@@ -843,10 +851,42 @@ impl Compositor {
         premul: bool,
     ) -> Result<(), Error> {
         self.stats = Stats::default();
-        if tiles.is_empty() {
-            self.update_memory_stats();
-            return Ok(());
+        let mut start = 0;
+        if self.adapter.device_type == wgpu::DeviceType::Cpu {
+            // Split between whole tile programs. Layer order, rounding,
+            // atlas ownership and the five-second limit on each wait stay
+            // the same. A single large tile always makes progress.
+            for (i, tile) in tiles.iter().enumerate() {
+                let cost = tile
+                    .program
+                    .ops
+                    .len()
+                    .max(tile.program.sources.len())
+                    .max(DISPATCH_COST);
+                if self.queued_work != 0 && self.queued_work + cost > SOFTWARE_BATCH {
+                    if start < i {
+                        self.draw_batch(doc, &tiles[start..i], premul)?;
+                    }
+                    self.wait()?;
+                    self.queued_work = 0;
+                    start = i;
+                }
+                self.queued_work += cost;
+            }
         }
+        if start < tiles.len() {
+            self.draw_batch(doc, &tiles[start..], premul)?;
+        }
+        self.update_memory_stats();
+        Ok(())
+    }
+
+    fn draw_batch(
+        &mut self,
+        doc: &Document,
+        tiles: &[PlannedTile<'_>],
+        premul: bool,
+    ) -> Result<(), Error> {
         for tile in tiles {
             let key = tile.key;
             let (w, h) = doc.tile_extent(key);
@@ -1108,7 +1148,6 @@ impl Compositor {
         self.queue.submit([encoder.finish()]);
         drop(dispatch_resources);
         drop(old_textures);
-        self.update_memory_stats();
         Ok(())
     }
 
@@ -1168,6 +1207,7 @@ impl Compositor {
             let _ = sender.send(r);
         });
         self.wait()?;
+        self.queued_work = 0;
         receiver
             .recv()
             .map_err(|e| Error::Gpu(e.to_string()))?
@@ -1227,6 +1267,67 @@ mod tests {
         }
         assert!(AtlasLayout::for_slots(17, 4).is_none());
         assert!(AtlasLayout::for_slots(usize::MAX, 4).is_none());
+    }
+
+    #[test]
+    fn software_batches_preserve_preview_order_and_residency() {
+        let _turn = device_test_lock();
+        let mut gpu = match Compositor::new(PowerPreference::LowPower) {
+            Ok(gpu) => gpu,
+            Err(Error::NoAdapter(reason)) => {
+                eprintln!("SKIP software batching test: {reason}");
+                return;
+            }
+            Err(e) => panic!("{e}"),
+        };
+        // Exercise the same scheduling policy on hardware CI as on WARP.
+        gpu.adapter.device_type = wgpu::DeviceType::Cpu;
+        let count = SOFTWARE_BATCH / DISPATCH_COST + 2;
+        let mut doc = Document::new(((count - 1) * TILE + 3) as u32, 7, None).unwrap();
+        let mut keys: Vec<_> = (0..count as i32).map(|x| (x, 0)).collect();
+        for &(x, y) in &keys {
+            doc.layers[0]
+                .tiles
+                .insert((x, y), Tile::filled([x as f32 / 64.0, 0.25, 0.0, 1.0]));
+        }
+        let last = keys[count - 1];
+        keys.extend([keys[0], last]);
+        gpu.render_tiles_to_textures(&doc, &keys, None, None)
+            .unwrap();
+        assert_eq!(gpu.stats().uploaded_tiles, count);
+        assert_eq!(gpu.stats().uploaded_bytes, count as u64 * TILE_BYTES);
+        assert!(gpu.queued_work > 0 && gpu.queued_work <= SOFTWARE_BATCH);
+        let normal = doc.render_tiles_premul8(&keys, None, None);
+        assert_eq!(gpu.read_outputs(&keys).unwrap(), normal);
+
+        // Change one tile on each side of the split, including a cropped
+        // edge. Two calls also have to account for outstanding work.
+        let tiles = [keys[0], last]
+            .map(|key| (key, Tile::filled([0.5, 0.0, 0.25, 1.0])))
+            .into();
+        let preview = StrokePreview {
+            layer: doc.layers[0].id,
+            tiles: &tiles,
+            mask: &HashMap::new(),
+        };
+        let plans = plan_tiles(&doc, &keys, Some(&preview), None).unwrap();
+        let (first, rest) = plans.split_at(count - 2);
+        gpu.render_planned(&doc, first).unwrap();
+        assert_eq!(gpu.stats().uploaded_tiles, 1);
+        assert_eq!(gpu.queued_work, SOFTWARE_BATCH);
+        gpu.render_planned(&doc, rest).unwrap();
+        assert_eq!(gpu.queued_work, rest.len() * DISPATCH_COST);
+        assert_eq!(gpu.stats().uploaded_tiles, 1);
+        let expected = doc.render_tiles_premul8(&keys, Some(&preview), None);
+        assert_eq!(gpu.read_outputs(&keys).unwrap(), expected);
+        assert_eq!(
+            gpu.render_tiles_premul8_with(&doc, &keys, Some(&preview), None)
+                .unwrap(),
+            expected
+        );
+        assert_eq!(gpu.stats().uploaded_tiles, 0);
+        assert_eq!(gpu.render_tiles_premul8(&doc, &keys).unwrap(), normal);
+        assert_eq!(gpu.stats().uploaded_tiles, 2);
     }
 
     #[test]

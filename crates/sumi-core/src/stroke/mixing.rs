@@ -9,7 +9,6 @@ pub(super) struct Buffers {
     #[cfg(test)]
     seen: Vec<bool>,
     spans: Vec<(i32, i32, i32)>,
-    water: WaterBuffers,
     keep: KeepOpacity,
     #[cfg(test)]
     reference: bool,
@@ -87,11 +86,7 @@ impl StrokeBuilder {
         };
         for chain in &mut self.chains {
             let Buffers {
-                rows,
-                spans,
-                keep,
-                water,
-                ..
+                rows, spans, keep, ..
             } = &mut chain.mix_buffers;
             let mixer = chain.mixer.get_or_insert_with(|| Mixer::new(mix, rgb));
             let mut consumed = 0;
@@ -127,7 +122,15 @@ impl StrokeBuilder {
                 let paint = mixer.paint(sample, n, batch[0].pressure);
                 if mix.blur {
                     let size = self.brush.diameter_at(batch[0].pressure);
-                    water_blur(&mut canvas, batch, rows, size, sel, &mut self.dirty, water);
+                    water_blur(
+                        &mut canvas,
+                        batch,
+                        rows,
+                        size,
+                        sel,
+                        &mut self.dirty,
+                        self.water.get_or_insert_default(),
+                    );
                 }
                 let marker = mix.marker.then(|| rgb.map(|c| c as f64 / 255.0));
                 // Watercolor at or below its blur pressure only blurs — it lays
@@ -336,13 +339,14 @@ fn lay_rows(
                 changed.insert(key);
                 let raw = canvas.tile_mut(key).raw_mut();
                 #[cfg(target_arch = "x86_64")]
-                if st.is_none()
-                    && marker.is_none()
-                    && !keep
-                    && std::is_x86_feature_detected!("avx2")
-                {
+                if st.is_none() && !keep && std::is_x86_feature_detected!("avx2") {
                     // SAFETY: this processor supports AVX2.
-                    unsafe { wide::paint_tile(raw, parts, paint, opacity) };
+                    unsafe {
+                        match marker {
+                            Some(brush) => wide::marker_tile(raw, parts, paint, opacity, brush),
+                            None => wide::paint_tile(raw, parts, paint, opacity),
+                        }
+                    }
                     continue;
                 }
                 for (row, part) in parts {
@@ -371,7 +375,8 @@ fn lay_rows(
 }
 
 #[derive(Default)]
-struct WaterBuffers {
+pub(super) struct WaterBuffers {
+    blur: crate::mix::BlurScratch,
     weight: Vec<f64>,
     level: Vec<[f64; 4]>,
     horizontal: Vec<[f64; 4]>,
@@ -409,24 +414,34 @@ fn water_blur(
     let k = 1i32 << level;
     // Blur share of each pixel: the batch's dabs composite "over".
     // Zero share produces no blur write. Compute the exact bounds once per row.
-    let grid = Grid::new(batch);
+    // Missing/outside runs have zero weight. Bound the scratch area by
+    // actual covered pixels, especially for a wide tip at the canvas edge.
+    let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+    for &(y, a, b, _) in rows.iter().flat_map(|r| &r.rows) {
+        (x0, y0, x1, y1) = (x0.min(a), y0.min(y), x1.max(b), y1.max(y));
+    }
+    if x0 > x1 {
+        return;
+    }
+    let grid = Grid {
+        x0,
+        y0,
+        w: (x1 - x0 + 1) as usize,
+        h: (y1 - y0 + 1) as usize,
+    };
     let weight = &mut scratch.weight;
     weight.clear();
     weight.resize(grid.w * grid.h, 0.0);
-    let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
     for (d, rows) in batch.iter().zip(rows) {
         let o = d.shape.opacity;
         rows.each(|y, a, b, covs| {
-            (x0, y0, x1, y1) = (x0.min(a), y0.min(y), x1.max(b), y1.max(y));
+            debug_assert!(b <= x1);
             let first = grid.index(a, y);
             for (w, &cov) in weight[first..].iter_mut().zip(covs) {
                 *w = w.max(0.0);
                 *w += (1.0 - *w) * (cov * o) as f64;
             }
         });
-    }
-    if x0 > x1 {
-        return;
     }
     // A copy in level pixels (one level pixel = a k×k square of the layer,
     // grid from the canvas origin), with room for the blur radius and the
@@ -471,10 +486,7 @@ fn water_blur(
             i += n;
         }
     }
-    for r in [r1, r2] {
-        box_blur(buf, w, h, r, false);
-        box_blur(buf, w, h, r, true);
-    }
+    scratch.blur.apply(buf, w, &[r1, r2]);
     // The blurred value at a layer pixel: at level 0 the copy pixel itself,
     // above that bilinear between level-pixel centers.
     // Adjacent output rows interpolate the same horizontal pair. Store that
@@ -818,6 +830,7 @@ struct Grid {
 }
 
 impl Grid {
+    #[cfg(test)]
     fn new(batch: &[Pending]) -> Self {
         let mut b = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
         for d in batch {
@@ -946,6 +959,37 @@ mod wide {
             for (px, &cov) in raw[row..].iter_mut().zip(part) {
                 // SAFETY: same target feature as this function.
                 unsafe { blend(px, paint, f64::from(cov * opacity)) };
+            }
+        }
+    }
+
+    #[target_feature(enable = "avx2")]
+    pub(super) unsafe fn marker_tile<'a>(
+        raw: &mut [Px16],
+        parts: impl Iterator<Item = (usize, &'a [f32])>,
+        paint: [f64; 4],
+        opacity: f32,
+        brush: [f64; 3],
+    ) {
+        // Recolouring preserves alpha. Choose the winning target before
+        // blending RGB, and use the same Q15 rounding as an ordinary dab.
+        let rgb = _mm256_set_pd(1.0, brush[2], brush[1], brush[0]);
+        // SAFETY: paint contains four f64s.
+        let normal = unsafe { _mm256_loadu_pd(paint.as_ptr()) };
+        for (row, part) in parts {
+            for (px, &cov) in raw[row..].iter_mut().zip(part) {
+                let a = f64::from(cov * opacity);
+                let alpha = f64::from(px[3]) / f64::from(ONE);
+                // The first alpha that rounds to a strictly larger Q14
+                // value is half a Q14 step above the rounded old alpha.
+                let cutoff = (f64::from(px[3].div_ceil(2)) + 0.5) / 16384.0;
+                let target = if alpha + (paint[3] - alpha) * a >= cutoff {
+                    normal
+                } else {
+                    _mm256_mul_pd(rgb, _mm256_set1_pd(alpha))
+                };
+                // SAFETY: blend requires the same target feature.
+                unsafe { blend(px, target, a) };
             }
         }
     }
@@ -1453,6 +1497,51 @@ mod tests {
                 wide::water(&mut got, &[share], &[paint], &[bottom], fv, true);
             }
             assert_eq!(got[0], reference::reference_lay(expand(base), want, share));
+            let brush = [0.13, 0.63, 0.97];
+            got[0] = base;
+            // SAFETY: the runtime check above guarantees AVX2.
+            unsafe {
+                wide::marker_tile(
+                    &mut got,
+                    std::iter::once((0, std::slice::from_ref(&cov))),
+                    paint,
+                    opacity,
+                    brush,
+                );
+            }
+            assert_eq!(
+                got[0],
+                lay_marker(expand(base), paint, brush, f64::from(cov * opacity))
+            );
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn marker_alpha_at_rounding_boundary() {
+        if !std::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let brush = [0.75, 0.5, 0.25];
+        let one = ONE as u16;
+        for alpha in [0, 1, 2, 3, 13, one / 2, one - 1, one, u16::MAX] {
+            let base = [0, 0, 0, alpha];
+            let boundary = (f64::from(alpha.div_ceil(2)) + 0.5) / 16384.0;
+            for a in [boundary.next_down(), boundary, boundary.next_up()] {
+                let paint = [0.0, a, a, a];
+                let mut got = [base];
+                // SAFETY: AVX2 was detected above.
+                unsafe {
+                    wide::marker_tile(
+                        &mut got,
+                        std::iter::once((0, &[1.0][..])),
+                        paint,
+                        1.0,
+                        brush,
+                    );
+                }
+                assert_eq!(got[0], lay_marker(expand(base), paint, brush, 1.0));
+            }
         }
     }
 

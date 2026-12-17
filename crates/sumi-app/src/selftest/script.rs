@@ -16,6 +16,17 @@ pub(super) fn script() -> Vec<Step> {
         s.push(Step::Finish);
         return s;
     }
+    // Exercise the factory tools, pressure controls and recall through the
+    // window, independently of the GPU and document stress tests.
+    if std::env::var_os("SUMI_SELFTEST_ONLY").is_some_and(|v| v == "brushes") {
+        basic_tool_defaults(&mut s);
+        brush_input_controls(&mut s);
+        brush_feel_controls(&mut s);
+        s.push(Step::Do(App::selftest_factory_presets));
+        tool_record(&mut s);
+        s.push(Step::Finish);
+        return s;
+    }
     migrate::first_run(&mut s);
     basic_tool_defaults(&mut s);
     mcp_attach(&mut s);

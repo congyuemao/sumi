@@ -1794,6 +1794,12 @@ BMP 文件大小超过了 32 位长度字段的上限。 = La taille du fichier 
 素材名|平面 = Surface plane
 素材名|水彩洇染 = Tache d'aquarelle
 素材名|星 = Étoile
+素材名|sumi 石墨 = sumi Graphite
+素材名|sumi 棉纸 = sumi Papier coton
+素材名|sumi 砂纸 = sumi Papier abrasif
+素材名|sumi 湿边 = sumi Bord humide
+素材名|sumi 榛形 = sumi Langue de chat
+素材名|sumi 斜头 = sumi Biseau
 
 # About window
 关于 sumi(&B) ... = À propos de sumi(&B) …

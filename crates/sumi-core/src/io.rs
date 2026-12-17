@@ -272,12 +272,26 @@ pub fn preview_region_with_preview(
         return Ok((doc.render_region_rgba8(region), w, h));
     }
     let bins = BoxBins::Proportional;
-    Ok((box_preview(doc, region, (pw, ph), bins, preview), pw, ph))
+    Ok((
+        box_preview(doc, region, (pw, ph), bins, preview, |_, _| {}),
+        pw,
+        ph,
+    ))
 }
 
 /// Native SAI thumbnail. Each box spans 2^level source pixels per side,
 /// with a partial box at the far edges. Composite onto white before rounding.
 pub fn thumbnail_rgb(doc: &Document, level: u32) -> Result<(u32, u32, Vec<u8>)> {
+    thumbnail_rgb_with_tiles(doc, level, |_, _| {})
+}
+
+/// Also expose the composited, cropped RGBA8 tiles to a file writer so it
+/// can encode the full-size image without compositing the same layers twice.
+pub fn thumbnail_rgb_with_tiles(
+    doc: &Document,
+    level: u32,
+    on_batch: impl FnMut(&[crate::tile::TileKey], &[Vec<u8>]),
+) -> Result<(u32, u32, Vec<u8>)> {
     let cell = 1u32
         .checked_shl(level)
         .ok_or_else(|| crate::error::Error::Invalid("invalid thumbnail level".into()))?;
@@ -293,6 +307,7 @@ pub fn thumbnail_rgb(doc: &Document, level: u32) -> Result<(u32, u32, Vec<u8>)> 
         (w, h),
         BoxBins::Thumbnail(cell),
         None,
+        on_batch,
     );
     Ok((w, h, rgb))
 }
@@ -309,6 +324,7 @@ fn box_preview(
     (pw, ph): (u32, u32),
     bins: BoxBins,
     preview: Option<&crate::StrokePreview<'_>>,
+    mut on_batch: impl FnMut(&[crate::tile::TileKey], &[Vec<u8>]),
 ) -> Vec<u8> {
     let (w, h) = (right - left, bottom - top);
     let paper = doc.paper_rgba8();
@@ -349,11 +365,9 @@ fn box_preview(
     // 64 tiles a batch on all cores (16 MiB of RGBA8); the sums are
     // integers, so the order does not change the result
     for (key, pixels) in keys.chunks(64).flat_map(|batch| {
-        batch
-            .iter()
-            .copied()
-            .zip(doc.render_tiles_rgba8(batch, preview))
-            .collect::<Vec<_>>()
+        let tiles = doc.render_tiles_rgba8(batch, preview);
+        on_batch(batch, &tiles);
+        batch.iter().copied().zip(tiles)
     }) {
         let (stride, _) = doc.tile_extent(key);
         let (ox, oy) = (key.0 as u32 * tile, key.1 as u32 * tile);

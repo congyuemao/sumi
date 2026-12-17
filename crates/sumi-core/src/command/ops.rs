@@ -13,7 +13,7 @@
 //! selection together.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::{Anchor, Revert, SampleSource, snapshot};
@@ -476,12 +476,37 @@ fn fill_area(
     let l = doc.raster_mut(layer)?;
     let old = snapshot(l, keys.iter().map(|(k, _)| *k));
     let [r, g, b] = color.to_f32();
+    // A plain fill on missing tiles produces at most four distinct buffers
+    // (interior, right edge, bottom edge and corner). Opaque paint can also
+    // replace an existing full tile. Keep the usual dense Tile representation:
+    // later edits detach only the tile being written via Tile::raw_mut.
+    // The undo snapshot keeps all original buffers alive, so their identities
+    // remain valid until this command finishes. Include both edge lengths to
+    // preserve pixels outside the canvas when the tile already exists.
+    let mut filled: HashMap<_, Option<Tile>> = HashMap::new();
     // the result depends only on the stored pixel and the amount: runs of
     // equal pixels (empty or flat areas, the usual case) reuse the last one
     let mut memo: Option<(Px16, f32, Px16)> = None;
-    for &(key, (ew, eh)) in &keys {
+    for (&(key, (ew, eh)), (_, source)) in keys.iter().zip(&old) {
         let st = sel.limit_tile(key);
         let at = area.and_then(|m| m.tile(key));
+        let reuse = (st.is_none() && at.is_none()).then(|| {
+            let opaque = !keep && opacity == 1.0 && (ew, eh) == (TILE, TILE);
+            let input = if opaque {
+                None
+            } else {
+                source.as_ref().map(Tile::pixels_id)
+            };
+            (ew, eh, input)
+        });
+        if let Some(result) = reuse.and_then(|k| filled.get(&k)) {
+            if let Some(tile) = result {
+                l.tiles.insert(key, tile.clone());
+            } else {
+                l.tiles.remove(&key);
+            }
+            continue;
+        }
         let tile = l.tiles.entry(key).or_insert_with(Tile::transparent);
         let raw = tile.raw_mut();
         for y in 0..eh {
@@ -519,6 +544,9 @@ fn fill_area(
         }
         if tile.is_empty() {
             l.tiles.remove(&key);
+        }
+        if let Some(k) = reuse {
+            filled.insert(k, l.tiles.get(&key).cloned());
         }
     }
     Ok(Revert::Tiles { layer, tiles: old })

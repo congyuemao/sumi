@@ -57,20 +57,75 @@ fn to_stored(p: SaiPx) -> [u16; 4] {
     [f(p[2]).min(a), f(p[1]).min(a), f(p[0]).min(a), a]
 }
 
-fn put_block(tiles: &mut HashMap<TileKey, Tile>, bx: i32, by: i32, px: &[SaiPx]) {
-    let (x0, y0) = (bx * BLOCK, by * BLOCK);
-    let tile = tiles
-        .entry(tile_key(x0, y0))
-        .or_insert_with(Tile::transparent);
-    let (ox, oy) = (
-        x0.rem_euclid(TILE as i32) as usize,
-        y0.rem_euclid(TILE as i32) as usize,
-    );
+const PER_SIDE: usize = TILE / BLOCK as usize;
+const _: () = assert!(PER_SIDE * PER_SIDE == 64 && TILE.is_multiple_of(BLOCK as usize));
+
+/// A tile made solely of one-color records and skips. An exact occupancy
+/// mask distinguishes edges and holes even when the color is the same.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+struct FlatTile {
+    color: SaiPx,
+    blocks: u64,
+}
+
+impl FlatTile {
+    fn expand(self) -> Tile {
+        let mut tile = Tile::transparent();
+        let mut remaining = self.blocks;
+        while remaining != 0 {
+            let index = remaining.trailing_zeros() as usize;
+            put_block(&mut tile, index, pixels::PixelBlock::Solid(self.color));
+            remaining &= remaining - 1;
+        }
+        tile
+    }
+}
+
+enum PendingTile {
+    Flat(FlatTile),
+    Detailed(Tile),
+}
+
+impl PendingTile {
+    fn put(&mut self, index: usize, px: pixels::PixelBlock<'_>) {
+        match self {
+            Self::Flat(flat) => {
+                if let pixels::PixelBlock::Solid(color) = px
+                    && (flat.blocks == 0 || flat.color == color)
+                {
+                    flat.color = color;
+                    flat.blocks |= 1 << index;
+                    return;
+                }
+                let mut tile = flat.expand();
+                put_block(&mut tile, index, px);
+                *self = Self::Detailed(tile);
+            }
+            Self::Detailed(tile) => put_block(tile, index, px),
+        }
+    }
+}
+
+fn put_block(tile: &mut Tile, index: usize, px: pixels::PixelBlock<'_>) {
     let b = BLOCK as usize;
+    let (ox, oy) = (index % PER_SIDE * b, index / PER_SIDE * b);
     let raw = tile.raw_mut();
-    for y in 0..b {
-        for x in 0..b {
-            raw[(oy + y) * TILE + ox + x] = to_stored(px[y * b + x]);
+    let rows = raw.as_chunks_mut::<TILE>().0[oy..oy + b]
+        .iter_mut()
+        .map(|row| &mut row[ox..ox + b]);
+    match px {
+        pixels::PixelBlock::Solid(p) => {
+            let value = to_stored(p);
+            for row in rows {
+                row.fill(value);
+            }
+        }
+        pixels::PixelBlock::Pixels(px) => {
+            for (dst, src) in rows.zip(px.chunks_exact(b)) {
+                for (out, &p) in dst.iter_mut().zip(src) {
+                    *out = to_stored(p);
+                }
+            }
         }
     }
 }
@@ -404,9 +459,24 @@ fn decode_layer_from(
     let Some(e) = lpix else {
         return Ok(d);
     };
+    // visit_lpix still charges the full unshared size before any allocation.
+    // Share within this layer only, and detach on the next pixel edit.
+    let mut pending = HashMap::new();
     d.dropped_outside = visit_lpix(file, e, li.block_rect, canvas, |bx, by, px| {
-        put_block(&mut d.tiles, bx, by, px);
+        let index = by as usize % PER_SIDE * PER_SIDE + bx as usize % PER_SIDE;
+        pending
+            .entry(tile_key(bx * BLOCK, by * BLOCK))
+            .or_insert_with(|| PendingTile::Flat(FlatTile::default()))
+            .put(index, px);
     })?;
+    let mut shared = HashMap::new();
+    for (key, state) in pending {
+        let tile = match state {
+            PendingTile::Flat(flat) => shared.entry(flat).or_insert_with(|| flat.expand()).clone(),
+            PendingTile::Detailed(tile) => tile,
+        };
+        d.tiles.insert(key, tile);
+    }
     Ok(d)
 }
 
@@ -417,7 +487,7 @@ pub(crate) fn visit_lpix(
     e: &Entry,
     rect: [i32; 4],
     canvas: [u32; 2],
-    mut put: impl FnMut(i32, i32, &[SaiPx]),
+    mut put: impl FnMut(i32, i32, pixels::PixelBlock<'_>),
 ) -> Result<bool> {
     let mut dropped = false;
     let mut charged = HashSet::new();
@@ -427,10 +497,10 @@ pub(crate) fn visit_lpix(
         let mut budget = Ok(());
         pixels::decode_lpix(row, bounds, |bx, _, px| {
             if !(0..cols).contains(&bx) || !(0..rows).contains(&by) {
-                dropped |= px.iter().any(|p| *p != [0; 4]);
+                dropped |= !px.is_empty();
                 return;
             }
-            if px.iter().any(|p| *p != [0; 4]) {
+            if !px.is_empty() {
                 let key = tile_key(bx * BLOCK, by * BLOCK);
                 if budget.is_ok() && charged.insert(key) {
                     budget =
