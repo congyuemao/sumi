@@ -69,6 +69,12 @@ The prototype is independent of sumi-app and sumi-mcp. It rejects folders, masks
 clipping, textures, effects, vector layers and unimplemented modes so callers can
 use the CPU. See `sumi-gpu`'s API documentation and integration tests.
 
+Use `--filter stroke.overpaint` to measure the 150 px blur, smudge and watercolor
+tools on a layer that already has a pressure-varying 80 px airbrush stroke.
+The base stroke follows the same arc and is painted outside the timer. Compare
+these cases separately from `stroke.push` on a uniform fill, where blur can skip
+unchanged pixels.
+
 All fixture edits use `Editor::apply(Command)`. Fixture history is discarded using `history_limit=0`; timed editors restore the default 200-entry limit. Setup, fixture destruction and stroke builder creation are outside the timer. Timed command paths include command cloning, result destruction and undo bookkeeping. Live `push` timing excludes `finish` and commit, intentionally measuring only the point ingestion path; replay includes the complete command. Both paint onto an identical fully filled layer so mixing and erasing exercise existing pigment. Presets retain tool-specific pressure settings. A deterministic polyline of 1001 points has 2000 px total arc length and pressure 0.2–1.0. Quick uses 800x600, a 400 px arc, 201 points and a 400x400 transform/selection, retaining layer counts, brush sizes and 20 px growth. Full uses 4000x3000 and a 2000x2000 painted selection.
 
 Compositing uses Normal/Multiply/Screen, opacity 0.7, clipping, a painted mask, a normal folder and a pass-through folder. The 1-layer fixture necessarily has empty folders and no clipped sibling; 10/50-layer fixtures exercise both folders and clipping. Tile timing uses the fully occupied (0,0) tile; composite_tile reuses an output allocation, RGBA8 methods include allocation/conversion. Full renders include partial edge tiles. Throughput uses canvas pixels or full tile pixels, not hidden-layer work.

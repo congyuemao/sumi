@@ -218,9 +218,8 @@ pub fn channel(mode: BlendMode, b: f32, s: f32) -> f32 {
 
 /// Hue, Saturation, Color and Luminosity on straight colors `b` (backdrop)
 /// and `s` (layer), with the W3C Compositing definitions (luminosity
-/// 0.30 R + 0.59 G + 0.11 B, saturation max − min). SAI 2 added these modes
-/// after 2017; checked against SAI 2024 only on gray backdrops
-/// (`tests/sai2024_blend.rs`), where all four keep the backdrop's gray.
+/// 0.30 R + 0.59 G + 0.11 B, saturation max − min). Only gray backdrops
+/// have been checked for these four modes.
 fn non_separable(mode: BlendMode, b: [f32; 3], s: [f32; 3]) -> [f32; 3] {
     fn lum(c: [f32; 3]) -> f32 {
         0.30 * c[0] + 0.59 * c[1] + 0.11 * c[2]

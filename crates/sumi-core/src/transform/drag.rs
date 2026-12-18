@@ -9,11 +9,11 @@
 //!   source point);
 //! - the source pyramid is built once and reused for every frame of the drag.
 //!
-//! The exact result ([`super::warp_pixels`], [`crate::gridwarp::warp_pixels`])
-//! is still what the stationary preview and the commit use. sumi's own
-//! choices (not recovered from SAI): the pyramid is a 2×2 box average of
-//! premultiplied pixels, built lazily per level; sumi's tiles stay full
-//! resolution, so a level-n sample is written to every pixel of its block.
+//! The stationary preview and final edit use the exact result from
+//! [`super::warp_pixels`] or [`crate::gridwarp::warp_pixels`]. The drag
+//! preview builds a pyramid lazily using 2×2 box averages of premultiplied
+//! pixels. Tiles stay at full resolution, so each level-n sample fills
+//! its whole block.
 
 use std::collections::HashSet;
 

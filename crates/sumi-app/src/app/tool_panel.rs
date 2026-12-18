@@ -1,12 +1,11 @@
-//! The tool panel as in SAI 2: tool-set tabs, the ten fixed tools with the
-//! foreground / background / transparent colour beside them, the custom
-//! tool grid, the brush preview, blend mode and edge hardness, the
-//! parameter rows and the brush-size grid.
+//! Tool-set tabs, fixed tools, colour controls, custom tool grid, brush
+//! preview, blend mode, hardness, parameter rows and brush-size grid.
 //!
-//! 100 % geometry from SAI: tabs 39×17 (40 apart); fixed tools 25×25 (26
-//! apart); colour squares 29×29; tool grid cells 44×33 in 1-px #e0e0e0
-//! lines; preview 55 tall with a 16-px checkerboard; hardness buttons
-//! 17×15; value bars 104×15 (84 for the minimum rows); size cells 35×34.
+//! At 100% scale, tabs are 39×17 px (40 apart), fixed tools 25×25 px (26
+//! apart) and colour squares 29×29 px. Tool grid cells are 44×33 px with
+//! 1-px #e0e0e0 lines. The preview is 55 px tall with a 16-px checkerboard.
+//! Hardness buttons are 17×15 px, value bars 104×15 px (84 px wide for the
+//! minimum rows) and size cells 35×34 px.
 //!
 //! Only the tools sumi has are active; the others are listed greyed out.
 //! The move / selection / wand / bucket / picker options are still egui

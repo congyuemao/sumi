@@ -1,4 +1,4 @@
-//! Pen lines from SAI Ver.1 files.
+//! Import pen lines in Ver.1 documents.
 //!
 //! For each line in a Ver.1 pen layer (type 5): create the style, add the
 //! nodes and place the path, using the

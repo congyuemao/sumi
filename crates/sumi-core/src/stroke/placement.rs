@@ -31,7 +31,7 @@ pub(super) struct Pending {
 }
 
 impl StrokeBuilder {
-    /// A dab following SAI's model (GrazySAI `docs/13-thin-brushes.md`).
+    /// Compute dab coverage using the thin-brush model (GrazySAI `docs/13-thin-brushes.md`).
     pub(super) fn sai_dab(&self, pressure: f32, diameter: f32) -> Dab {
         self.sai_dab_with(pressure, diameter, self.brush.hardness)
     }

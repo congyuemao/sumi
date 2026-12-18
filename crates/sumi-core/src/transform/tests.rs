@@ -350,8 +350,7 @@ fn free_deform_maps_corners_to_a_quad() {
 /// GrazySAI's `free_deform_blends_bilinear_and_perspective_like_sai`.
 #[test]
 fn free_deform_blends_bilinear_and_perspective_like_sai() {
-    // measured in live SAI 2017: corner (1062, 258) of the frame
-    // 739..1062 × 258..561 dragged to (960, 320)
+    // Drag corner (1062, 258) of the frame 739..1062 × 258..561 to (960, 320).
     let quad = [
         [739.0, 258.0],
         [960.0, 320.0],

@@ -339,10 +339,10 @@ pub enum Command {
         #[serde(default)]
         sample_outside: bool,
     },
-    /// Set or remove a layer's 纸张质感 (paper texture): a texture from SAI's
-    /// `papertex` folder that thickens paint where it is dark and thins it
-    /// where it is light (strength 0..=100 %, scale 10..=500 %). The look
-    /// follows the document's 特殊效果的显色.
+    /// Set or remove a layer’s 纸张质感 (paper texture). Dark areas of the
+    /// `papertex` image thicken paint and light areas thin it. Strength ranges
+    /// from 0 to 100% and scale from 10 to 500%. The document’s 特殊效果的显色
+    /// controls the appearance.
     SetPaper {
         layer: LayerId,
         #[serde(default)]

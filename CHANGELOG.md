@@ -4,7 +4,7 @@
 
 Versions before 1.0.0 were the author's own test builds and were not published.
 
-## Unreleased
+## 1.1.2 (2026-12-19)
 
 - **Rendering stability**
   - Limit queued window frames on Windows software DirectX 12 adapters to prevent runaway memory use during continuous redraws.
@@ -15,6 +15,11 @@ Versions before 1.0.0 were the author's own test builds and were not published.
   - Added four original textures and two tips. Only saved brushes that still match their factory settings are upgraded. Existing stroke replay, older assets and Ver.1 tools keep their original settings.
 
 - **Faster**
+  - Move, transform and gradient previews reuse unchanged tiles. Layers with water fringe still refresh neighboring pixels.
+  - Zoomed-out views and the navigator update only affected parts of an ongoing preview. Panning within the same tile grid reuses full-resolution textures.
+  - Temporary undo records preserve shared pixel buffers. Recovery snapshots compress each shared buffer once and keep the existing file layout.
+  - Blur avoids rewriting uniform regions. Blur and watercolor skip unused edges of intermediate images. On AVX2 CPUs, blur and smudge can blend all four channels together.
+  - Fine strokes reuse coverage data for consecutive dabs in the same tile. The opacity solver evaluates both samples in one pass with the same rounding order.
   - Reuse scratch space while blurring, smudging and painting with watercolor. Large flat fills share identical tiles until they are edited.
   - Native saves reuse composited tiles from the thumbnail within a fixed memory budget. Opening a .sai2 file can also share matching solid tiles, including partially filled ones.
   - Native 256 × 256 brush textures and blot maps share a single sample across a stroke. On AVX2 CPUs, the marker blends only the winning color.

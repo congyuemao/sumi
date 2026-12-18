@@ -1,7 +1,5 @@
-//! The window around the canvas, drawn like SAI 2: the dark frame and title
-//! bar (sumi draws its own, as SAI does), the menu bar, the quick bar above
-//! the canvas, the canvas frame with its scroll bars, the view tab under it
-//! and the status bar.
+//! Window frame, title and menu bars, quick bar, canvas scroll bars,
+//! view tabs and status bar.
 
 use std::time::{Duration, Instant};
 

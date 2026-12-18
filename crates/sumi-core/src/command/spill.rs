@@ -8,6 +8,7 @@
 //! the app) and keeps only a small stub; undoing to such a step reads it
 //! back. What undo and redo do does not change, only where the data waits.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak, mpsc};
 
@@ -114,7 +115,7 @@ impl Record {
             .unwrap_or_else(|e| e.into_inner())
             .get(id)
             .map_err(|e| Error::Invalid(format!("reading spilled history: {e}")))?;
-        decode(&bytes)
+        decode_spill(&bytes)
     }
 }
 
@@ -236,7 +237,7 @@ fn write_record(location: &Mutex<Location>, store: &Store) -> std::result::Resul
         Location::Resident(value) => value.clone(),
         _ => return Ok(()),
     };
-    let bytes = encode(&value).map_err(|e| e.to_string())?;
+    let bytes = encode_spill(&value).map_err(|e| e.to_string())?;
     drop(value); // The store only needs bytes; undo can now move the original.
     if matches!(*location.lock().unwrap(), Location::Taken) {
         return Ok(());
@@ -322,7 +323,10 @@ fn layer_weight(l: &Layer) -> usize {
 
 // ---- encoding ----
 
-struct W(Vec<u8>);
+// Only the temporary store can use the shared layout. Layer transfers and
+// journal commands must continue to encode every tile in full.
+const SHARED: u8 = 0xff;
+struct W(Vec<u8>, Option<HashMap<usize, u32>>);
 
 impl W {
     fn u8(&mut self, v: u8) {
@@ -428,6 +432,14 @@ impl W {
         self.i32(k.1);
     }
     fn tile(&mut self, t: &Tile) {
+        if let Some(seen) = &mut self.1 {
+            let next = seen.len() as u32;
+            let id = *seen.entry(t.pixels_id()).or_insert(next);
+            self.u32(id);
+            if id != next {
+                return;
+            }
+        }
         for p in t.raw() {
             for c in p {
                 self.0.extend(c.to_le_bytes());
@@ -687,7 +699,50 @@ impl W {
 
 /// Encode an undo record.
 pub(super) fn encode(r: &Revert) -> Result<Vec<u8>> {
-    let mut w = W(Vec::with_capacity(weight(r) + 64));
+    let mut w = W(Vec::with_capacity(weight(r) + 64), None);
+    w.revert(r)?;
+    Ok(w.0)
+}
+
+/// A single immutable borrow covers both passes. Count physical tiles first
+/// so a large fill never even reserves space for all its logical copies.
+fn encode_spill(r: &Revert) -> Result<Vec<u8>> {
+    fn visit(r: &Revert, f: &mut impl FnMut(&Tile)) {
+        match r {
+            Revert::Tiles { tiles, .. } => tiles.iter().filter_map(|(_, t)| t.as_ref()).for_each(f),
+            Revert::InsertLayer { layer, .. } => {
+                for l in layer.walk() {
+                    l.tiles.values().for_each(&mut *f);
+                }
+            }
+            Revert::Canvas { layers, .. } => {
+                for (_, tiles) in layers {
+                    tiles.values().for_each(&mut *f);
+                }
+            }
+            Revert::Group(parts) => parts.iter().for_each(|part| visit(part, f)),
+            _ => {}
+        }
+    }
+    let bytes = weight(r);
+    let mut seen = HashMap::new();
+    let mut count = 0;
+    if bytes >= 2 * TILE_BYTES {
+        visit(r, &mut |t| {
+            count += 1;
+            seen.insert(t.pixels_id(), 0);
+        });
+    }
+    let repeats = count - seen.len();
+    // Leave room for keys and indexes: crossing the capacity on the last
+    // tile would otherwise double the allocation for a large record.
+    let capacity = bytes - repeats * TILE_BYTES + count * 16 + 64;
+    let mut w = W(Vec::with_capacity(capacity), None);
+    if repeats != 0 {
+        seen.clear();
+        w.1 = Some(seen);
+        w.u8(SHARED);
+    }
     w.revert(r)?;
     Ok(w.0)
 }
@@ -697,6 +752,7 @@ pub(super) fn encode(r: &Revert) -> Result<Vec<u8>> {
 struct R<'a> {
     b: &'a [u8],
     o: usize,
+    shared: Option<Vec<Tile>>,
 }
 
 fn cut() -> Error {
@@ -827,6 +883,13 @@ impl R<'_> {
         Ok((self.i32()?, self.i32()?))
     }
     fn tile(&mut self) -> Result<Tile> {
+        if self.shared.is_some() {
+            let index = self.u32()? as usize;
+            let seen = self.shared.as_ref().unwrap();
+            if index != seen.len() {
+                return seen.get(index).cloned().ok_or_else(cut);
+            }
+        }
         let s = self.take(TILE_BYTES)?;
         let px: Box<[Px16]> = s
             .as_chunks::<8>()
@@ -841,7 +904,11 @@ impl R<'_> {
                 ]
             })
             .collect();
-        Ok(Tile::from_raw(px))
+        let tile = Tile::from_raw(px);
+        if let Some(seen) = &mut self.shared {
+            seen.push(tile.clone());
+        }
+        Ok(tile)
     }
     fn mask_tile(&mut self) -> Result<Box<[f32]>> {
         let s = self.take(MASK_BYTES)?;
@@ -1150,10 +1217,76 @@ pub(crate) fn decode_layer(bytes: &[u8]) -> Result<Layer> {
 
 /// Decode a record made by [`encode`].
 pub(super) fn decode(bytes: &[u8]) -> Result<Revert> {
-    let mut r = R { b: bytes, o: 0 };
+    decode_record(bytes, None)
+}
+
+fn decode_spill(bytes: &[u8]) -> Result<Revert> {
+    match bytes.strip_prefix(&[SHARED]) {
+        Some(body) => decode_record(body, Some(Vec::new())),
+        None => decode(bytes),
+    }
+}
+
+fn decode_record(bytes: &[u8], shared: Option<Vec<Tile>>) -> Result<Revert> {
+    let mut r = R {
+        b: bytes,
+        o: 0,
+        shared,
+    };
     let v = r.revert()?;
     if r.o != bytes.len() {
         return Err(cut());
     }
     Ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn store_shares_pixels_across_steps_in_a_group_but_transfers_stay_flat() {
+        let a = Tile::filled([0.25, 0.0, 0.0, 1.0]);
+        let mut b = a.clone();
+        b.raw_mut()[0] = [12, 45, 67, 80];
+        let step = Revert::Group(vec![
+            Revert::Tiles {
+                layer: 7,
+                tiles: vec![((0, 0), Some(a.clone())), ((1, 0), None), ((2, 0), Some(b))],
+            },
+            Revert::Tiles {
+                layer: 8,
+                tiles: vec![((0, 1), Some(a))],
+            },
+        ]);
+        let flat = encode(&step).unwrap();
+        let mut bytes = encode_spill(&step).unwrap();
+        assert_eq!(bytes[0], SHARED);
+        assert!(bytes.len() < 2 * TILE_BYTES + 128);
+        assert!(decode(&bytes).is_err());
+        assert_eq!(encode(&decode_spill(&flat).unwrap()).unwrap(), flat);
+        let decoded = decode_spill(&bytes).unwrap();
+        assert_eq!(encode(&decoded).unwrap(), flat);
+        let Revert::Group(parts) = decoded else {
+            panic!()
+        };
+        let [
+            Revert::Tiles { tiles: first, .. },
+            Revert::Tiles { tiles: second, .. },
+        ] = parts.as_slice()
+        else {
+            panic!()
+        };
+        assert!(
+            first[0]
+                .1
+                .as_ref()
+                .unwrap()
+                .shares_pixels(second[0].1.as_ref().unwrap())
+        );
+        // The last tile index must reference an earlier payload.
+        assert!(decode_spill(&bytes[..bytes.len() - 1]).is_err());
+        *bytes.last_mut().unwrap() = 1;
+        assert!(decode_spill(&bytes).is_err());
+    }
 }

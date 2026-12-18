@@ -1,10 +1,10 @@
-//! The navigator panel as in SAI 2: a preview of the whole canvas with the
-//! current view outlined (press or drag in it to move the view there), and
-//! the 缩放比例 / 显示角度 rows with their −/+/reset buttons.
+//! The navigator outlines the current view on a canvas preview. Press or
+//! drag to move the view. The 缩放比例 and 显示角度 rows each have minus,
+//! plus and reset buttons.
 //!
-//! 100 % geometry (from SAI): preview box 3 px below the column top,
-//! 1-px frame and 2 px of space around the picture; rows of 19 px, 23 apart,
-//! starting 3 px under the box; buttons 19×19, 2 apart, flush right.
+//! At 100% scale the preview starts 3 px below the column top, with a 1-px
+//! frame and 2 px of padding. The 19-px rows begin 3 px below the box,
+//! 23 px apart. Buttons are 19×19 px, 2 px apart and right aligned.
 
 use eframe::egui::{self, Color32, Id, Pos2, Sense, Ui};
 
@@ -17,8 +17,7 @@ use crate::ui::paint::{self, r};
 use crate::ui::theme as t;
 use crate::ui::widgets::{self, Glyph};
 
-/// The zoom slider spans 2^-6 … 2^6 (1.56 % … 6400 %) on a log scale,
-/// 100 % in the middle (SAI's own mapping was not measured).
+/// A logarithmic slider spans 2^-6 … 2^6 (1.56% … 6400%) with 100% at its midpoint.
 const ZOOM_LOG2: f32 = 6.0;
 
 /// Uncommitted pixels shown by CPU views, including filtered or brushed tiles.

@@ -32,5 +32,5 @@ cargo test --workspace
 ```
 
 - Changes that affect pixels or file contents should come with tests.
-- Code, images, materials or texts taken from PaintTool SAI or other closed-source software are not accepted.
+- Do not submit code, images, assets or text from closed-source software, including PaintTool SAI.
 - Contributions are released under this repository's MIT license.

@@ -369,11 +369,8 @@ pub fn default_sel_brushes() -> [BrushParams; 2] {
     [pen, eraser]
 }
 
-/// SAI's tool shortcuts.
-///
-/// From SAI 2's default key list: N pencil, B airbrush, V brush, C water
-/// color, E eraser. SAI gives X to both the marker and "swap colors"; sumi
-/// keeps X for the colors, so the marker has no key.
+/// Default tool shortcuts. N selects pencil, B airbrush, V brush, C water
+/// color and E eraser. X swaps colors, so the marker has no default key.
 pub fn tool_key(tool: ToolKind) -> Option<Key> {
     match tool {
         ToolKind::Pencil => Some(Key::N),

@@ -255,8 +255,40 @@ pub fn preview_region_with_preview(
     max_side: u32,
     preview: Option<&crate::StrokePreview<'_>>,
 ) -> Result<(Vec<u8>, u32, u32)> {
+    let part = preview_region_patch(doc, region, max_side, preview, region)?;
+    Ok((part.rgba, part.width, part.height))
+}
+
+/// A rectangular update to the image produced by `preview_region_with_preview`.
+pub struct PreviewPatch {
+    pub rgba: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    /// Upper-left pixel in the full preview image.
+    pub origin: [usize; 2],
+}
+
+/// Recompute only the output bins affected by `damage` (canvas coordinates,
+/// inside `region`). Keep the full view's sampling grid: independently
+/// resizing a crop would round its edges differently at fractional zoom.
+pub fn preview_region_patch(
+    doc: &Document,
+    region: [u32; 4],
+    max_side: u32,
+    preview: Option<&crate::StrokePreview<'_>>,
+    damage: [u32; 4],
+) -> Result<PreviewPatch> {
     let [left, top, right, bottom] = region;
-    if right <= left || bottom <= top || right > doc.width || bottom > doc.height {
+    let [x0, y0, x1, y1] = damage;
+    if x0 < left
+        || y0 < top
+        || x1 > right
+        || y1 > bottom
+        || x1 <= x0
+        || y1 <= y0
+        || right > doc.width
+        || bottom > doc.height
+    {
         return Err(crate::error::Error::Invalid(
             "invalid preview region".into(),
         ));
@@ -268,15 +300,26 @@ pub fn preview_region_with_preview(
     if u64::from(pw) * u64::from(ph) > 4096 * 4096 {
         return Err(crate::Notice::OutOfMemory(crate::notice::Memory::Preview).into());
     }
-    if (pw, ph) == (w, h) && preview.is_none() {
-        return Ok((doc.render_region_rgba8(region), w, h));
-    }
-    let bins = BoxBins::Proportional;
-    Ok((
-        box_preview(doc, region, (pw, ph), bins, preview, |_, _| {}),
-        pw,
-        ph,
-    ))
+    let u = proportional_bin(x0 - left, pw, w);
+    let v = proportional_bin(y0 - top, ph, h);
+    let end_u = proportional_bin(x1 - left - 1, pw, w) + 1;
+    let end_v = proportional_bin(y1 - top - 1, ph, h) + 1;
+    let bins = BoxBins::Proportional([u, v, end_u, end_v]);
+    let rgba = if (pw, ph) == (w, h) && preview.is_none() {
+        doc.render_region_rgba8(damage)
+    } else {
+        box_preview(doc, region, (pw, ph), bins, preview, |_, _| {})
+    };
+    Ok(PreviewPatch {
+        rgba,
+        width: end_u - u,
+        height: end_v - v,
+        origin: [u as usize, v as usize],
+    })
+}
+
+fn proportional_bin(x: u32, dest: u32, source: u32) -> u32 {
+    ((u64::from(x + 1) * u64::from(dest) - 1) / u64::from(source)) as u32
 }
 
 /// Native SAI thumbnail. Each box spans 2^level source pixels per side,
@@ -314,11 +357,36 @@ pub fn thumbnail_rgb_with_tiles(
 
 #[derive(Clone, Copy)]
 enum BoxBins {
-    Proportional,
+    /// Half-open output rectangle on a full-view grid.
+    Proportional([u32; 4]),
     Thumbnail(u32),
 }
 
 fn box_preview(
+    doc: &Document,
+    region: [u32; 4],
+    size: (u32, u32),
+    bins: BoxBins,
+    preview: Option<&crate::StrokePreview<'_>>,
+    on_batch: impl FnMut(&[crate::tile::TileKey], &[Vec<u8>]),
+) -> Vec<u8> {
+    let [left, top, right, bottom] = region;
+    let (w, h) = (right - left, bottom - top);
+    // Each component accumulates signed differences from the paper. The
+    // greatest possible magnitude per pixel is 255 * 255. Most viewport
+    // reductions therefore need only half the storage of the wide sums.
+    let (dx, dy) = match bins {
+        BoxBins::Proportional(_) => (w.div_ceil(size.0), h.div_ceil(size.1)),
+        BoxBins::Thumbnail(cell) => (cell.min(w), cell.min(h)),
+    };
+    if u64::from(dx) * u64::from(dy) <= i32::MAX as u64 / (255 * 255) {
+        accumulate_preview::<i32>(doc, region, size, bins, preview, on_batch)
+    } else {
+        accumulate_preview::<i64>(doc, region, size, bins, preview, on_batch)
+    }
+}
+
+fn accumulate_preview<T: Copy + From<i32> + Into<i64> + std::ops::AddAssign>(
     doc: &Document,
     [left, top, right, bottom]: [u32; 4],
     (pw, ph): (u32, u32),
@@ -329,12 +397,27 @@ fn box_preview(
     let (w, h) = (right - left, bottom - top);
     let paper = doc.paper_rgba8();
     let weighted = |p: [u8; 4]| {
-        let [r, g, b, a] = p.map(i64::from);
+        let [r, g, b, a] = p.map(i32::from);
         [r * a, g * a, b * a, a]
     };
     let base = weighted(paper);
-    let direct = (pw, ph) == (w, h) && matches!(bins, BoxBins::Proportional);
-    let count = pw as usize * ph as usize;
+    let direct = (pw, ph) == (w, h) && matches!(bins, BoxBins::Proportional(_));
+    let [u, v, end_u, end_v] = match bins {
+        BoxBins::Proportional(bounds) => bounds,
+        BoxBins::Thumbnail(_) => [0, 0, pw, ph],
+    };
+    let edge = |i: u32, source: u32, dest: u32| match bins {
+        BoxBins::Proportional(_) => u64::from(i) * u64::from(source) / u64::from(dest),
+        BoxBins::Thumbnail(cell) => (u64::from(i) * u64::from(cell)).min(u64::from(source)),
+    };
+    // Include complete source boxes even where the damage divides a box.
+    let (origin_x, origin_y) = (left, top);
+    let left = origin_x + edge(u, w, pw) as u32;
+    let top = origin_y + edge(v, h, ph) as u32;
+    let right = origin_x + edge(end_u, w, pw) as u32;
+    let bottom = origin_y + edge(end_v, h, ph) as u32;
+    let pitch = (end_u - u) as usize;
+    let count = pitch * (end_v - v) as usize;
     let mut out = if direct {
         paper.repeat(count)
     } else {
@@ -343,14 +426,12 @@ fn box_preview(
     let mut sums = if direct {
         Vec::new()
     } else {
-        vec![[0i64; 4]; count]
+        vec![[T::from(0); 4]; count]
     };
     let tile = crate::TILE as u32;
     let bin = |x: u32, dest: u32, source: u32| match bins {
-        BoxBins::Proportional => {
-            ((u64::from(x + 1) * u64::from(dest) - 1) / u64::from(source)) as usize
-        }
-        BoxBins::Thumbnail(cell) => (x / cell) as usize,
+        BoxBins::Proportional(_) => proportional_bin(x, dest, source),
+        BoxBins::Thumbnail(cell) => x / cell,
     };
     let mut keys = doc.content_keys_in_region([left, top, right, bottom]);
     if let Some(pending) = preview {
@@ -375,33 +456,31 @@ fn box_preview(
             let x = left.max(ox);
             let bytes = (right.min(ox + tile) - x) as usize * 4;
             for y in top.max(oy)..bottom.min(oy + tile) {
-                let dst = ((y - top) as usize * w as usize + (x - left) as usize) * 4;
+                let dst = ((y - top) as usize * pitch + (x - left) as usize) * 4;
                 let src = ((y - oy) as usize * stride + (x - ox) as usize) * 4;
                 out[dst..dst + bytes].copy_from_slice(&pixels[src..src + bytes]);
             }
             continue;
         }
-        let cols: Vec<_> = (left.max(ox)..right.min(ox + tile))
-            .map(|x| ((x - ox) as usize, bin(x - left, pw, w)))
+        let first = left.max(ox);
+        let start = (first - ox) as usize;
+        let cols: Vec<_> = (first..right.min(ox + tile))
+            .map(|x| (bin(x - origin_x, pw, w) - u) as usize)
             .collect();
         for y in top.max(oy)..bottom.min(oy + tile) {
-            let dst = bin(y - top, ph, h) * pw as usize;
-            let row = &pixels.as_chunks::<4>().0[(y - oy) as usize * stride..];
-            for &(x, col) in &cols {
-                let p = weighted(row[x]);
+            let dst = (bin(y - origin_y, ph, h) - v) as usize * pitch;
+            let row = &pixels.as_chunks::<4>().0[(y - oy) as usize * stride + start..];
+            for (&px, &col) in row.iter().zip(&cols) {
+                let p = weighted(px);
+                let sum = &mut sums[dst + col];
                 for c in 0..4 {
-                    sums[dst + col][c] += p[c] - base[c];
+                    sum[c] += T::from(p[c] - base[c]);
                 }
             }
         }
     }
-    let span = |x: u32, source: u32, dest: u32| {
-        let edge = |i: u32| match bins {
-            BoxBins::Proportional => i64::from(i) * i64::from(source) / i64::from(dest),
-            BoxBins::Thumbnail(cell) => (i64::from(i) * i64::from(cell)).min(i64::from(source)),
-        };
-        edge(x + 1) - edge(x)
-    };
+    let span =
+        |x: u32, source: u32, dest: u32| (edge(x + 1, source, dest) - edge(x, source, dest)) as i64;
     out.reserve(
         sums.len()
             * if matches!(bins, BoxBins::Thumbnail(_)) {
@@ -410,23 +489,31 @@ fn box_preview(
                 4
             },
     );
-    for (i, delta) in sums.into_iter().enumerate() {
-        let n = span(i as u32 % pw, w, pw) * span(i as u32 / pw, h, ph);
-        let sum: [i64; 4] = std::array::from_fn(|c| base[c] * n + delta[c]);
-        let alpha = sum[3];
-        if matches!(bins, BoxBins::Thumbnail(_)) {
-            let denom = 255 * n;
-            let white = 255 * (denom - alpha);
-            out.extend(
-                sum[..3]
-                    .iter()
-                    .map(|v| ((v + white + denom / 2) / denom) as u8),
-            );
-        } else if alpha == 0 {
-            out.extend([0; 4]);
-        } else {
-            out.extend(sum[..3].iter().map(|v| ((v + alpha / 2) / alpha) as u8));
-            out.push(((alpha + n / 2) / n) as u8);
+    if direct {
+        return out;
+    }
+    // The same horizontal footprints occur on every row.
+    let widths: Vec<_> = (u..end_u).map(|x| span(x, w, pw)).collect();
+    for (y, row) in (v..end_v).zip(sums.chunks_exact(pitch)) {
+        let height = span(y, h, ph);
+        for (&width, delta) in widths.iter().zip(row) {
+            let n = width * height;
+            let sum: [i64; 4] = std::array::from_fn(|c| i64::from(base[c]) * n + delta[c].into());
+            let alpha = sum[3];
+            if matches!(bins, BoxBins::Thumbnail(_)) {
+                let denom = 255 * n;
+                let white = 255 * (denom - alpha);
+                out.extend(
+                    sum[..3]
+                        .iter()
+                        .map(|v| ((v + white + denom / 2) / denom) as u8),
+                );
+            } else if alpha == 0 {
+                out.extend([0; 4]);
+            } else {
+                out.extend(sum[..3].iter().map(|v| ((v + alpha / 2) / alpha) as u8));
+                out.push(((alpha + n / 2) / n) as u8);
+            }
         }
     }
     out
@@ -619,6 +706,87 @@ mod tests {
         assert_eq!((w, h), (200, 100));
         let (_, w, h) = preview_png(&doc, 4000).unwrap();
         assert_eq!((w, h), (1000, 500));
+    }
+
+    #[test]
+    fn preview_patches_keep_full_grid_edges_for_pending_pixels() {
+        let mut doc = Document::new(783, 529, None).unwrap();
+        for k in [(0, 0), (1, 0), (1, 1), (3, 2)] {
+            doc.layers[0]
+                .tiles
+                .insert(k, crate::tile::Tile::filled([0.25, 0., 0., 0.5]));
+        }
+        let tiles = [((2, 1), crate::tile::Tile::filled([0., 0.5, 0., 0.5]))].into();
+        let pending = crate::StrokePreview {
+            layer: doc.layers[0].id,
+            tiles: &tiles,
+            mask: &Default::default(),
+        };
+        let bounds = [7, 29, 780, 519];
+        for side in [1, 7, 159, 258, 770, 999] {
+            let (full, w, h) =
+                preview_region_with_preview(&doc, bounds, side, Some(&pending)).unwrap();
+            for damage in [
+                [7, 29, 8, 30],
+                [256, 200, 512, 512],
+                [511, 255, 515, 257],
+                [778, 516, 780, 519],
+            ] {
+                let part =
+                    preview_region_patch(&doc, bounds, side, Some(&pending), damage).unwrap();
+                let [x, y] = part.origin;
+                assert!(
+                    x + part.width as usize <= w as usize && y + part.height as usize <= h as usize
+                );
+                assert_eq!(part.rgba.len(), (part.width * part.height * 4) as usize);
+                for (i, row) in part.rgba.chunks_exact(part.width as usize * 4).enumerate() {
+                    let first = ((y + i) * w as usize + x) * 4;
+                    assert_eq!(row, &full[first..first + row.len()]);
+                }
+            }
+        }
+        assert!(preview_region_patch(&doc, bounds, 80, None, [0, 0, 10, 10]).is_err());
+        assert!(preview_region_patch(&doc, bounds, 80, None, [9, 31, 9, 31]).is_err());
+    }
+
+    #[test]
+    fn preview_sums_match_wide_arithmetic_across_the_overflow_boundary() {
+        let mut doc = Document::new(771, 769, Some(Color([255; 3]))).unwrap();
+        let tile = crate::tile::Tile::filled([0., 0., 0., 1.]);
+        for y in 0..3 {
+            for x in 0..3 {
+                doc.layers[0].tiles.insert((x, y), tile.clone());
+            }
+        }
+        for side in [1, 4, 5, 127, 256] {
+            let bounds = [3, 11, 770, 762];
+            let (rgba, w, h) = preview_region(&doc, bounds, side).unwrap();
+            assert_eq!(
+                rgba,
+                accumulate_preview::<i64>(
+                    &doc,
+                    bounds,
+                    (w, h),
+                    BoxBins::Proportional([0, 0, w, h]),
+                    None,
+                    |_, _| {}
+                )
+            );
+        }
+        for level in [0, 3, 7, 8, 12] {
+            let (w, h, rgb) = thumbnail_rgb(&doc, level).unwrap();
+            assert_eq!(
+                rgb,
+                accumulate_preview::<i64>(
+                    &doc,
+                    [0, 0, doc.width, doc.height],
+                    (w, h),
+                    BoxBins::Thumbnail(1 << level),
+                    None,
+                    |_, _| {}
+                )
+            );
+        }
     }
 
     #[test]

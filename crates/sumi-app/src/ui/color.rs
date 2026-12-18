@@ -1,8 +1,8 @@
 //! V-HSV conversion adapted from GrazySAI, crates/paint-app/src/sai_ui.rs
 //! at 0dece6ff075471c662c1aaf62d67ff750df37fc9 (MIT; see THIRD-PARTY-NOTICES.md).
 //!
-//! Colour maths and the textures of SAI's colour panel: the hue ring, the
-//! saturation / value square and the toggle-button icons.
+//! Colour conversion and textures for the hue ring, saturation and value
+//! square, and toggle-button icons.
 //!
 //! SAI's wheel: hue grows clockwise with yellow (60°) at the top, so red
 //! sits at about ten o'clock; the square has saturation left → right and

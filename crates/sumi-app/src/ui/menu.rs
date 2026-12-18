@@ -1,6 +1,6 @@
-//! SAI's menu bar and pop-up menus, drawn by hand.
+//! Menu bar and pop-up menus.
 //!
-//! Geometry (100 %, from SAI 2): menu-bar titles sit edge to edge from 4 px
+//! At 100% scale, menu-bar titles sit edge to edge starting 4 px
 //! into the client area, each `text + 26` wide; the open title gets a
 //! light-blue box. A pop-up has a 1-px #606060 frame, 1 px of padding,
 //! 25-px items (7-px separators) and a 5-px shadow; its labels start 28 px

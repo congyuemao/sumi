@@ -116,7 +116,6 @@ impl Axis {
 }
 
 enum Samples<'a> {
-    Flat([f64; 4]),
     Blur {
         pixels: &'a [[f64; 4]],
         w: usize,
@@ -130,13 +129,14 @@ enum Samples<'a> {
 }
 
 impl<'a> Samples<'a> {
+    /// A uniform footprint (including its halo) needs no pixel writes.
     fn blur(
         scratch: &'a mut Buffers,
         canvas: &Canvas<'_>,
         clip: (i32, i32),
         bounds: [i32; 4],
         radius: usize,
-    ) -> Self {
+    ) -> Option<Self> {
         let [x0, y0, x1, y1] = bounds;
         let halo = 3 * radius;
         let w = (x1 - x0 + 1) as usize + 2 * halo;
@@ -157,7 +157,7 @@ impl<'a> Samples<'a> {
                 pixels.map_or(stored == [0; 4], |run| run.iter().all(|&p| p == stored))
             })
         }) {
-            return Self::Flat(first.map(f64::from));
+            return None;
         }
         let pixels = &mut scratch.blurred;
         snapshot(pixels, canvas, clip, (bx, by), (w, h), true, |out, run| {
@@ -165,12 +165,12 @@ impl<'a> Samples<'a> {
                 *p = expand(raw).map(f64::from);
             }
         });
-        scratch.blur.apply(pixels, w, &[radius; 3]);
-        Samples::Blur {
+        scratch.blur.apply(pixels, w, &[radius; 3], halo);
+        Some(Samples::Blur {
             pixels,
             w,
             offset: halo * w + halo,
-        }
+        })
     }
 
     fn smudge(
@@ -202,10 +202,9 @@ impl<'a> Samples<'a> {
         Samples::Smudge { pixels, xs, ys }
     }
 
-    #[inline]
+    #[inline(always)]
     fn at(&self, x: usize, y: usize) -> [f64; 4] {
         match self {
-            Self::Flat(value) => *value,
             Self::Blur { pixels, w, offset } => pixels[offset + y * w + x],
             Self::Smudge { pixels, xs, ys } => {
                 let (ix, fx) = xs.taps[x];
@@ -218,6 +217,41 @@ impl<'a> Samples<'a> {
                         + (f64::from(c[k]) * (1.0 - fx) + f64::from(e[k]) * fx) * fy
                 })
             }
+        }
+    }
+}
+
+/// Unlocked, untinted effects. Sample in f64, then interpolate in f32 and
+/// round back to the pixel grid after every dab, just like the scalar loop.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn blend_tile(
+    dest: &mut [Px16],
+    covered: impl Iterator<Item = (i32, i32, usize, f32)>,
+    samples: &Samples<'_>,
+    (x0, y0): (i32, i32),
+) {
+    use std::arch::x86_64::*;
+    let scale = _mm_set1_ps(f32::from(crate::tile::ONE));
+    let inv = _mm_set1_ps(1.0 / f32::from(crate::tile::ONE));
+    for (x, y, i, amount) in covered {
+        let dst = &mut dest[i];
+        let sample = samples.at((x - x0) as usize, (y - y0) as usize);
+        // SAFETY: the unaligned sample load reads four f64s. Each access
+        // to the destination reads or writes exactly one four-u16 pixel.
+        unsafe {
+            let paint = _mm256_cvtpd_ps(_mm256_loadu_pd(sample.as_ptr()));
+            let p = _mm_loadl_epi64(dst.as_ptr().cast());
+            let old = _mm_mul_ps(_mm_cvtepi32_ps(_mm_cvtepu16_epi32(p)), inv);
+            let a = _mm_set1_ps(amount.clamp(0.0, 1.0));
+            let new = _mm_add_ps(old, _mm_mul_ps(_mm_sub_ps(paint, old), a));
+            let bounded = _mm_min_ps(_mm_max_ps(new, _mm_setzero_ps()), _mm_set1_ps(1.0));
+            let q = _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(bounded, scale), _mm_set1_ps(0.5)));
+            let px = _mm_packus_epi32(q, q);
+            _mm_storel_epi64(
+                dst.as_mut_ptr().cast(),
+                _mm_min_epu16(px, _mm_shufflelo_epi16::<255>(px)),
+            );
         }
     }
 }
@@ -264,6 +298,15 @@ impl StrokeBuilder {
                 if x0 > x1 || y0 > y1 {
                     continue;
                 }
+                let strength = self.brush.density_at(d.pressure)
+                    * if self.brush.details.image_shape {
+                        self.brush.details.image_density
+                    } else {
+                        1.0
+                    };
+                if strength == 0.0 {
+                    continue;
+                }
                 let bounds = [x0, y0, x1, y1];
                 let samples = if blur {
                     let sigma =
@@ -272,14 +315,15 @@ impl StrokeBuilder {
                     Samples::blur(scratch, &canvas, self.clip, bounds, radius)
                 } else {
                     let (x, y) = previous.unwrap();
-                    Samples::smudge(scratch, &canvas, self.clip, bounds, x - d.x, y - d.y)
+                    Some(Samples::smudge(
+                        scratch,
+                        &canvas,
+                        self.clip,
+                        bounds,
+                        x - d.x,
+                        y - d.y,
+                    ))
                 };
-                let strength = self.brush.density_at(d.pressure)
-                    * if self.brush.details.image_shape {
-                        self.brush.details.image_density
-                    } else {
-                        1.0
-                    };
                 let color = (!blur
                     && self.brush.details.smudge_coloring
                     && d.pressure > self.brush.details.smudge_uncolor)
@@ -321,7 +365,24 @@ impl StrokeBuilder {
                             continue;
                         }
                         self.dirty.insert(key);
-                        let dest = canvas.tile_mut(key).raw_mut();
+                        let tile = canvas.tile_mut(key);
+                        // The snapshot includes the entire footprint. Every
+                        // destination already equals this sample, even under
+                        // alpha lock. Preserve the touched tile for replay
+                        // and undo, but don't detach its shared pixel buffer.
+                        let Some(samples) = &samples else {
+                            continue;
+                        };
+                        let dest = tile.raw_mut();
+                        #[cfg(target_arch = "x86_64")]
+                        if color.is_none()
+                            && !layer.props.locks.alpha
+                            && std::is_x86_feature_detected!("avx2")
+                        {
+                            // SAFETY: checked AVX2 above.
+                            unsafe { blend_tile(dest, covered, samples, (x0, y0)) };
+                            continue;
+                        }
                         for (x, y, i, amount) in covered {
                             let old = expand(dest[i]);
                             let mut sample = samples.at((x - x0) as usize, (y - y0) as usize);
@@ -368,6 +429,71 @@ mod tests {
 
         fn unit(&mut self) -> f32 {
             (self.next() % 32769) as f32 / 32768.0
+        }
+    }
+
+    #[test]
+    #[cfg(target_arch = "x86_64")]
+    fn packed_effects_match_scalar_rounding() {
+        if !std::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let mut rng = Random(0xf6e2_2173);
+        let mut pixels = Vec::new();
+        let mut dest = Vec::new();
+        let mut covered = Vec::new();
+        let mut expected = Vec::new();
+        for i in 0..=32768 {
+            let old = quantize(std::array::from_fn(|_| rng.unit()));
+            let half = (i as f64 + 0.5) / 32768.0;
+            let sample = [
+                half,
+                1.0 - half,
+                f64::from(rng.unit()),
+                f64::from(rng.unit()),
+            ];
+            let amount = if i % 2 == 0 { 1.0 } else { rng.unit() };
+            let px = expand(old);
+            expected.push(quantize(std::array::from_fn(|k| {
+                px[k] + (sample[k] as f32 - px[k]) * amount
+            })));
+            pixels.push(sample);
+            dest.push(old);
+            covered.push((i as i32 + 2, 7, i, amount));
+        }
+        let samples = Samples::Blur {
+            pixels: &pixels,
+            w: pixels.len(),
+            offset: 0,
+        };
+        // SAFETY: checked AVX2 above.
+        unsafe { blend_tile(&mut dest, covered.into_iter(), &samples, (2, 7)) };
+        assert_eq!(dest, expected);
+    }
+
+    #[test]
+    fn flat_blur_tracks_both_tiles_without_copying_pixels() {
+        let mut layer = Layer::new(1, "flat");
+        let solid = Tile::filled([0.125, 0.25, 0.375, 0.5]);
+        for key in [(0, 0), (1, 0)] {
+            layer.tiles.insert(key, solid.clone());
+        }
+        let mut brush = ToolKind::Blur.preset();
+        brush.size = 60.0;
+        for locked in [false, true] {
+            layer.props.locks.alpha = locked;
+            let mut stroke = StrokeBuilder::new(brush.clone(), 512, 256).unwrap();
+            stroke.dab(StrokePoint {
+                x: 256.0,
+                y: 120.0,
+                pressure: 1.0,
+                tip_angle: None,
+            });
+            stroke.paint_effect(&layer);
+            assert_eq!(stroke.take_dirty(), [(0, 0), (1, 0)].into());
+            for key in [(0, 0), (1, 0)] {
+                assert!(stroke.tiles()[&key].shares_pixels(&solid));
+            }
         }
     }
 

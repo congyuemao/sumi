@@ -1,5 +1,5 @@
-//! CPU workers used by rendering, resampling and selection, following SAI 2's
-//! "CPU 分配方式" (Settings → Environment).
+//! CPU workers for rendering, resampling and selection. See the
+//! "CPU 分配方式" setting under Settings → Environment.
 //!
 //! There is one worker per physical core (within the process affinity). The
 //! setting pins each worker to its core (0), only suggests the core's first
@@ -187,8 +187,8 @@ pub fn enter_worker(index: usize) {
     place_worker(index, assignment());
 }
 
-/// Priority of SAI's background job coordinator and history writer. Only
-/// their parallel image workers get a physical-core assignment.
+/// Set the background coordinator and history writer priority. Only
+/// the parallel image workers get a physical-core assignment.
 pub fn enter_background() {
     #[cfg(windows)]
     // SAFETY: the pseudo-handle names the calling thread.

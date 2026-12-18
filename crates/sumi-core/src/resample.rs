@@ -1,4 +1,4 @@
-//! Resampling (resizing and transforming) by PaintTool SAI 2's rules.
+//! Image resampling for resize and transform operations.
 //!
 //! Ported from GrazySAI (`crates/paint-core/src/resample.rs`, commit
 //! 0dece6f, MIT License, Copyright (c) 2026 grazyping; format notes in its

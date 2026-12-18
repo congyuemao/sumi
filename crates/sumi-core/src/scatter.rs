@@ -822,8 +822,7 @@ mod additional_tests {
     }
 }
 
-/// SAI's own scatter tool: the 星 picture with the settings of SAI's
-/// `init\\scatter\\星.ini` (2024-08-14).
+/// Default scatter parameters for the 星 (star) shape.
 pub fn sai_default() -> ScatterParams {
     ScatterParams {
         shape: "星".into(),

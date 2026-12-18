@@ -1,8 +1,6 @@
-//! 滤镜: 色相/饱和度 (452×197), 亮度/对比度 (464×175) and 高斯模糊
-//! (496×141 with sumi's sampling option), based on spec-dialogs.md §3.7–3.9,
-//! and 图层 → 描边
-//! (346×187, §3.6), with SAI's live
-//! non-destructive preview on the canvas (filters-spec.md, section 3.5).
+//! Live filter previews leave the document unchanged until confirmation.
+//! The dialogs cover hue and saturation (452×197), brightness and contrast
+//! (464×175), Gaussian blur (496×141) and layer outlines (346×187).
 //!
 //! Background job dispatch and polling adapted from GrazySAI
 //! (crates/paint-app/src/main.rs, update_filter and poll_filter, commit

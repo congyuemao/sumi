@@ -3,8 +3,8 @@
 //!
 //! Drawing ported from GrazySAI (`crates/paint-app/src/main.rs`,
 //! `draw_ruler`, commit 0dece6f, MIT License, Copyright (c) 2026 grazyping);
-//! see THIRD-PARTY-NOTICES.md. Its colors were measured on SAI: on white the
-//! band is (164, 230, 220) and its edge (210, 243, 238).
+//! see THIRD-PARTY-NOTICES.md. On white the band is (164, 230, 220)
+//! and its edge is (210, 243, 238).
 //!
 
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, Vec2};

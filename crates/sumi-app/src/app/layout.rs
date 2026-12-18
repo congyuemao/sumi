@@ -1,4 +1,4 @@
-//! Placing the window's parts the way SAI 2 does.
+//! Placement of the main window panels, bars and canvas.
 //!
 //! Two panel groups — navigator + layers, colour + tools — sit left of the
 //! canvas (navigator + layers outermost) or right of it (mirrored: colour +
@@ -8,8 +8,8 @@
 //! the status bar spans the window. Tab (显示所有的操作面板) hides panels,
 //! quick bar, view tabs and status bar.
 //!
-//! 100 % geometry from SAI: 3-px margins, splitter = 3 + 1-px line + 3,
-//! scroll strip = 3 + 15 + 3.
+//! At 100% scale, margins are 3 px. The splitter is 7 px wide with a
+//! 1-px centre line. The scroll strip is 15 px plus 3 px on each side.
 
 use crate::i18n::{tr, trf};
 use eframe::egui::{self, Rect, Ui, pos2};

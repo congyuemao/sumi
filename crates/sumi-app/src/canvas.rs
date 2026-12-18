@@ -248,11 +248,29 @@ impl ViewRegion {
 struct ReducedView {
     region: ViewRegion,
     state: u64,
-    dirty: bool,
+    /// Union of changed canvas pixels, including damage accumulated while
+    /// the navigator was deferred. Coordinates are clipped to the region.
+    dirty: Option<[u32; 4]>,
     texture: TextureHandle,
 }
 
 impl ReducedView {
+    fn invalidate(&mut self, keys: &HashSet<TileKey>) {
+        let (xs, ys) = self.region.tiles();
+        let [left, top, right, bottom] = self.region.bounds;
+        for &(x, y) in keys {
+            if !xs.contains(&x) || !ys.contains(&y) {
+                continue;
+            }
+            let (x, y) = (x as u32 * TILE as u32, y as u32 * TILE as u32);
+            let d = self.dirty.get_or_insert([right, bottom, left, top]);
+            d[0] = d[0].min(x.max(left));
+            d[1] = d[1].min(y.max(top));
+            d[2] = d[2].max((x + TILE as u32).min(right));
+            d[3] = d[3].max((y + TILE as u32).min(bottom));
+        }
+    }
+
     fn paint(&self, painter: &egui::Painter, area: Rect, view: &View) {
         let [x0, y0, x1, y1] = self.region.bounds.map(|n| n as f32);
         let corners = [pos2(x0, y0), pos2(x1, y0), pos2(x1, y1), pos2(x0, y1)]
@@ -283,29 +301,40 @@ impl ReducedView {
             std::collections::hash_map::Entry::Vacant(_) => None,
         };
         if cached.as_ref().is_some_and(|image| {
-            image.region == region && ((!image.dirty && image.state == state) || defer)
+            image.region == region && ((image.dirty.is_none() && image.state == state) || defer)
         }) {
             return;
         }
-        let Ok((rgba, w, h)) =
-            sumi_core::io::preview_region_with_preview(doc, region.bounds, region.side, preview)
+        let damage = cached
+            .as_ref()
+            .filter(|image| image.region == region && image.state == state)
+            .and_then(|image| image.dirty)
+            .unwrap_or(region.bounds);
+        let Ok(part) =
+            sumi_core::io::preview_region_patch(doc, region.bounds, region.side, preview, damage)
         else {
             if let std::collections::hash_map::Entry::Occupied(image) = entry {
                 image.remove();
             }
             return;
         };
-        let image = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+        let size = [part.width as usize, part.height as usize];
+        let image = ColorImage::from_rgba_unmultiplied(size, &part.rgba);
         if let Some(cached) = cached {
-            cached.texture.set(image, TILE_TEXTURE);
+            if damage != region.bounds || cached.texture.size() == size {
+                // A pan can change every sample without changing texture size.
+                cached.texture.set_partial(part.origin, image, TILE_TEXTURE);
+            } else {
+                cached.texture.set(image, TILE_TEXTURE);
+            }
             cached.region = region;
             cached.state = state;
-            cached.dirty = false;
+            cached.dirty = None;
         } else {
             entry.or_insert_with(|| ReducedView {
                 region,
                 state,
-                dirty: false,
+                dirty: None,
                 texture: ctx.load_texture("canvas overview", image, TILE_TEXTURE),
             });
         }
@@ -408,8 +437,7 @@ impl TileTextures {
             .values_mut()
             .chain(self.restored_images.values_mut())
         {
-            let (xs, ys) = image.region.tiles();
-            image.dirty |= keys.iter().any(|(x, y)| xs.contains(x) && ys.contains(y));
+            image.invalidate(keys);
         }
     }
 
@@ -451,6 +479,14 @@ impl TileTextures {
         self.main_region = Some(region);
         let (xs, ys) = region.tiles();
         let tiled = !region.reduce_main(xs.len() * ys.len());
+        if tiled
+            && self
+                .full_region
+                .is_some_and(|r| r.tiles() == (xs.clone(), ys.clone()))
+        {
+            // A sub-tile pan or zoom changes the screen transform only.
+            return;
+        }
         let visible = |&(x, y): &TileKey| tiled && xs.contains(&x) && ys.contains(&y);
         self.textures.retain(|k, _| visible(k));
         self.pixels.retain(|k, _| visible(k));
@@ -549,7 +585,12 @@ impl TileTextures {
             return 0;
         }
         self.reduced.remove(&slot);
-        if self.full_region == Some(region) && self.pending.is_empty() {
+        if self.pending.is_empty()
+            && self
+                .full_region
+                .is_some_and(|r| r == region || r.tiles() == (xs.clone(), ys.clone()))
+        {
+            self.full_region = Some(region);
             return 0;
         }
         let visible = |&(x, y): &TileKey| xs.contains(&x) && ys.contains(&y);
@@ -620,7 +661,10 @@ impl TileTextures {
 
     /// The most recently requested tile region is ready and has no pending edits.
     pub(crate) fn is_current(&self) -> bool {
-        self.full_region.is_some() && self.pending.is_empty()
+        // Auto backend selection still requires the exact requested view.
+        self.full_region
+            .is_some_and(|r| self.main_region.is_none_or(|main| main == r))
+            && self.pending.is_empty()
     }
 
     /// A tile's texture (the GPU display borrows CPU stroke tiles).
@@ -1128,6 +1172,92 @@ mod tests {
     }
 
     #[test]
+    fn pan_and_zoom_within_one_grid_keep_textures_but_respect_damage() {
+        let doc = Document::new(1024, 1024, None).unwrap();
+        let ctx = egui::Context::default();
+        let mut tiles = TileTextures::default();
+        let region = ViewRegion {
+            bounds: [0, 0, 450, 450],
+            side: 550,
+        };
+        tiles.track_main_region(region);
+        assert_eq!(tiles.ensure(&ctx, &doc, 0, None, region), 4);
+        let id = tiles.texture(&(0, 0)).unwrap().id();
+        let _ = ctx.tex_manager().write().take_delta();
+        for n in 1..=50 {
+            let next = ViewRegion {
+                bounds: [n, n, 450 + n, 450 + n],
+                side: 550 + n,
+            };
+            tiles.track_main_region(next);
+            assert!(!tiles.is_current());
+            assert_eq!(tiles.ensure(&ctx, &doc, 0, None, next), 0);
+            assert!(tiles.is_current());
+            assert_eq!(tiles.texture(&(0, 0)).unwrap().id(), id);
+        }
+        assert!(ctx.tex_manager().write().take_delta().set.is_empty());
+        tiles.invalidate(&Dirty::Tiles([(0, 0)].into()));
+        tiles.track_main_region(region);
+        assert_eq!(tiles.ensure(&ctx, &doc, 1, None, region), 1);
+        let next = ViewRegion {
+            bounds: [256, 0, 513, 450],
+            side: 600,
+        };
+        tiles.track_main_region(next);
+        assert_eq!(tiles.ensure(&ctx, &doc, 1, None, next), 2);
+        assert!(tiles.texture(&(0, 0)).is_none());
+    }
+
+    #[test]
+    fn deferred_overview_patch_matches_full_image_at_fractional_zoom() {
+        let mut doc = Document::new(1513, 721, None).unwrap();
+        let ctx = egui::Context::default();
+        let mut tiles = TileTextures::default();
+        let region = ViewRegion {
+            bounds: [57, 35, 1511, 704],
+            side: 369,
+        };
+        tiles.ensure_reduced(&ctx, &doc, 0, None, region, None);
+        let id = tiles.reduced[&None].texture.id();
+        let delta = ctx.tex_manager().write().take_delta();
+        let egui::ImageData::Color(initial) = &delta.set[&id][0].image;
+        let mut merged = initial.pixels.clone();
+        tiles.defer_navigator = true;
+        for k in [(4, 2), (5, 2)] {
+            doc.layers[0]
+                .tiles
+                .insert(k, sumi_core::tile::Tile::filled([0.0, 0.25, 0.5, 0.5]));
+            tiles.invalidate(&Dirty::Tiles([k].into()));
+            tiles.ensure_reduced(&ctx, &doc, 0, None, region, None);
+        }
+        assert!(ctx.tex_manager().write().take_delta().set.is_empty());
+        tiles.defer_navigator = false;
+        tiles.ensure_reduced(&ctx, &doc, 0, None, region, None);
+        let delta = ctx.tex_manager().write().take_delta();
+        let update = &delta.set[&id][0];
+        let [x, y] = update.pos.unwrap();
+        let egui::ImageData::Color(patch) = &update.image;
+        assert!(patch.pixels.len() < merged.len() / 4);
+        for (dy, row) in patch.pixels.chunks_exact(patch.size[0]).enumerate() {
+            let start = (y + dy) * initial.size[0] + x;
+            merged[start..start + row.len()].copy_from_slice(row);
+        }
+        let (rgba, w, h) = sumi_core::io::preview_region(&doc, region.bounds, region.side).unwrap();
+        let full = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+        assert_eq!(merged, full.pixels);
+        // Same dimensions, different sampling grid: every pixel is replaced.
+        let pan = ViewRegion {
+            bounds: [55, 33, 1509, 702],
+            ..region
+        };
+        tiles.ensure_reduced(&ctx, &doc, 0, None, pan, None);
+        let delta = ctx.tex_manager().write().take_delta();
+        let update = &delta.set[&id][0];
+        assert_eq!(update.pos, Some([0, 0]));
+        assert_eq!(update.image.size(), initial.size);
+    }
+
+    #[test]
     fn panning_only_uploads_visible_sparse_tiles_and_evicts_the_previous_view() {
         let mut doc = Document::new(100_000, 100_000, None).unwrap();
         let ctx = egui::Context::default();
@@ -1240,12 +1370,27 @@ mod tests {
             .tiles
             .extend([((0, 0), ink.clone()), (far, ink)]);
         let slot = Some(ctx.viewport_id());
-        let uploaded_ends = |textures: &TileTextures, slot| {
+        // Replay image deltas as the renderer does. A patch to the far
+        // corner must clear its pixels and leave the near corner intact.
+        let mut images = HashMap::new();
+        let mut uploaded_ends = |textures: &TileTextures, slot| {
             let image = &textures.reduced[&slot];
             let delta = ctx.tex_manager().write().take_delta();
-            let update = delta.set.get(&image.texture.id())?.last()?;
-            let egui::ImageData::Color(rgba) = &update.image;
-            Some((rgba.pixels.first()?.a(), rgba.pixels.last()?.a()))
+            let id = image.texture.id();
+            let updates = delta.set.get(&id)?;
+            let [w, h] = image.texture.size();
+            let pixels = images
+                .entry(id)
+                .or_insert_with(|| vec![Color32::TRANSPARENT; w * h]);
+            for update in updates {
+                let [x, y] = update.pos.unwrap_or_default();
+                let egui::ImageData::Color(rgba) = &update.image;
+                for (dy, row) in rgba.pixels.chunks_exact(rgba.size[0]).enumerate() {
+                    let start = (y + dy) * w + x;
+                    pixels[start..start + row.len()].copy_from_slice(row);
+                }
+            }
+            Some((pixels.first()?.a(), pixels.last()?.a()))
         };
         assert_eq!(tiles.ensure(&ctx, &doc, 0, None, region), 0);
         assert!(tiles.textures.is_empty());

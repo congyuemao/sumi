@@ -206,7 +206,7 @@ pub struct UiConfig {
     pub reopen_history: bool,
     pub space_pan: bool,
     pub alt_pick: bool,
-    /// Initial eyedropper source, including a choice inherited from SAI Ver.1.
+    /// Initial eyedropper source, including the Ver.1 compatibility setting.
     pub initial_pick_merged: bool,
     /// SAI uses the same two thresholds for marquee and move.
     pub move_distance: u8,
@@ -564,7 +564,7 @@ fn broken_path(path: &Path) -> PathBuf {
 }
 
 impl UiConfig {
-    /// Apply the settings sumi supports from SAI 2's Ver.1 compatibility checkbox.
+    /// Apply the supported Ver.1 compatibility options.
     pub(crate) fn restore_ver1_operations(&mut self) {
         self.spring_tool = true;
         self.spring_min_ms = 250;

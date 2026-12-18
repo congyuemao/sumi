@@ -1,6 +1,6 @@
 //! Grid warp (the SAI 2 Alpha 2026 transform modes "Lattice" and "Mesh",
 //! divisions 2×2…5×5 or custom). The grid's nodes move; points between them
-//! follow the nodes' shifts (checked against live SAI in GrazySAI):
+//! follow the displacements of the nodes (see GrazySAI).
 //! - Lattice — the nodes pull the image softly, the image does not reach the
 //!   node itself: the shift is the sum of the nodes' shifts weighted by a
 //!   quadratic B-spline (at 2×2 the middle moves by ¼ of the middle node's

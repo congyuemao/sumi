@@ -365,22 +365,26 @@ impl Dab {
         if samples.is_empty() {
             return 0.0;
         }
-        let total = |a: f64| {
-            let mut rest = 1.0 - a * samples[0];
-            for s in &samples[1..] {
-                let k = 1.0 - a * s;
-                rest = k * rest * k;
-            }
-            1.0 - rest
-        };
         const H: f64 = 9.5367431640625e-07;
         let mut a = H;
         for _ in 0..30 {
-            let f = total(a) - target;
+            // Evaluate the two nearby opacities in one walk. Each product
+            // keeps its original order and rounding, including both factors
+            // for the samples on either side of the dab center.
+            let a0 = a - H;
+            let mut rest = 1.0 - a * samples[0];
+            let mut rest0 = 1.0 - a0 * samples[0];
+            for s in &samples[1..] {
+                let k = 1.0 - a * s;
+                let k0 = 1.0 - a0 * s;
+                rest = k * rest * k;
+                rest0 = k0 * rest0 * k0;
+            }
+            let f = (1.0 - rest) - target;
             if f >= -H {
                 break;
             }
-            let f0 = total(a - H) - target;
+            let f0 = (1.0 - rest0) - target;
             a += (H / (f - f0)) * -f;
         }
         let mut o = a * self.thin as f64;

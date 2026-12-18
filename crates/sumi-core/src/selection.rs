@@ -354,10 +354,9 @@ impl Mask {
         self.grow_by(1, grow);
     }
 
-    /// Grow or shrink by `n` px, like SAI 2017's "Dilate/Erode Selection"
-    /// (1–25 px): steps alternate a 3×3 square and a cross (the first is the
-    /// square), so corners are cut at 45° (checked against live SAI: a
-    /// rectangle +25 px has its corners cut by 12 px).
+    /// Grow or shrink by `n` pixels. Steps alternate a 3×3 square and a
+    /// cross, starting with the square. The resulting corners are cut at
+    /// 45°. Growing a rectangle by 25 px cuts 12 px off each corner.
     pub fn grow_by(&mut self, n: u32, grow: bool) {
         let Some((x0, y0, x1, y1)) = self.bounds() else {
             return;
@@ -1137,9 +1136,8 @@ pub struct WandOptions {
     /// "Reduce Small Omissions" (SAI 2, 2026-08-31): next to the tips of
     /// tapering lines the fill leaves no light specks: it goes up to 2 px into
     /// semi-transparent pixels (opacity up to 80 %) next to the filled area.
-    /// Checked against live SAI Alpha 2026-10-11: in the transparency-based
-    /// modes the pixels at a stroke's tip and tail are filled, a solid line is
-    /// not.
+    /// In transparency-based modes this fills pixels at the tip and tail
+    /// of a stroke while leaving a solid line intact.
     pub omissions: bool,
     #[serde(default)]
     pub antialias: bool,

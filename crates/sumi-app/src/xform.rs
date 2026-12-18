@@ -38,6 +38,41 @@ pub struct Preview {
 }
 
 impl Preview {
+    /// Replace a displayed preview. Restoring a removed replacement and
+    /// adding a new one both require damage. In the overlap, compare the
+    /// complete inputs before dropping the old tiles. Keep the new touched
+    /// set intact so cancel/commit can restore the entire preview later.
+    pub(crate) fn replace(
+        doc: &Document,
+        current: &mut Option<Self>,
+        next: Option<Self>,
+    ) -> HashSet<TileKey> {
+        let old = std::mem::replace(current, next);
+        let Some(new) = current else {
+            return old.map(|p| p.touched).unwrap_or_default();
+        };
+        let Some(old) = old else {
+            return new.touched.clone();
+        };
+        let mut damage = old.touched;
+        // Water fringe reads neighboring alpha, including other preview-only
+        // tiles that do not exist in the document. Keep their full union.
+        let local = old.layer == new.layer
+            && doc
+                .layer(new.layer)
+                .is_ok_and(|l| l.props.fringe.as_ref().is_none_or(|f| f.strength == 0));
+        for &key in &new.touched {
+            if !damage.insert(key)
+                && local
+                && old.tiles.get(&key) == new.tiles.get(&key)
+                && old.mask.get(&key) == new.mask.get(&key)
+            {
+                damage.remove(&key);
+            }
+        }
+        damage
+    }
+
     /// A preview of whole replacement tiles (`touched`: the keys that
     /// differ from the layer).
     pub fn from_tiles(
@@ -45,11 +80,20 @@ impl Preview {
         tiles: &HashMap<TileKey, Tile>,
         touched: HashSet<TileKey>,
     ) -> Preview {
+        let mut blank = None;
         Preview {
             layer,
             tiles: touched
                 .iter()
-                .map(|&k| (k, tiles.get(&k).cloned().unwrap_or_else(Tile::transparent)))
+                .map(|&k| {
+                    (
+                        k,
+                        tiles
+                            .get(&k)
+                            .cloned()
+                            .unwrap_or_else(|| blank.get_or_insert_with(Tile::transparent).clone()),
+                    )
+                })
                 .collect(),
             mask: HashMap::new(),
             touched,
@@ -58,8 +102,13 @@ impl Preview {
 
     /// Replacement tiles for `touched` (missing ones are transparent).
     pub fn add_tiles(&mut self, mut tiles: Tiles, touched: impl IntoIterator<Item = TileKey>) {
+        // A move can uncover many whole tiles at once. All its missing
+        // replacements can share one transparent copy-on-write buffer.
+        let mut blank = None;
         for k in touched {
-            let t = tiles.remove(&k).unwrap_or_else(Tile::transparent);
+            let t = tiles
+                .remove(&k)
+                .unwrap_or_else(|| blank.get_or_insert_with(Tile::transparent).clone());
             self.tiles.insert(k, t);
             self.touched.insert(k);
         }

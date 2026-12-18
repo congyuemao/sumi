@@ -133,9 +133,7 @@ impl StrokeBuilder {
                     );
                 }
                 let marker = mix.marker.then(|| rgb.map(|c| c as f64 / 255.0));
-                // Watercolor at or below its blur pressure only blurs — it lays
-                // no paint (checked against the live SAI: strokes at 0.5 and 0.3
-                // went from 12.9 and 8.9 to 2.1 and 1.4 levels off).
+                // At or below the configured blur threshold, watercolor only blurs.
                 let only_blur = mix.blur
                     && mix.blend_by_pressure
                     && crate::brush::pressure_curve(batch[0].pressure, mix.blend_sensitivity)
@@ -486,7 +484,7 @@ fn water_blur(
             i += n;
         }
     }
-    scratch.blur.apply(buf, w, &[r1, r2]);
+    scratch.blur.apply(buf, w, &[r1, r2], r1 + r2);
     // The blurred value at a layer pixel: at level 0 the copy pixel itself,
     // above that bilinear between level-pixel centers.
     // Adjacent output rows interpolate the same horizontal pair. Store that
@@ -853,9 +851,9 @@ impl Grid {
     }
 }
 
-/// The Marker lays its dabs weaker than other "Ver1" brushes: a factor
-/// fitted to the live SAI 2017 (recoloring opaque paint at pressure 0.3 /
-/// 0.5 / 0.75 gives 0.66 / 0.84 / 0.954; GrazySAI `docs/16-mixing.md`).
+/// Ver.1 marker dabs use a calibrated strength. Recoloring opaque paint at
+/// pressures 0.3, 0.5 and 0.75 gives 0.66, 0.84 and 0.954 respectively
+/// (GrazySAI `docs/16-mixing.md`).
 const MARKER_DAB_SCALE: f32 = 0.41;
 
 /// Rounds a channel 0..=1 to SAI's 15-bit storage grid. Previously this
@@ -866,7 +864,7 @@ fn q15(v: f64) -> u16 {
     ((v.clamp(0.0, 1.0) * ONE as f64 + 0.5) as u32) as u16
 }
 
-/// The Marker, as in SAI: of two results — "recolor with the brush color
+/// The marker compares two results — "recolor with the brush color
 /// keeping the pixel's opacity" and the usual "move towards the batch
 /// paint" — the more opaque one wins; on a tie, recoloring. So on opaque
 /// paint the Marker lays its pure color and does not drag what it picked up,
@@ -1133,9 +1131,7 @@ mod reference {
                         reference_water_blur(&mut canvas, batch, rows, size, sel, &mut self.dirty);
                     }
                     let marker = mix.marker.then(|| rgb.map(|c| c as f64 / 255.0));
-                    // Watercolor at or below its blur pressure only blurs — it lays
-                    // no paint (checked against the live SAI: strokes at 0.5 and 0.3
-                    // went from 12.9 and 8.9 to 2.1 and 1.4 levels off).
+                    // At or below the configured blur threshold, watercolor only blurs.
                     let only_blur = mix.blur
                         && mix.blend_by_pressure
                         && crate::brush::pressure_curve(batch[0].pressure, mix.blend_sensitivity)

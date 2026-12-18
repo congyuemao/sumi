@@ -1,7 +1,6 @@
-//! 其他 → 设置: SAI 2's settings dialog (1200×900 physical pixels at any
-//! interface scale; the content scales). A page list on the left, the page
-//! on the right, laid out from spec-dialogs.md §4. sumi implements the
-//! supported settings through a draft UiConfig; unsupported options stay greyed.
+//! The settings dialog occupies 1200×900 physical pixels. Its contents
+//! scale with the interface. A page list sits beside the active page.
+//! Changes go into a draft UiConfig. Unsupported options stay greyed out.
 
 use eframe::egui::{self, Color32, Id, Rect, Ui, pos2, vec2};
 

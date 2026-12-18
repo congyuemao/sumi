@@ -241,8 +241,8 @@ pub fn background() -> String {
     pick(&NAMES).into()
 }
 
-/// A tool group imported from SAI Ver.1's settings: 0 normal layer tools,
-/// 1 linework layer tools, 2 shape layer tools.
+/// Imported Ver.1 tool groups use 0 for normal layers, 1 for linework
+/// layers and 2 for shape layers.
 pub fn ver1_tools(kind: usize) -> String {
     const NAMES: [Names; 3] = [
         [

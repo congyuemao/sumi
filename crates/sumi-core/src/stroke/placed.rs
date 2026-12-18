@@ -327,13 +327,27 @@ impl StrokeBuilder {
     /// Lay the queued dabs into the stroke coverage, in order. Returns the
     /// coverage tiles that were hit, each with the area the dabs reached
     /// (tile pixels, inclusive: x0, y0, x1, y1).
-    pub(super) fn flush_dabs(&mut self) -> HashMap<TileKey, Area> {
-        let mut touched: HashMap<TileKey, Area> = HashMap::new();
-        for d in std::mem::take(&mut self.queued) {
+    pub(super) fn flush_dabs(&mut self) -> impl Iterator<Item = (TileKey, Area)> + use<> {
+        // Most input events only touch one tile. Track the first rectangle
+        // inline and only allocate a map when another tile is actually hit.
+        let mut first = None;
+        let mut others = HashMap::new();
+        // Fine strokes often put several consecutive dabs in the same
+        // tile. Keep its coverage here until we cross a tile boundary.
+        // The hard mask is separate and remains readable throughout.
+        let mut active = None;
+        let mut tile = None;
+        for d in self.queued.drain(..) {
             for ty in d.y0.div_euclid(TILE_I32)..=d.y1.div_euclid(TILE_I32) {
                 for tx in d.x0.div_euclid(TILE_I32)..=d.x1.div_euclid(TILE_I32) {
                     let key = (tx, ty);
-                    let mut tile = self.mask.tiles.remove(&key);
+                    if active != Some(key) {
+                        if let (Some(previous), Some(values)) = (active, tile.take()) {
+                            self.mask.tiles.insert(previous, values);
+                        }
+                        tile = self.mask.tiles.remove(&key);
+                        active = Some(key);
+                    }
                     if d.paint_tile(key, &mut tile, &self.hard_mask) {
                         let (bx, by) = (tx * TILE_I32, ty * TILE_I32);
                         let a = [
@@ -342,25 +356,29 @@ impl StrokeBuilder {
                             (d.x1 - bx).min(TILE_I32 - 1) as usize,
                             (d.y1 - by).min(TILE_I32 - 1) as usize,
                         ];
-                        touched
-                            .entry(key)
-                            .and_modify(|t| {
-                                *t = [
-                                    t[0].min(a[0]),
-                                    t[1].min(a[1]),
-                                    t[2].max(a[2]),
-                                    t[3].max(a[3]),
-                                ]
-                            })
-                            .or_insert(a);
-                    }
-                    if let Some(t) = tile {
-                        self.mask.tiles.insert(key, t);
+                        let (first_key, first_area) = first.get_or_insert((key, a));
+                        let area = if *first_key == key {
+                            first_area
+                        } else {
+                            others.entry(key).or_insert(a)
+                        };
+                        area[0] = area[0].min(a[0]);
+                        area[1] = area[1].min(a[1]);
+                        area[2] = area[2].max(a[2]);
+                        area[3] = area[3].max(a[3]);
                     }
                 }
             }
         }
-        touched
+        if let (Some(key), Some(values)) = (active, tile) {
+            self.mask.tiles.insert(key, values);
+        }
+        // Reuse the small queue between input events, but release the
+        // allocation after a long jump or a large symmetry fan-out.
+        if self.queued.capacity() * size_of::<Placed>() > 64 * 1024 {
+            self.queued = Vec::new();
+        }
+        first.into_iter().chain(others)
     }
 }
 
@@ -481,6 +499,46 @@ mod tests {
     }
 
     #[test]
+    fn queued_dabs_revisit_tiles_without_losing_coverage_or_bounds() {
+        let make = || {
+            StrokeBuilder::new(
+                BrushParams {
+                    size: 5.0,
+                    ..ToolKind::Pencil.preset()
+                },
+                520,
+                260,
+            )
+            .unwrap()
+        };
+        let (mut batch, mut single) = (make(), make());
+        for xs in [&[24., 25., 26.][..], &[25., 257., 512., 268., 255., 24.]] {
+            let mut expected = HashMap::<TileKey, Area>::new();
+            for &x in xs {
+                let p = pt(x, if x == 268. { 256. } else { 100. });
+                batch.dab(p);
+                single.dab(p);
+                for (key, a) in single.flush_dabs() {
+                    let prev = expected.entry(key).or_insert(a);
+                    for i in 0..2 {
+                        prev[i] = prev[i].min(a[i]);
+                        prev[i + 2] = prev[i + 2].max(a[i + 2]);
+                    }
+                }
+            }
+            let hits: Vec<_> = batch.flush_dabs().collect();
+            assert_eq!(hits.len(), expected.len());
+            assert_eq!(hits.into_iter().collect::<HashMap<_, _>>(), expected);
+            assert!(batch.mask.tiles == single.mask.tiles);
+            assert!(batch.flush_dabs().next().is_none());
+        }
+        batch.queued.reserve(4096);
+        batch.dab(pt(19., 100.));
+        let _ = batch.flush_dabs();
+        assert_eq!(batch.queued.capacity(), 0);
+    }
+
+    #[test]
     fn round_tile_matches_reference_at_saturation_and_tangents() {
         for size in [16.0, 20.0, 150.0, 500.0, 1000.0] {
             for hardness in [0.0, 0.85, 1.0] {
@@ -540,7 +598,7 @@ mod tests {
             builder
                 .queued
                 .push(Placed::new(p, shape, builder.clip, Some(grain), 1.0).unwrap());
-            builder.flush_dabs();
+            let _ = builder.flush_dabs();
             builder.mask
         };
         let local = render(116.25);

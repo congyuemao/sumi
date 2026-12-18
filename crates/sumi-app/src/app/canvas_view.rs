@@ -184,12 +184,7 @@ impl App {
                         |w| Some(w.translated(f64::from(dx), f64::from(dy))),
                     )
                 });
-                let mut keys: HashSet<TileKey> =
-                    d.preview.take().map(|p| p.touched).unwrap_or_default();
-                if let Some(p) = &p {
-                    keys.extend(p.touched.iter().copied());
-                }
-                d.preview = p;
+                let keys = crate::xform::Preview::replace(doc, &mut d.preview, p);
                 d.shown = d.offset;
                 redraw_preview_tiles(
                     ctx,
@@ -265,12 +260,7 @@ impl App {
                         self.status = format!("⚠ {why}");
                         None
                     });
-                    let mut keys: HashSet<TileKey> =
-                        t.preview.take().map(|p| p.touched).unwrap_or_default();
-                    if let Some(p) = &p {
-                        keys.extend(p.touched.iter().copied());
-                    }
-                    t.preview = p;
+                    let keys = crate::xform::Preview::replace(doc, &mut t.preview, p);
                     t.preview_fast = drag;
                     if !drag && t.worker.as_ref().is_some_and(|w| !w.busy()) {
                         t.still_pending = false;
@@ -305,12 +295,7 @@ impl App {
                         })
                     };
                     t.throttle = th;
-                    let mut keys: HashSet<TileKey> =
-                        t.preview.take().map(|p| p.touched).unwrap_or_default();
-                    if let Some(p) = &p {
-                        keys.extend(p.touched.iter().copied());
-                    }
-                    t.preview = p;
+                    let keys = crate::xform::Preview::replace(doc, &mut t.preview, p);
                     t.dirty = false;
                     t.preview_fast = dragging;
                     redraw_preview_tiles(&mut self.doc.tiles, &mut self.gpu_display, keys);
@@ -730,6 +715,86 @@ mod tests {
     use super::*;
     use crate::xform::{Handle, Preview};
     use sumi_core::tile::Tile;
+
+    #[test]
+    fn consecutive_previews_upload_only_changed_tiles_and_cancel_in_full() {
+        let mut doc = Document::new(1024, 256, None).unwrap();
+        let id = doc.layers[0].id;
+        let paint = Tile::filled([0.2, 0.3, 0.4, 0.5]);
+        let keys = [(0, 0), (1, 0), (2, 0), (3, 0)];
+        for i in 1..12 {
+            let mut layer = sumi_core::Layer::new(id + i, "above");
+            layer.props.opacity = 0.12;
+            layer.tiles.extend(keys.map(|k| (k, paint.clone())));
+            doc.layers.push(layer);
+        }
+        let ctx = egui::Context::default();
+        let mut cpu = TileTextures::default();
+        let mut gpu = crate::gpu_display::GpuDisplay::new(None);
+        let mut current = None;
+        let mut stale = HashSet::new();
+        let frame = |last: u16| {
+            let mut tiles = std::collections::HashMap::from(keys.map(|k| (k, paint.clone())));
+            tiles
+                .get_mut(&(3, 0))
+                .unwrap()
+                .raw_mut()
+                .last_mut()
+                .unwrap()[2] = last;
+            Preview::from_tiles(id, &tiles, keys.into())
+        };
+        for (next, count) in [
+            (Some(frame(10)), 4),
+            (Some(frame(20)), 1),
+            (Some(frame(20)), 0),
+            (None, 4),
+        ] {
+            let damage = Preview::replace(&doc, &mut current, next);
+            assert_eq!(damage.len(), count);
+            redraw_preview_tiles(&ctx, &doc, id, &mut stale, &mut cpu, &mut gpu, damage);
+            let overlay = current.as_ref().map(Preview::as_stroke_preview);
+            assert_eq!(
+                cpu.ensure_whole_fixture(&ctx, &doc, 0, overlay.as_ref()),
+                count
+            );
+            let delta = ctx.tex_manager().write().take_delta();
+            // Count only the canvas textures. egui also uploads its initial
+            // font atlas when the texture manager is first used.
+            let uploads = keys
+                .iter()
+                .filter_map(|k| cpu.texture(k))
+                .filter_map(|tex| delta.set.get(&tex.id()))
+                .map(|updates| updates.len())
+                .sum::<usize>();
+            assert_eq!(uploads, count);
+        }
+    }
+
+    #[test]
+    fn preview_damage_tracks_masks_and_replacements_even_when_pixels_are_shared() {
+        let mut doc = Document::new(1024, 256, None).unwrap();
+        let id = doc.layers[0].id;
+        let blanks = |keys| Preview::from_tiles(id, &Default::default(), keys);
+        let mut current = Some(blanks([(0, 0), (1, 0), (2, 0)].into()));
+        let mut next = blanks([(1, 0), (2, 0), (3, 0)].into());
+        let view = next.as_stroke_preview();
+        assert!(view.tiles[&(1, 0)].shares_pixels(&view.tiles[&(2, 0)]));
+        next.add_mask(Default::default(), [(1, 0)]);
+        assert_eq!(
+            Preview::replace(&doc, &mut current, Some(next)),
+            [(0, 0), (1, 0), (3, 0)].into()
+        );
+        doc.layers[0].props.fringe = Some(sumi_core::layer::Fringe {
+            kind: "watr".into(),
+            width: 2,
+            strength: 100,
+        });
+        let keys: HashSet<_> = [(1, 0), (2, 0), (3, 0)].into();
+        assert_eq!(
+            Preview::replace(&doc, &mut current, Some(blanks(keys.clone()))),
+            keys
+        );
+    }
 
     #[test]
     fn settled_transform_bypasses_auxiliary_view_throttle() {

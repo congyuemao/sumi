@@ -295,23 +295,26 @@ pub fn encode(doc: &Document) -> Result<Vec<u8>> {
 pub(crate) struct Encoded {
     meta: Vec<u8>,
     packed: Vec<Vec<u8>>,
+    /// One index per logical blob. The file still contains every blob, in
+    /// the original order, even when multiple tiles share one pixel buffer.
+    order: Vec<usize>,
 }
 
 impl Encoded {
     /// The snapshot's bytes in file order: magic, metadata length and
     /// metadata, blob count, blob lengths, then the blobs.
     pub(crate) fn write_to(&self, out: &mut impl Write) -> std::io::Result<()> {
-        let mut head = Vec::with_capacity(16 + self.meta.len() + 8 * self.packed.len());
+        let mut head = Vec::with_capacity(16 + self.meta.len() + 8 * self.order.len());
         head.extend(MAGIC);
         head.extend((self.meta.len() as u32).to_le_bytes());
         head.extend(&self.meta);
-        head.extend((self.packed.len() as u32).to_le_bytes());
-        for p in &self.packed {
-            head.extend((p.len() as u64).to_le_bytes());
+        head.extend((self.order.len() as u32).to_le_bytes());
+        for &i in &self.order {
+            head.extend((self.packed[i].len() as u64).to_le_bytes());
         }
         out.write_all(&head)?;
-        for p in &self.packed {
-            out.write_all(p)?;
+        for &i in &self.order {
+            out.write_all(&self.packed[i])?;
         }
         Ok(())
     }
@@ -356,7 +359,23 @@ impl Encoded {
             layers,
         };
         let meta = serde_json::to_vec(&node).map_err(|e| bad(e.to_string()))?;
-        // compress the blobs on all cores
+        // A fill (or a duplicated layer) can share many immutable tiles.
+        // Buffer identities are valid only during this borrow of the document.
+        let mut order = Vec::with_capacity(w.sources.len());
+        let mut pixels = HashMap::new();
+        let mut next = 0;
+        w.sources.retain(|s| {
+            let index = match s {
+                Source::Tile(t) => *pixels.entry(t.pixels_id()).or_insert(next),
+                _ => next,
+            };
+            order.push(index);
+            let unique = index == next;
+            next += usize::from(unique);
+            unique
+        });
+        drop(pixels);
+        // Compress only the distinct sources on all cores.
         let n = w.sources.len();
         let mut packed: Vec<Vec<u8>> = vec![Vec::new(); n];
         let threads = crate::threads().clamp(1, n.max(1));
@@ -370,7 +389,11 @@ impl Encoded {
                 });
             }
         });
-        Ok(Encoded { meta, packed })
+        Ok(Encoded {
+            meta,
+            packed,
+            order,
+        })
     }
 }
 
@@ -424,9 +447,36 @@ impl Reader<'_> {
     }
 
     fn tiles(&self, refs: &[TileRef]) -> Result<HashMap<TileKey, Tile>> {
-        refs.iter()
-            .map(|r| Ok(((r.x, r.y), self.tile(r.blob)?)))
-            .collect()
+        // Solid fills compress to a few KiB. Compare complete deflate streams,
+        // never just hashes. Bound the lookup and skip noisy image payloads.
+        let mut shared: HashMap<&[u8], Tile> = HashMap::new();
+        let mut tiles = HashMap::new();
+        for r in refs {
+            let blob = *self
+                .blobs
+                .get(r.blob)
+                .ok_or_else(|| bad("snapshot: missing blob"))?;
+            let tile = if blob.len() > 16 * 1024 {
+                self.tile(r.blob)?
+            } else if let Some(tile) = shared.get(blob) {
+                // The file limit counts logical pixels even on a cache hit.
+                self.remaining.set(
+                    self.remaining
+                        .get()
+                        .checked_sub(TILE * TILE * 8)
+                        .ok_or_else(|| bad("snapshot: decompressed blob exceeds size limit"))?,
+                );
+                tile.clone()
+            } else {
+                let tile = self.tile(r.blob)?;
+                if shared.len() < 64 {
+                    shared.insert(blob, tile.clone());
+                }
+                tile
+            };
+            tiles.insert((r.x, r.y), tile);
+        }
+        Ok(tiles)
     }
 
     fn mask(&self, refs: &[TileRef]) -> Result<Mask> {
@@ -1016,6 +1066,39 @@ mod tests {
             whole.write_all(&source.bytes()).unwrap();
             assert_eq!(deflate(&source), whole.finish().unwrap());
         }
+    }
+
+    #[test]
+    fn shared_fill_keeps_file_bytes_and_logical_decode_budget() {
+        let mut doc = Document::new(768, 256, None).unwrap();
+        let tile = Tile::filled([0.25, 0.0, 0.5, 1.0]);
+        let mut edit = tile.clone();
+        edit.raw_mut()[20] = [1, 2, 3, 4];
+        doc.layers[0]
+            .tiles
+            .extend([((0, 0), tile.clone()), ((1, 0), edit), ((2, 0), tile)]);
+        let encoded = Encoded::new(&doc, None).unwrap();
+        assert_eq!(encoded.packed.len(), 2);
+        let bytes = encode(&doc).unwrap();
+        // A physically independent tile must serialize identically.
+        let _ = doc.layers[0].tiles.get_mut(&(2, 0)).unwrap().raw_mut();
+        assert_eq!(Encoded::new(&doc, None).unwrap().packed.len(), 3);
+        assert_eq!(bytes, encode(&doc).unwrap());
+        let mut restored = decode(&bytes).unwrap();
+        let tiles = &mut restored.layers[0].tiles;
+        assert_eq!(*tiles, doc.layers[0].tiles);
+        assert!(tiles[&(0, 0)].shares_pixels(&tiles[&(2, 0)]));
+        tiles.get_mut(&(0, 0)).unwrap().raw_mut()[0] = [0; 4];
+        assert_eq!(tiles[&(2, 0)], doc.layers[0].tiles[&(2, 0)]);
+        let reader = Reader {
+            blobs: vec![&encoded.packed[0]],
+            remaining: Cell::new(TILE * TILE * 16 - 1),
+        };
+        let refs = [0, 1].map(|x| TileRef { x, y: 0, blob: 0 });
+        assert!(reader.tiles(&refs).is_err());
+        reader.remaining.set(TILE * TILE * 16);
+        assert_eq!(reader.tiles(&refs).unwrap().len(), 2);
+        assert_eq!(reader.remaining.get(), 0);
     }
 
     #[test]

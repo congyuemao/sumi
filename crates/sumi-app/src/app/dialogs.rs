@@ -1,7 +1,5 @@
-//! The dialogs that sumi already had, laid out like SAI 2's (sizes and
-//! positions from spec-dialogs.md, 100 %): 新建画布 448×282, 图像大小
-//! 418×423, 画布大小 421×420, 扩展选区 / 收缩选区 346×142 / 164, 图层属性
-//! 299×108.
+//! Dialog sizes at 100% scale. 新建画布 uses 448×282 px, 图像大小 418×423,
+//! 画布大小 421×420, 扩展选区 346×142, 收缩选区 346×164 and 图层属性 299×108.
 //! Preset management adapted from GrazySAI's paint-app/src/main.rs
 //! (MIT, 0dece6ff075471c662c1aaf62d67ff750df37fc9; see THIRD-PARTY-NOTICES.md).
 

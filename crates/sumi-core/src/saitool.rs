@@ -664,8 +664,8 @@ mod tests {
 
 // ---- to sumi's brush ----
 
-/// Portable bucket options. Enum mappings are inferred from SAI's panel order;
-/// `sandbag` is approximated by sumi's outline gap closing. The UI also retains AA and ignore-existing.
+/// Portable bucket options. Enum mappings assume panel order.
+/// `sandbag` approximates outline gap closing. The UI retains AA and ignore-existing.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BucketSettings {
     pub tolerance: u8,

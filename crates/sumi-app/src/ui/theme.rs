@@ -1,12 +1,9 @@
-//! SAI 2's colours and sizes, measured from screenshots of SAI 2
-//! (2024-08-14, Chinese build) at 100 % and 150 % interface scale.
+//! Interface colours and dimensions at 100% and 150% scale.
 //!
-//! The whole interface is laid out in physical pixels (egui's
-//! `pixels_per_point` is pinned to 1). SAI does not scale everything
-//! uniformly: text and control heights grow with the interface scale, but
-//! 1-px lines, check boxes, shadows and icon bitmaps keep their size, and
-//! splitter positions are stored in physical pixels. [`Metrics`] carries the
-//! sizes for one scale.
+//! Layout uses physical pixels with egui’s `pixels_per_point` pinned to 1.
+//! Text and control heights scale with the interface. Lines, check boxes,
+//! shadows and icons keep their size. Splitter positions use physical pixels.
+//! [`Metrics`] holds the dimensions for one scale.
 
 use eframe::egui::Color32;
 

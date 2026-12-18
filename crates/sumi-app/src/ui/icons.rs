@@ -1,7 +1,6 @@
-//! Pixel icons, drawn for sumi in SAI 2's style and at SAI's sizes (not
-//! copied from SAI). Each icon is a text pixel map; all of them go into one
-//! texture atlas sampled with nearest filtering. Like SAI's, the bitmaps
-//! do not grow with the interface scale.
+//! Pixel icons drawn for sumi. Each text pixel map goes into one texture
+//! atlas sampled with nearest filtering. The bitmaps keep their physical
+//! size at every interface scale.
 //!
 //! Monochrome icons use `#` (full), `+` (2/3) and `-` (1/3 coverage) and are
 //! tinted when drawn; coloured icons carry their own palette.

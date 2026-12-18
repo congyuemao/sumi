@@ -1,8 +1,8 @@
-//! Brush settings: SAI 2's painting tools and their parameters.
+//! Painting tools and brush parameters.
 //!
 //! The parameter model follows GrazySAI (commit 0dece6f, MIT License,
-//! Copyright (c) 2026 grazyping); see THIRD-PARTY-NOTICES.md. The Basic
-//! raster presets use the settings of SAI 2's factory tools.
+//! Copyright (c) 2026 grazyping). See THIRD-PARTY-NOTICES.md.
+//! The Basic raster presets supply the initial tool settings.
 //!
 //! The painting engine itself is in [`crate::stroke`].
 
@@ -48,9 +48,8 @@ pub enum ToolKind {
     PixelPen,
     /// 二值橡皮擦: erases with binary dabs.
     BinaryEraser,
-    /// 散布: copies of a picture from SAI's `scatter` folder strewn along
-    /// the stroke with random offset, size, angle and color
-    /// (`BrushParams::scatter`).
+    /// 散布 places images from the `scatter` folder along the stroke with
+    /// random offset, size, angle and color (`BrushParams::scatter`).
     Scatter,
     /// 特效笔: each stroke is laid like a layer of its own, with a blend mode
     /// (`BrushParams::blend`) onto the paint already there.
@@ -726,7 +725,7 @@ pub struct BrushSpec {
     /// 0.3/0.3/0.5 and 0.5/0/0.8 respectively. Eraser is 50 px, hard,
     /// with no pressure. Blur and smudge are 50 px with the softest edge
     /// and strengths 1 and 0.9. Effect pen is 50 px, hard, in normal mode.
-    /// Scatter is 50 px and starts with SAI's 星 (star) picture. Binary and
+    /// Scatter starts with a 50 px 星 (star) picture. Binary and
     /// pixel_pen are 1 px; binary_eraser is 50 px.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool: Option<ToolKind>,
@@ -806,9 +805,9 @@ pub struct BrushSpec {
     #[schemars(range(min = 0.0, max = 1.0))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blur_pressure: Option<f32>,
-    /// SAI's 形状 (brush shape): a texture from SAI's `brushfom\blotmap`
-    /// folder eating into the dab edge, e.g. {"name": "渗化", "strength":
-    /// 0.5}. Omitted: plain circle.
+    /// 形状 (brush shape) uses a texture in `brushfom\blotmap` to break up
+    /// the dab edge, e.g. {"name": "渗化", "strength": 0.5}.
+    /// Without a shape the dab is circular.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<BrushShape>,
     /// SAI's 纹理 (brush texture) from the `brushtex` folder, e.g. {"name":
@@ -819,9 +818,9 @@ pub struct BrushSpec {
     /// Shape inversion, ordinary picture stamps, blur width and smudge coloring.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub details: Option<Box<BrushDetails>>,
-    /// Tool "scatter" (散布): the picture (`shape`, a name from SAI's
-    /// scatter folder) and how copies are strewn: scattering, count, size,
-    /// angle and color jitter. Omitted fields take SAI's defaults.
+    /// For "scatter" (散布), `shape` names a picture in the `scatter` folder.
+    /// The remaining settings control scattering, count, size, angle and
+    /// color jitter. Omitted fields use the tool defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scatter: Option<Box<crate::scatter::ScatterParams>>,
     /// Tool "effect_pen" (特效笔): the blend mode its stroke is laid with,

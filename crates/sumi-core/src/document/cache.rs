@@ -98,10 +98,12 @@ type BelowKey = (usize, TileKey, std::ops::Range<usize>);
 /// The whole tile's pixel range.
 const WHOLE: std::ops::Range<usize> = 0..TILE * TILE;
 
-// Each CPU worker renders all strips of one tile before starting another.
-// Cleared at composite_tile_cached entry; independent of the shared stroke cache.
-thread_local! {
-    static REJECTED_LEVELS: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+/// Each CPU worker renders one tile in strips. Resolve the shared "above"
+/// once per level and tile, including misses over budget. No entry survives
+/// into the next tile and no lock or Arc clone is needed on later strips.
+pub(super) struct TileCache<'a> {
+    pub(super) stroke: &'a StrokeCache,
+    above: Vec<std::cell::OnceCell<Option<Above>>>,
 }
 
 #[derive(Default)]
@@ -356,6 +358,14 @@ thread_local! {
 fn make_above(lv: &Level, kept: &[Layer], key: TileKey, plain: &Rcx<'_>) -> Above {
     #[cfg(test)]
     ABOVE_BUILDS.set(ABOVE_BUILDS.get() + 1);
+    // Most of a sparse layer can be empty. Avoid building a full image or
+    // ten-coefficient map just to discover that it is the identity.
+    if !kept
+        .iter()
+        .any(|l| l.props.visible && touches(l, key, plain))
+    {
+        return Above::Nothing;
+    }
     if lv.flat {
         let mut t = vec![[0.0f32; 4]; TILE * TILE];
         in_strips(plain, |span, cx| render_layers(kept, key, &mut t[span], cx));
@@ -544,13 +554,14 @@ fn apply_map(d: &mut Px, m: &Affine) {
 /// reaches the next level through `render_group`), what is above it up to
 /// the kept part, the kept "above".
 pub(super) fn render_level(
-    c: &StrokeCache,
+    tile: &TileCache<'_>,
     level: usize,
     layers: &[Layer],
     key: TileKey,
     backdrop: &mut [Px],
     cx: &Rcx<'_>,
 ) {
+    let c = tile.stroke;
     let lv = &c.levels[level];
     let (a, e) = lv.live;
     let plain = plain(cx);
@@ -575,23 +586,22 @@ pub(super) fn render_level(
     }
     // what is above does not depend on the backdrop: made for the whole
     // tile once, each strip takes its part
-    let whole = Rcx {
-        preview: None,
-        fx: plain.fx,
-        size: plain.size,
-        cache: None,
-        span: WHOLE,
-        fringe: plain.fringe,
-    };
-    if REJECTED_LEVELS.with_borrow(|levels| levels.contains(&level)) {
-        render_layers(kept, key, backdrop, &plain);
-        return;
-    }
-    let above = c.above((level, key), || make_above(lv, kept, key, &whole));
+    let above = tile.above[level].get_or_init(|| {
+        c.above((level, key), || {
+            make_above(
+                lv,
+                kept,
+                key,
+                &Rcx {
+                    span: WHOLE,
+                    ..plain
+                },
+            )
+        })
+    });
     let span = cx.span.clone();
     match above {
         None => {
-            REJECTED_LEVELS.with_borrow_mut(|levels| levels.push(level));
             render_layers(kept, key, backdrop, &plain);
         }
         Some(Above::Nothing) => {}
@@ -706,8 +716,10 @@ impl Document {
         buf.fill(self.paper());
         // in strips, as `composite_tile` (the kept "below"s are per strip)
         let fringe = super::FringeMemo::default();
-        let cache = (!cache.needs_plain(self)).then_some(cache);
-        REJECTED_LEVELS.with_borrow_mut(Vec::clear);
+        let tile = (!cache.needs_plain(self)).then(|| TileCache {
+            stroke: cache,
+            above: vec![std::cell::OnceCell::new(); cache.levels.len()],
+        });
         for start in (0..TILE * TILE).step_by(super::STRIP) {
             let span = start..start + super::STRIP;
             render_group(
@@ -718,7 +730,7 @@ impl Document {
                     preview,
                     fx: self.paper_fx(),
                     size: (self.width as i32, self.height as i32),
-                    cache,
+                    cache: tile.as_ref(),
                     span,
                     fringe: Some(&fringe),
                 },
@@ -744,18 +756,7 @@ impl Document {
                 Some(c) => self.composite_tile_cached(key, preview, c, buf),
                 None => self.composite_tile(key, preview, buf),
             }
-            let mut out = vec![0u8; w * h * 4];
-            for (row, y) in out.chunks_exact_mut(w * 4).zip(0..h) {
-                for (o, p) in row
-                    .as_chunks_mut::<4>()
-                    .0
-                    .iter_mut()
-                    .zip(&buf[y * TILE..y * TILE + w])
-                {
-                    o.copy_from_slice(&premultiplied_u8(*p));
-                }
-            }
-            out
+            super::display::rgba8::<true>(buf, w, h)
         })
     }
 }

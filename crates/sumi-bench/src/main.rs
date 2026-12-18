@@ -381,10 +381,15 @@ fn main() {
                     s.0.apply_prepared(c, prepared).unwrap();
                 },
             );
-            let name = format!("stroke.push.{tool:?}");
+            let push = |(editor, builder): &mut (Editor, StrokeBuilder)| {
+                for &p in &points {
+                    builder.push(&editor.document().layers[0], p).unwrap();
+                }
+                black_box(builder.tiles());
+            };
             b.run(
-                &name,
-                params,
+                &format!("stroke.push.{tool:?}"),
+                params.clone(),
                 npoints as f64,
                 "points/s",
                 || {
@@ -392,13 +397,47 @@ fn main() {
                     let builder = StrokeBuilder::for_document(brush.clone(), e.document()).unwrap();
                     (e, builder)
                 },
-                |s| {
-                    for &p in &points {
-                        s.1.push(&s.0.document().layers[0], p).unwrap();
-                    }
-                    black_box(s.1.tiles());
-                },
+                push,
             );
+            // Blurring a uniform fill can skip the entire convolution.
+            // Exercise the same path over existing pigment and soft edges.
+            if size == 150.0
+                && matches!(
+                    tool,
+                    ToolKind::Blur | ToolKind::Smudge | ToolKind::Watercolor
+                )
+            {
+                b.run(
+                    &format!("stroke.overpaint.{tool:?}"),
+                    params,
+                    npoints as f64,
+                    "points/s",
+                    || {
+                        let mut e = scene(w, h, 1, false);
+                        let layer = e.document().layers[0].id;
+                        e.history_limit = 0;
+                        apply(
+                            &mut e,
+                            Command::Stroke {
+                                layer,
+                                brush: BrushParams {
+                                    size: 80.,
+                                    color: Color([245, 160, 40]),
+                                    ..ToolKind::Airbrush.preset()
+                                },
+                                points: points.clone(),
+                                symmetry: None,
+                                target: Target::Pixels,
+                            },
+                        );
+                        e.history_limit = 200;
+                        let builder =
+                            StrokeBuilder::for_document(brush.clone(), e.document()).unwrap();
+                        (e, builder)
+                    },
+                    push,
+                );
+            }
         }
     }
     // bristle tufts on the mixing brush (the slow case an agent hit): a

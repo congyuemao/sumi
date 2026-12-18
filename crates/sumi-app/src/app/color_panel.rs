@@ -1,10 +1,10 @@
-//! The colour panel as in SAI 2: six toggle buttons (wheel, RGB sliders,
-//! HSV/HSL sliders, mid-colour bars, swatches, scratchpad), then the parts
-//! that are switched on, separated by 1-px lines.
+//! The colour panel has six toggles for the wheel, RGB sliders, HSV/HSL
+//! sliders, mid-colour bars, swatches and scratchpad. Visible sections
+//! are separated by 1-px lines.
 //!
-//! 100 % geometry from SAI: toggles 23×19, 25 apart, 3 px in and down; the
-//! wheel 166 px across with a 17-px hue band and a 90-px square (86 inside).
-//! The other parts were only captured at 150 %; their sizes are that ÷ 1.5.
+//! At 100% scale the toggles are 23×19 px, spaced 25 px apart with a
+//! 3-px margin. The 166-px wheel has a 17-px hue band and a 90-px square
+//! with an 86-px interior.
 //! Swatch actions and set selection adapt GrazySAI, crates/paint-app/src/{sai_ui,main}.rs,
 //! commit 0dece6f (MIT, Copyright (c) 2026 grazyping). See THIRD-PARTY-NOTICES.md.
 

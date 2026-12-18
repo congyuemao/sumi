@@ -1,8 +1,7 @@
-//! sumi's own default assets, generated in code: the same roles and names
-//! as the assets SAI 2 installs (so the factory tools and SAI tools that
-//! name them work without SAI), with sumi's own images. Nothing here comes
-//! from SAI's files; only their overall brightness and contrast were used
-//! as a target, so the factory tools look about as strong as in SAI.
+//! sumi generates its default brush images in code. Compatible asset
+//! names let both factory presets and imported tools resolve their textures
+//! without a separate asset installation. Brightness and contrast are
+//! tuned to keep the strength of each effect consistent.
 //!
 //! The files are written once to a folder of their own (see
 //! [`builtin_root`]) that is always the last asset root: SAI's assets of the

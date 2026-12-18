@@ -107,11 +107,9 @@ impl StrokeBuilder {
             .unwrap_or_default()
     }
 
-    /// Bristle (GrazySAI `bristle_dab`, from SAI 2017): every tuft is its
-    /// own line of hard dabs, offset from the stroke point by (-y, x) times
-    /// the brush radius (times 1.13, matched to the live SAI band width),
-    /// turned with the stroke (the average of the last 16 turns, as SAI
-    /// smooths it).
+    /// Each tuft traces a line of hard dabs (GrazySAI `bristle_dab`).
+    /// Offset the tuft by (-y, x) times 1.13 times the brush radius, then
+    /// rotate it with the average of the last 16 turns.
     pub(super) fn bristle_dab(
         &mut self,
         p: StrokePoint,

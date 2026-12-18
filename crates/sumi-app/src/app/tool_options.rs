@@ -1,9 +1,6 @@
-//! The options of the selection, lasso, wand, move, bucket and picker
-//! tools (and of a transform in progress), laid out like SAI 2's tool panel
-//! (spec-middle.md §4: group titles ending in “:”, 17-px radio circles 20
-//! apart, check boxes, 1-px separators, grey full-width buttons). What SAI
-//! offers and sumi cannot do is greyed out; sumi's own extra options sit
-//! after a separator at the end.
+//! Options for selection, lasso, wand, move, bucket, picker and active transforms.
+//! Groups use 17-px radio buttons at 20-px intervals, check boxes, 1-px
+//! separators and full-width buttons. Unavailable options are greyed out.
 
 use eframe::egui::{Id, Rect, Ui, pos2};
 use sumi_core::gridwarp::GridKind;

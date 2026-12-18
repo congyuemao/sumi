@@ -920,13 +920,7 @@ impl Document {
     ) -> Vec<u8> {
         let (w, h) = self.tile_extent(key);
         self.composite_tile(key, preview, buf);
-        let mut out = Vec::with_capacity(w * h * 4);
-        for y in 0..h {
-            for p in &buf[y * TILE..y * TILE + w] {
-                out.extend_from_slice(&unpremultiply_u8(*p));
-            }
-        }
-        out
+        display::rgba8::<false>(buf, w, h)
     }
 
     /// [`Self::render_tile_rgba8`] for many tiles, on all cores; results in
@@ -1136,7 +1130,8 @@ fn simd_normal_over_matches_the_scalar_one_bit_for_bit() {
 }
 
 /// Run `f` for every tile key on all cores (each thread with its own
-/// `TILE × TILE` scratch buffer); results in the order of `keys`. Threads
+/// `TILE × TILE` scratch buffer, which the caller initializes before use);
+/// results in the order of `keys`. Threads
 /// take the next tile as they finish one, since tiles differ a lot in cost.
 /// Spawning scoped threads per call costs about 0.2–0.3 ms for 4–6 threads
 /// (measured 2026-12), a few percent of a multi-tile refresh, so a
@@ -1149,7 +1144,7 @@ pub(crate) fn par_tiles<T: Send>(
     let config = crate::parallelism::snapshot();
     let threads = config.workers().min(keys.len());
     if threads <= 1 {
-        let mut buf = Scratch::zeroed(TILE * TILE);
+        let mut buf = Scratch::take(TILE * TILE);
         return keys.iter().map(|&k| f(k, &mut buf)).collect();
     }
     let next = AtomicUsize::new(0);
@@ -1159,7 +1154,7 @@ pub(crate) fn par_tiles<T: Send>(
             .map(|_| {
                 let (next, f) = (&next, &f);
                 scope.spawn(move || {
-                    let mut buf = Scratch::zeroed(TILE * TILE);
+                    let mut buf = Scratch::take(TILE * TILE);
                     let mut done = Vec::new();
                     loop {
                         let i = next.fetch_add(1, Ordering::Relaxed);
@@ -1240,7 +1235,7 @@ struct Rcx<'a> {
     /// Canvas size (layer effects repeat the canvas edge outwards).
     size: (i32, i32),
     /// While a stroke is drawn: composites kept around its layer.
-    cache: Option<&'a cache::StrokeCache>,
+    cache: Option<&'a cache::TileCache<'a>>,
     /// The pixels of the tile being composited (row-major indices into
     /// `TILE × TILE`): the whole tile, or one strip of it. Every buffer
     /// and source slice covers just these.
@@ -1445,7 +1440,7 @@ fn layer_source(layer: &Layer, key: TileKey, cx: &Rcx<'_>) -> Option<Scratch> {
 
 /// A layer's effects and paper on its content at `key` (before the mask).
 fn apply_effects(layer: &Layer, key: TileKey, cx: &Rcx<'_>, buf: &mut [Px]) {
-    // the layer effect first, then the paper (GrazySAI docs/25, from SAI)
+    // Apply the layer effect before the paper (GrazySAI docs/25).
     if !layer.is_folder() {
         if let Some(f) = &layer.props.fringe
             && f.strength > 0
@@ -1571,7 +1566,7 @@ fn layer_content(layer: &Layer, key: TileKey, cx: &Rcx<'_>) -> Option<Scratch> {
 /// Composite `layers` (bottom to top) onto `backdrop` (one tile).
 fn render_group(layers: &[Layer], key: TileKey, backdrop: &mut [Px], cx: &Rcx<'_>) {
     if let Some(c) = cx.cache
-        && let Some(level) = c.level_of(layers)
+        && let Some(level) = c.stroke.level_of(layers)
     {
         cache::render_level(c, level, layers, key, backdrop, cx);
         return;
@@ -1705,6 +1700,7 @@ pub fn unpremultiply_u8(p: Px) -> [u8; 4] {
 }
 
 mod cache;
+mod display;
 pub use cache::{MAP_OFFSET, MAP_SCALE, StrokeCache, premultiplied_u8};
 mod program;
 pub use program::{

@@ -1,6 +1,5 @@
-//! The layer panel, drawn like SAI 2's: the 特殊效果 section, blend mode,
-//! opacity bar, the four lock buttons, 创建剪贴蒙版 / 指定为选区样本, then
-//! the layer box with two rows of icon buttons over the layer list.
+//! The layer panel contains 特殊效果, blend mode, opacity, four lock buttons,
+//! 创建剪贴蒙版 and 指定为选区样本, then two rows of buttons above the layer list.
 //!
 //! Geometry at 100 %: rows 4 px
 //! apart; labels 3 px in, controls 55 px in; the list's slots are 42 px tall

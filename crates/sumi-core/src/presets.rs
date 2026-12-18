@@ -1,5 +1,4 @@
-//! The factory tool cells sumi offers (the Ver.1 and Art sets of SAI 2's
-//! tool panel), and the SAI 2 tool settings each one stands for.
+//! Factory tool cells for the Ver.1 and Art sets, with their tool settings.
 
 use std::fmt::Write;
 

@@ -11,9 +11,9 @@
 //! 0dece6ff075471c662c1aaf62d67ff750df37fc9), MIT License, Copyright (c) 2026
 //! grazyping; see THIRD-PARTY-NOTICES.md.
 //!
-//! Layout choices kept from GrazySAI (taken from SAI's own files and its save
-//! routine): in the header 0x24 holds a current layer id, 0x38 holds the
-//! custom background color, and 0x3C holds the layer effect color tag. Every layer's
+//! The layout follows GrazySAI. Header fields 0x24, 0x38 and 0x3C store
+//! the current layer id, custom background color and layer effect color
+//! tag respectively. Every layer’s
 //! area is the whole canvas in 32 px blocks. SAI rejects layers outside the
 //! allowed bounds with an error. Layer ids start at 2, and the order number
 //! in `layr` counts bottom to top from 1. Names and file blocks are padded to

@@ -143,12 +143,7 @@ impl App {
                     }),
                     None => None,
                 };
-                let mut keys: HashSet<TileKey> =
-                    g.preview.take().map(|p| p.touched).unwrap_or_default();
-                if let Some(p) = &p {
-                    keys.extend(p.touched.iter().copied());
-                }
-                g.preview = p;
+                let keys = Preview::replace(doc, &mut g.preview, p);
                 g.shown = cmd;
                 super::canvas_view::redraw_preview_tiles(
                     ctx,

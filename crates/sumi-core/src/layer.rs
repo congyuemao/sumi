@@ -119,7 +119,7 @@ impl Locks {
 /// A layer's paper texture (`.sai2` nested block `ptex`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PaperTexture {
-    /// Texture file name from SAI's `papertex` folder, without `.bmp`.
+    /// Texture name in the `papertex` folder without the `.bmp` extension.
     pub name: String,
     /// 0..=100 %
     pub strength: u16,

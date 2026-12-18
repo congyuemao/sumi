@@ -74,11 +74,9 @@ pub fn batch_limit(softness: f32) -> usize {
     (h * h * 16.0 + 4.0) as usize
 }
 
-/// How many times smaller a batch is in our dabs than the limit in SAI's
-/// nodes. Fitted to the live SAI (`tests/mixing_live.rs`): with the batch
-/// from the code (20) the trail after a stripe faded twice as slowly; with
-/// 20/8 it matched within 1–3 levels. A stroke node in SAI is apparently
-/// not one of our dabs.
+/// Convert the batch limit to dab counts. At the hardest setting a full
+/// batch of 20 dabs leaves a trail that fades too slowly. Dividing by
+/// eight gives the calibrated falloff across a stripe.
 const NODES_PER_BATCH_DIV: usize = 8;
 
 /// Batch limit in our dabs.
@@ -164,8 +162,11 @@ pub(crate) struct BlurScratch {
 }
 
 impl BlurScratch {
-    pub(crate) fn apply(&mut self, buf: &mut [[f64; 4]], w: usize, radii: &[usize]) {
+    /// Only the interior, excluding `margin` pixels on each side, is read
+    /// by the caller. Keep the padding needed for all subsequent passes.
+    pub(crate) fn apply(&mut self, buf: &mut [[f64; 4]], w: usize, radii: &[usize], margin: usize) {
         debug_assert!(w > 0 && !buf.is_empty() && buf.len().is_multiple_of(w));
+        debug_assert!(2 * margin < w.min(buf.len() / w));
         self.sums.resize(w, [0.; 4]);
         self.vertical.resize(w, [0.; 4]);
         let max = radii.iter().copied().max().unwrap_or_default();
@@ -174,19 +175,19 @@ impl BlurScratch {
         if std::is_x86_feature_detected!("avx2") {
             // SAFETY: the runtime feature check permits AVX2. The same loop
             // can process all four channels of a pixel in a single register.
-            return unsafe { self.passes_avx2(buf, radii) };
+            return unsafe { self.passes_avx2(buf, radii, margin) };
         }
-        self.passes(buf, radii);
+        self.passes(buf, radii, margin);
     }
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx2")]
-    unsafe fn passes_avx2(&mut self, buf: &mut [[f64; 4]], radii: &[usize]) {
-        self.passes(buf, radii);
+    unsafe fn passes_avx2(&mut self, buf: &mut [[f64; 4]], radii: &[usize], margin: usize) {
+        self.passes(buf, radii, margin);
     }
 
     #[inline(always)]
-    fn passes(&mut self, buf: &mut [[f64; 4]], radii: &[usize]) {
+    fn passes(&mut self, buf: &mut [[f64; 4]], radii: &[usize], margin: usize) {
         let Self {
             sums,
             vertical,
@@ -194,10 +195,19 @@ impl BlurScratch {
         } = self;
         let w = sums.len();
         let h = buf.len() / w;
+        let mut remaining: usize = radii.iter().sum();
         for &r in radii {
             if r == 0 {
                 continue;
             }
+            // Sliding sums depend on the exact sequence from the top
+            // left, including rounding. The right and bottom tails can
+            // shrink as each pass consumes its part of the halo.
+            remaining -= r;
+            let trim = margin.saturating_sub(remaining);
+            let width = (w - trim + r).min(w);
+            let sums = &mut sums[..width];
+            let vertical = &mut vertical[..width];
             let n = (2 * r + 1) as f64;
             sums.fill([0.0; 4]);
             for k in 0..=2 * r {
@@ -208,14 +218,23 @@ impl BlurScratch {
                     }
                 }
             }
-            for y in 0..h {
+            for y in 0..h - trim {
                 let row = y * w;
                 let slot = y % (r + 1) * w;
-                history[slot..slot + w].copy_from_slice(&buf[row..row + w]);
+                history[slot..slot + width].copy_from_slice(&buf[row..row + width]);
                 let head = (y + r + 1).min(h - 1) * w;
                 let tail = y.saturating_sub(r) % (r + 1) * w;
-                let add = &buf[head..head + w];
-                let sub = &history[tail..tail + w];
+                let add = &buf[head..head + width];
+                let sub = &history[tail..tail + width];
+                // On the last pass the leading rows only advance the sum.
+                if remaining == 0 && y < margin {
+                    for ((sum, a), b) in sums.iter_mut().zip(add).zip(sub) {
+                        for c in 0..4 {
+                            sum[c] += a[c] - b[c];
+                        }
+                    }
+                    continue;
+                }
                 for (((sum, dst), a), b) in
                     sums.iter_mut().zip(vertical.iter_mut()).zip(add).zip(sub)
                 {
@@ -224,7 +243,7 @@ impl BlurScratch {
                         sum[c] += a[c] - b[c];
                     }
                 }
-                blur_line(vertical, &mut buf[row..row + w], r);
+                blur_line(vertical, &mut buf[row..row + w - trim], r);
             }
         }
     }
@@ -332,12 +351,9 @@ impl Mixer {
             out[i] = c + (a * self.brush[i] - c) * blend;
         }
         out[3] = a;
-        // Marker: on transparent pixels the paint lands the more transparent
-        // the lighter the pressure. In the live SAI 2017 the result on an
-        // empty layer is p² at any stroke speed, while recoloring an opaque
-        // pixel reaches 1 − exp(−4.2·p^1.2); hence the paint opacity
-        // p² / (1 − exp(−4.2·p^1.2)). Fitted to measurements, not read from
-        // the code.
+        // The marker targets opacity p² over transparency. Its fitted response
+        // on opaque paint is 1 − exp(−4.2·p^1.2), so divide the target by this
+        // response to obtain the paint opacity.
         if self.params.marker {
             let p = pressure.clamp(0.0, 1.0) as f64;
             let q = 1.0 - (-4.2 * p.powf(1.2)).exp();
@@ -367,6 +383,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cropped_blur_keeps_the_full_pass_rounding() {
+        let mut scratch = BlurScratch::default();
+        for radii in [&[1, 1, 1][..], &[16, 16, 16], &[0, 1], &[3, 4], &[7, 2, 0]] {
+            let halo: usize = radii.iter().sum();
+            for (width, height) in [(1, 1), (37, 2), (3, 53), (101, 65)] {
+                let (w, h) = (width + 2 * halo, height + 2 * halo);
+                let src: Vec<_> = (0..w * h)
+                    .map(|i| std::array::from_fn(|k| ((i * 113 + k * 97) % 941) as f64 / 941.0))
+                    .collect();
+                let mut full = src.clone();
+                scratch.apply(&mut full, w, radii, 0);
+                for margin in [1, halo] {
+                    let mut cropped = src.clone();
+                    let mut portable = src.clone();
+                    scratch.apply(&mut cropped, w, radii, margin);
+                    scratch.passes(&mut portable, radii, margin);
+                    for y in margin..h - margin {
+                        for x in margin..w - margin {
+                            let i = y * w + x;
+                            let want = full[i].map(f64::to_bits);
+                            assert_eq!(cropped[i].map(f64::to_bits), want);
+                            assert_eq!(portable[i].map(f64::to_bits), want);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn reused_blur_passes_match_reference_bits() {
         let mut scratch = BlurScratch::default();
         let mut seed = 0xb685_9d13u32;
@@ -390,8 +436,8 @@ mod tests {
                 box_blur(&mut expected, w, h, r, false);
                 box_blur(&mut expected, w, h, r, true);
             }
-            scratch.apply(&mut actual, w, radii);
-            scratch.passes(&mut portable, radii);
+            scratch.apply(&mut actual, w, radii, 0);
+            scratch.passes(&mut portable, radii, 0);
             for (i, (got, want)) in actual.iter().zip(expected).enumerate() {
                 assert_eq!(portable[i].map(f64::to_bits), want.map(f64::to_bits));
                 assert_eq!(

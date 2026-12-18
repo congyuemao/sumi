@@ -108,10 +108,10 @@ pub enum FigureKind {
     Triangle,
 }
 
-/// A figure in the box `rect` = [x0, y0, x1, y1] as SAI's templates make it
-/// (GrazySAI, from SAI's files): rectangle and triangle are sharp nodes
-/// around the centre, the ellipse four Bézier nodes on its axes with
-/// handles 0.5523 of the half axis. The path's offset is the centre.
+/// Build a figure in `rect` = [x0, y0, x1, y1] using the GrazySAI templates.
+/// Rectangles and triangles have sharp nodes. Ellipses have four Bézier
+/// nodes on their axes with handles 0.5523 times the half axis.
+/// The path offset is the centre.
 pub fn figure_path(kind: FigureKind, rect: [f64; 4], id: u32) -> Path {
     let (cx, cy) = ((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0);
     let (rx, ry) = (
