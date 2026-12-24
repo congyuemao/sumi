@@ -7,9 +7,29 @@
 //! core count, which is why the dialog enables that field only there. Workers
 //! run below normal priority. Workers are spawned per operation, so a change
 //! applies to the next operation.
+//!
+//! # Below normal, but not when somebody waits
+//!
+//! Low priority keeps sumi out of the way of other programs, and of its own
+//! window thread. It has a trap: Windows gives a processor to a lower priority
+//! thread only when no higher one wants it. While another program keeps every
+//! core busy at normal priority (a video export, a compiler), a low priority
+//! worker may not run for minutes, and the window thread that waits for it
+//! stands still just as long, although *it* has normal priority.
+//!
+//! So whoever waits for such a thread does it through this module:
+//! `Worker::join` and the end of `Config::scope` for image workers,
+//! [`Background::hurry`] for the undo writer. Short waits change nothing; a
+//! wait longer than `PATIENCE_MS` raises the threads to normal priority,
+//! where they get their fair share.
+//!
+//! Only a thread that has normal priority itself does this. A filter preview
+//! computes in a low priority thread with workers of its own; raising those
+//! would set them against the workers that redraw the canvas while the slider
+//! is still being dragged, which is what the low priority is there to prevent.
 
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::{cell::Cell, thread};
 
 use serde::{Deserialize, Serialize};
@@ -152,11 +172,17 @@ impl Config {
     /// Assign cores in submission order using the same snapshot that sized the work.
     pub(crate) fn scope<'env, T>(self, run: impl for<'s> FnOnce(&WorkerScope<'s, 'env>) -> T) -> T {
         thread::scope(|scope| {
-            run(&WorkerScope {
+            let workers = WorkerScope {
                 scope,
                 assignment: self.assignment,
                 next: Cell::new(0),
-            })
+                crew: Arc::default(),
+                crowded: urgent() && uptime_ms() < CROWDED_UNTIL.load(Ordering::Relaxed),
+            };
+            let result = run(&workers);
+            // `thread::scope` now waits for workers nobody joined.
+            workers.crew.wait_for_all();
+            result
         })
     }
 }
@@ -165,26 +191,255 @@ pub(crate) struct WorkerScope<'s, 'env> {
     scope: &'s thread::Scope<'s, 'env>,
     assignment: CpuAssignment,
     next: Cell<usize>,
+    crew: Arc<Crew>,
+    /// The machine was crowded a moment ago and an urgent thread waits: start
+    /// the workers at normal priority.
+    crowded: bool,
 }
 
 impl<'s> WorkerScope<'s, '_> {
     pub(crate) fn spawn<T: Send + 's>(
         &self,
         work: impl FnOnce() -> T + Send + 's,
-    ) -> thread::ScopedJoinHandle<'s, T> {
+    ) -> Worker<'s, T> {
         let index = self.next.get();
         self.next.set(index + 1);
-        let mode = self.assignment;
-        self.scope.spawn(move || {
-            place_worker(index, mode);
+        let (mode, crowded) = (self.assignment, self.crowded);
+        let itself = Background::default();
+        self.crew.add(itself.clone());
+        let thread = itself.clone();
+        let handle = self.scope.spawn(move || {
+            place_worker(index, mode, &thread, !crowded);
             work()
-        })
+        });
+        Worker {
+            handle,
+            itself,
+            crew: Arc::clone(&self.crew),
+        }
+    }
+}
+
+/// A running image worker.
+pub(crate) struct Worker<'s, T> {
+    handle: thread::ScopedJoinHandle<'s, T>,
+    itself: Background,
+    crew: Arc<Crew>,
+}
+
+impl<T> Worker<'_, T> {
+    /// Wait for the worker's result, hurrying all workers of the operation if
+    /// it takes long: they often share one list of tiles, and the others are
+    /// waited for next anyway.
+    pub(crate) fn join(self) -> thread::Result<T> {
+        self.crew.wait_for(&self.itself);
+        self.handle.join()
+    }
+}
+
+/// How long to wait for a low priority thread before raising it. Longer than
+/// a worker that does get the processor needs to start and finish a small
+/// job, shorter than what a hand on the pen would notice.
+#[cfg(windows)]
+const PATIENCE_MS: u32 = 12;
+
+/// How long image workers keep normal priority after some had to be raised.
+/// Then the lower one is tried again, since the other program may be done.
+#[cfg(windows)]
+const CROWDED_MS: u64 = 1000;
+
+/// Whether the calling thread has normal priority or more, so that somebody
+/// may be waiting for what it does.
+#[cfg(windows)]
+fn urgent() -> bool {
+    // SAFETY: the pseudo-handle names the calling thread.
+    unsafe { win::GetThreadPriority(win::GetCurrentThread()) >= 0 }
+}
+
+#[cfg(not(windows))]
+fn urgent() -> bool {
+    false
+}
+
+/// The end of that time, on the [`uptime_ms`] clock.
+static CROWDED_UNTIL: AtomicU64 = AtomicU64::new(0);
+
+/// Milliseconds since this was first called.
+fn uptime_ms() -> u64 {
+    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
+}
+
+/// The workers of one parallel operation.
+#[derive(Default)]
+struct Crew(Mutex<Vec<Background>>);
+
+impl Crew {
+    fn members(&self) -> Vec<Background> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn add(&self, worker: Background) {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(worker);
+    }
+
+    fn wait_for_all(&self) {
+        for worker in self.members() {
+            self.wait_for(&worker);
+        }
+    }
+
+    /// Return when `worker` has ended (or cannot be watched).
+    fn wait_for(&self, worker: &Background) {
+        #[cfg(windows)]
+        {
+            if worker.ended_within(PATIENCE_MS) {
+                return;
+            }
+            if !urgent() {
+                // Nobody important waits here (see the module header). Look
+                // again now and then: this thread may be a worker that is
+                // raised itself meanwhile, and then its helpers must follow.
+                while !urgent() {
+                    if worker.ended_within(20) {
+                        return;
+                    }
+                }
+            }
+            // The next operation would meet the same crowd: let it start at
+            // normal priority instead of losing its patience first. While a
+            // stroke is drawn that is once per frame.
+            CROWDED_UNTIL.store(uptime_ms() + CROWDED_MS, Ordering::Relaxed);
+            // Repeated, because a worker may lower its own priority just after
+            // it was raised here (it was only getting started).
+            loop {
+                self.members().iter().for_each(Background::raise);
+                if worker.ended_within(100) {
+                    return;
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = worker;
+    }
+}
+
+/// A thread that runs below normal priority, as seen by the threads that may
+/// have to wait for it. Create one, give a clone to the thread, and let the
+/// thread call [`Background::enter`] first.
+#[derive(Clone, Default)]
+pub struct Background(Arc<Seat>);
+
+#[derive(Default)]
+struct Seat {
+    state: Mutex<State>,
+    known: Condvar,
+    /// How many [`Hurry`] guards are alive.
+    hurrying: AtomicUsize,
+}
+
+#[derive(Default)]
+enum State {
+    /// The thread has not come to [`Background::enter`] yet. It still has
+    /// normal priority, so it will soon.
+    #[default]
+    Starting,
+    #[cfg(windows)]
+    Running(std::os::windows::io::OwnedHandle),
+    /// It cannot be raised, so it was not lowered either.
+    Unknown,
+}
+
+impl Background {
+    /// Lower the calling thread's priority, leaving a handle with which a
+    /// waiting thread can raise it again.
+    pub fn enter(&self) {
+        self.enter_as(true);
+    }
+
+    /// [`Self::enter`]; without `lower` only the handle is left.
+    fn enter_as(&self, lower: bool) {
+        #[cfg(windows)]
+        let state = win::current_thread().map_or(State::Unknown, State::Running);
+        #[cfg(not(windows))]
+        let state = {
+            let _ = lower;
+            State::Unknown
+        };
+        #[cfg(windows)]
+        let lower = lower && matches!(state, State::Running(_));
+        // The handle first, then the lower priority: the other way round, this
+        // thread could lose the processor while holding the lock that the
+        // waiting thread needs to help it.
+        *self.0.state.lock().unwrap_or_else(|e| e.into_inner()) = state;
+        self.0.known.notify_all();
+        #[cfg(windows)]
+        if lower && self.0.hurrying.load(Ordering::SeqCst) == 0 {
+            enter_background();
+        }
+    }
+
+    /// Give the thread normal priority until the guard is dropped, for a wait
+    /// that is certain to depend on it.
+    pub fn hurry(&self) -> Hurry<'_> {
+        self.0.hurrying.fetch_add(1, Ordering::SeqCst);
+        self.raise();
+        Hurry(self)
+    }
+
+    fn set_priority(&self, priority: i32) {
+        #[cfg(windows)]
+        if let State::Running(handle) = &*self.0.state.lock().unwrap_or_else(|e| e.into_inner()) {
+            win::set_priority(handle, priority);
+        }
+        #[cfg(not(windows))]
+        let _ = priority;
+    }
+
+    fn raise(&self) {
+        self.set_priority(0); // THREAD_PRIORITY_NORMAL
+    }
+
+    /// Wait until the thread has ended, at most `ms` after it has started.
+    /// Also true when that cannot be observed.
+    #[cfg(windows)]
+    fn ended_within(&self, ms: u32) -> bool {
+        use std::os::windows::io::AsRawHandle;
+        let mut state = self.0.state.lock().unwrap_or_else(|e| e.into_inner());
+        while matches!(*state, State::Starting) {
+            state = (self.0.known.wait(state)).unwrap_or_else(|e| e.into_inner());
+        }
+        let handle = match &*state {
+            State::Running(handle) => handle.as_raw_handle(),
+            _ => return true,
+        };
+        // The lock need not be held: the handle stays open as long as `self`,
+        // because `Running` is never replaced.
+        drop(state);
+        win::wait(handle, ms)
+    }
+}
+
+/// See [`Background::hurry`].
+pub struct Hurry<'a>(&'a Background);
+
+impl Drop for Hurry<'_> {
+    fn drop(&mut self) {
+        if self.0.0.hurrying.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.0.set_priority(-1); // THREAD_PRIORITY_BELOW_NORMAL
+        }
     }
 }
 
 /// Called first thing on worker thread `index` of a parallel operation.
 pub fn enter_worker(index: usize) {
-    place_worker(index, assignment());
+    place_worker(index, assignment(), &Background::default(), true);
 }
 
 /// Set the background coordinator and history writer priority. Only
@@ -197,8 +452,8 @@ pub fn enter_background() {
     }
 }
 
-fn place_worker(index: usize, mode: CpuAssignment) {
-    enter_background();
+fn place_worker(index: usize, mode: CpuAssignment, itself: &Background, lower: bool) {
+    itself.enter_as(lower);
     let place = topology()
         .get(index)
         .map_or(Placement::System, |&core| placement(mode, core));
@@ -295,6 +550,7 @@ fn cores_from(process: u64, core_masks: impl Iterator<Item = u64>) -> Vec<Core> 
 #[allow(non_snake_case)]
 mod win {
     use std::ffi::c_void;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
     pub const RELATION_PROCESSOR_CORE: u32 = 0;
     pub const THREAD_PRIORITY_BELOW_NORMAL: i32 = -1;
@@ -321,6 +577,53 @@ mod win {
         pub fn SetThreadIdealProcessor(thread: *mut c_void, ideal: u32) -> u32;
         pub fn SetThreadPriority(thread: *mut c_void, priority: i32) -> i32;
         pub fn GetThreadPriority(thread: *mut c_void) -> i32;
+        fn DuplicateHandle(
+            source_process: *mut c_void,
+            source: *mut c_void,
+            target_process: *mut c_void,
+            target: *mut *mut c_void,
+            access: u32,
+            inherit: i32,
+            options: u32,
+        ) -> i32;
+        fn WaitForSingleObject(handle: *mut c_void, ms: u32) -> u32;
+    }
+
+    /// A real handle to the calling thread (`GetCurrentThread` gives a
+    /// constant that means "whoever uses it").
+    pub fn current_thread() -> Option<OwnedHandle> {
+        const DUPLICATE_SAME_ACCESS: u32 = 2;
+        let mut handle = std::ptr::null_mut();
+        // SAFETY: pseudo-handles of this process and thread, and a valid
+        // out-pointer. On success the new handle belongs to us alone.
+        unsafe {
+            let process = GetCurrentProcess();
+            let ok = DuplicateHandle(
+                process,
+                GetCurrentThread(),
+                process,
+                &mut handle,
+                0,
+                0,
+                DUPLICATE_SAME_ACCESS,
+            );
+            (ok != 0).then(|| OwnedHandle::from_raw_handle(handle))
+        }
+    }
+
+    pub fn set_priority(thread: &OwnedHandle, priority: i32) {
+        // SAFETY: the handle is open for as long as it is borrowed. A thread
+        // that has ended meanwhile makes the call fail, which is fine.
+        unsafe { SetThreadPriority(thread.as_raw_handle(), priority) };
+    }
+
+    /// Whether the thread has ended, waiting for it at most `ms`. The caller
+    /// keeps the handle open. An error counts as ended: the caller then goes
+    /// on to the ordinary join, which waits without help.
+    pub fn wait(thread: *mut c_void, ms: u32) -> bool {
+        const WAIT_TIMEOUT: u32 = 258;
+        // SAFETY: an open thread handle, per the contract above.
+        unsafe { WaitForSingleObject(thread, ms) != WAIT_TIMEOUT }
     }
 }
 
@@ -393,7 +696,9 @@ fn placement_applies() -> bool {
                 let mut system = 0;
                 win::GetProcessAffinityMask(win::GetCurrentProcess(), &mut process, &mut system);
                 let mask = win::SetThreadAffinityMask(thread, process);
-                priority == win::THREAD_PRIORITY_BELOW_NORMAL
+                // On a busy machine the waiting side may have raised this
+                // worker already (see the module header).
+                matches!(priority, win::THREAD_PRIORITY_BELOW_NORMAL | 0)
                     && match placement(mode, core) {
                         Placement::Affinity(expected) => mask as u64 == expected,
                         Placement::Ideal(expected) => ideal == expected && mask == process,
@@ -495,6 +800,95 @@ mod tests {
     }
 
     static SETTINGS_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Wait until the calling thread has normal priority (which only another
+    /// thread can give it here); false when that does not happen.
+    #[cfg(windows)]
+    fn raised_by_somebody() -> bool {
+        let start = std::time::Instant::now();
+        while start.elapsed() < std::time::Duration::from_secs(20) {
+            // SAFETY: the pseudo-handle names the calling thread.
+            if unsafe { win::GetThreadPriority(win::GetCurrentThread()) } == 0 {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        false
+    }
+
+    /// While other programs keep every core busy at normal priority, a lower
+    /// one may not run at all, and with it whoever waits for it. Each worker
+    /// here ends only once it was raised, so without help this fails.
+    #[test]
+    #[cfg(windows)]
+    fn a_worker_somebody_waits_for_is_raised_to_normal_priority() {
+        let joined = snapshot().scope(|scope| {
+            let workers: Vec<_> = (0..2).map(|_| scope.spawn(raised_by_somebody)).collect();
+            workers.into_iter().all(|w| w.join().unwrap())
+        });
+        assert!(joined, "join() did not raise the workers");
+        // workers nobody joins are waited for at the end of the scope
+        let raised = AtomicUsize::new(0);
+        snapshot().scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| raised.fetch_add(raised_by_somebody().into(), Ordering::SeqCst));
+            }
+        });
+        assert_eq!(raised.into_inner(), 2);
+    }
+
+    /// A background computation (a filter preview) keeps its helpers low: they
+    /// must not compete with the workers that redraw the canvas meanwhile.
+    #[test]
+    #[cfg(windows)]
+    fn a_background_thread_does_not_raise_its_workers() {
+        let low = || {
+            // Longer than any patience, so a raise would have happened.
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            // SAFETY: the pseudo-handle names the calling thread.
+            unsafe { win::GetThreadPriority(win::GetCurrentThread()) }
+        };
+        let priorities: Vec<_> = std::thread::spawn(move || {
+            enter_background();
+            snapshot().scope(|scope| {
+                let workers: Vec<_> = (0..2).map(|_| scope.spawn(low)).collect();
+                workers.into_iter().map(|w| w.join().unwrap()).collect()
+            })
+        })
+        .join()
+        .unwrap();
+        assert_eq!(priorities, [win::THREAD_PRIORITY_BELOW_NORMAL; 2]);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn hurrying_a_background_thread_lasts_as_long_as_the_wait() {
+        let background = Background::default();
+        let itself = background.clone();
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let (tell, priority) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            itself.enter();
+            while wait.recv().is_ok() {
+                // SAFETY: the pseudo-handle names the calling thread.
+                tell.send(unsafe { win::GetThreadPriority(win::GetCurrentThread()) })
+                    .unwrap();
+            }
+        });
+        let ask = || {
+            go.send(()).unwrap();
+            priority.recv().unwrap()
+        };
+        assert_eq!(ask(), win::THREAD_PRIORITY_BELOW_NORMAL);
+        let outer = background.hurry();
+        assert_eq!(ask(), 0);
+        drop(background.hurry());
+        assert_eq!(ask(), 0, "another wait is still going on");
+        drop(outer);
+        assert_eq!(ask(), win::THREAD_PRIORITY_BELOW_NORMAL);
+        drop(go);
+        thread.join().unwrap();
+    }
 
     #[test]
     fn switching_assignment_preserves_in_flight_worker_configuration() {

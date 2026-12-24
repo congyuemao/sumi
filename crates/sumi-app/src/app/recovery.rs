@@ -300,6 +300,28 @@ fn session_row(sess: &SessionInfo) -> String {
     row
 }
 
+/// The recovery session a document was replayed from, for recording to go on
+/// in it.
+pub(super) struct Replayed {
+    dir: PathBuf,
+    /// What the journal was before the replay; `None` when it must not be
+    /// continued because the document does not hold all of it.
+    stamp: Option<history::Stamp>,
+}
+
+impl Replayed {
+    /// Call this before replaying `dir`. Nobody holds the session's lock while
+    /// it is replayed, so another sumi can continue it in that time. Recording
+    /// on after lines this document never saw would mix two pictures; the
+    /// stamp shows it.
+    fn before(dir: &Path) -> Self {
+        Self {
+            dir: dir.to_path_buf(),
+            stamp: history::Stamp::of(dir).ok(),
+        }
+    }
+}
+
 impl App {
     pub(super) fn report_spill_warning(&mut self) {
         if let Some(error) = self.doc.editor.take_spill_warning() {
@@ -347,9 +369,9 @@ impl App {
         self.start_session(None);
         // Like SAI, only crashes since the previous start are offered here;
         // older ones stay in 恢复文件 (crashed sessions are never cleaned up).
-        let crashed: Vec<SessionInfo> = history::list(&self.history_root)
+        let crashed: Vec<SessionInfo> = history::crashed_since(&self.history_root, since)
             .into_iter()
-            .filter(|s| s.crashed && recoverable(s) && s.updated >= since)
+            .filter(recoverable)
             .collect();
         if !crashed.is_empty() && self.selftest.is_none() {
             self.recover = Some(RecoverDialog {
@@ -362,8 +384,9 @@ impl App {
         }
     }
 
-    /// Begin a new journal for the current document (or continue `resume`).
-    pub(super) fn start_session(&mut self, resume: Option<&Path>) {
+    /// Begin a new journal for the current document (or go on with the one it
+    /// was replayed from).
+    pub(super) fn start_session(&mut self, resume: Option<&Replayed>) {
         self.close_session();
         self.doc
             .editor
@@ -371,6 +394,7 @@ impl App {
         self.doc.session_record = self.ui_cfg.keep_history
             && (self.doc.file.is_some() || self.ui_cfg.keep_unsaved_history);
         let resume = resume.filter(|_| self.doc.session_record);
+        self.doc.record_problem = None;
         let fresh = |app: &Self| {
             Session::start(
                 &app.history_root,
@@ -378,10 +402,19 @@ impl App {
                 app.doc.file.as_deref(),
             )
         };
+        let continued = |replayed: &Replayed| match &replayed.stamp {
+            Some(stamp) => Session::resume_unchanged(&replayed.dir, stamp),
+            None => Err(sumi_format::Error::Unsupported(
+                "not all of the journal could be replayed".into(),
+            )),
+        };
         let started = match resume {
-            Some(dir) => Session::resume(dir).or_else(|e| {
+            Some(replayed) => continued(replayed).or_else(|e| {
                 // A damaged journal is never continued (its lines after the
-                // damage are the only copy): record the recovered canvas anew.
+                // damage are the only copy), nor one that another sumi went on
+                // with meanwhile: record the recovered canvas anew. `retire`
+                // leaves a session alone that somebody is using.
+                let dir = &replayed.dir;
                 eprintln!(
                     "recording anew instead of continuing {}: {e}",
                     dir.display()
@@ -414,10 +447,10 @@ impl App {
             }
             Err(e) => {
                 self.doc.session = None;
-                self.status = trf(
+                self.not_recorded(trf(
                     "⚠ 无法记录恢复信息：{error}",
                     &[("error", &crate::i18n::error_text(&e))],
-                );
+                ));
             }
         }
     }
@@ -427,6 +460,22 @@ impl App {
         self.doc.session.as_ref().map(|s| s.dir().to_path_buf())
     }
 
+    /// The document is not recorded: say so now, and again with the messages
+    /// that would hide it ([`Self::opened`]).
+    fn not_recorded(&mut self, problem: String) {
+        eprintln!("{problem}");
+        self.status.clone_from(&problem);
+        self.doc.record_problem = Some(problem);
+    }
+
+    /// Show `text` about the document just opened, saved or recovered. When
+    /// its recording could not start, that is said in the same line: the
+    /// next message would otherwise hide the only warning there is.
+    pub(super) fn opened(&mut self, text: String) {
+        self.status =
+            super::join_notes([text, self.doc.record_problem.clone().unwrap_or_default()]);
+    }
+
     /// Note a change in the journal.
     pub(super) fn journal(&mut self, e: Entry) {
         if let Some(warning) = self.doc.journal(e) {
@@ -434,9 +483,17 @@ impl App {
         }
     }
 
+    /// The document was saved to `path`, its file from now on.
     pub(super) fn journal_saved(&mut self, path: &Path) {
-        if !self.doc.session_record {
+        if !self.ui_cfg.keep_history {
             return;
+        }
+        // A canvas without a file may not have been recorded (keeping
+        // unsaved canvases can be turned off), and recording may have
+        // stopped with an error. The saved file is a new chance and, with
+        // the document on screen as the base, a clean beginning.
+        if !self.doc.session_record || self.doc.session.is_none() {
+            self.start_session(None);
         }
         if let Some(s) = self.doc.session.as_mut()
             && let Err(e) = s.saved(path)
@@ -444,15 +501,17 @@ impl App {
             // Without the save in the journal, cleanup would take the
             // session for unsaved work. Like any journal error, stop it.
             self.doc.session = None;
-            self.status = trf(
+            self.not_recorded(trf(
                 "⚠ 写入恢复记录失败：{error}",
                 &[("error", &crate::i18n::error_text(&e))],
-            );
+            ));
         }
     }
 
     /// Warn when the base snapshot of the session could not be written:
-    /// the session can then never be recovered.
+    /// the session can then never be recovered, so it ends here and the next
+    /// save tries again. (Its journal would grow in a folder that no list of
+    /// recoverable sessions shows.)
     fn report_session_write_error(&mut self) {
         let Some(e) = self
             .doc
@@ -463,11 +522,13 @@ impl App {
             return;
         };
         if self.doc.session_record {
-            self.status = trf(
+            if let Some(session) = self.doc.session.take() {
+                session.close();
+            }
+            self.not_recorded(trf(
                 "⚠ 写入恢复记录失败：{error}",
                 &[("error", &crate::i18n::error_text(&e))],
-            );
-            eprintln!("{}", self.status);
+            ));
         }
     }
 
@@ -490,7 +551,7 @@ impl App {
 
     /// Make `ed` the document and history (a new, opened or recovered
     /// document), recording it from here on.
-    pub(super) fn install(&mut self, ed: Editor, file: Option<PathBuf>, resume: Option<&Path>) {
+    pub(super) fn install(&mut self, ed: Editor, file: Option<PathBuf>, resume: Option<&Replayed>) {
         self.push_doc(ed);
         self.doc.file = file;
         self.start_session(resume);
@@ -503,13 +564,14 @@ impl App {
         if self.ui_cfg.reopen_history
             && let Some((info, n, mode)) = history::find_saved_for_reopen(&self.history_root, path)
             && n <= MAX_REOPEN_REPLAY
+            && let replayed = Replayed::before(&info.dir)
             && let Ok(ed) = history::replay(&info.dir, mode)
             // Old writers numbered the file independently of its journal.
             // Only attach history whose layer handles match the actual file.
             && ed.document().walk().iter().map(|l| l.id).eq(doc.walk().iter().map(|l| l.id))
         {
             let steps = ed.undo_label().map_or(0, |_| n);
-            let resume = (mode == Replay::Full).then_some(info.dir.as_path());
+            let resume = (mode == Replay::Full).then_some(&replayed);
             self.install(ed, Some(path.to_path_buf()), resume);
             return Some(steps);
         }
@@ -534,16 +596,41 @@ impl App {
     /// Replay a kept session and make it the document (unsaved).
     pub(super) fn recover_now(&mut self, dir: PathBuf, full: bool) {
         let how = if full { Replay::Full } else { Replay::Fast };
-        let file = history::list(&self.history_root)
-            .into_iter()
-            .find(|s| s.dir == dir)
-            .and_then(|s| s.file);
-        match history::replay(&dir, how) {
+        let info = history::session_info(&self.history_root, &dir);
+        let damaged = info.as_ref().is_some_and(|s| s.damaged.is_some());
+        let file = info
+            .and_then(|s| s.file)
+            // Records made before 1.1.3 can name an imported PSD here.
+            .filter(|file| !super::documents::exchange_format(file));
+        let mut replayed = Replayed::before(&dir);
+        let mut missing = None;
+        let result = if damaged {
+            Err(None)
+        } else {
+            history::replay(&dir, how).map_err(Some)
+        };
+        // When the end of the journal cannot be reached, the furthest state
+        // that can be is worth far more to the user than the error.
+        let result = result.or_else(|error| match history::recover(&dir, |_| {}) {
+            Ok(r) => {
+                replayed.stamp = None;
+                missing = r.stopped;
+                Ok(r.editor)
+            }
+            Err(e) => Err(error.unwrap_or(e)),
+        });
+        match result {
             Ok(ed) => {
-                self.install(ed, file, Some(&dir));
+                self.install(ed, file, Some(&replayed));
                 // a recovered document is not saved anywhere yet
-                self.doc.saved_state = u64::MAX;
-                self.status = tr("已恢复。请尽快保存。").into();
+                self.doc.saved_state = super::docs::NEVER_SAVED;
+                self.opened(match missing {
+                    None => tr("已恢复。请尽快保存。").into(),
+                    Some(error) => trf(
+                        "⚠ 已恢复到能够读取的最后一步，之后的步骤无法恢复：{error}。请尽快保存。",
+                        &[("error", &crate::i18n::error_text(&error))],
+                    ),
+                });
             }
             Err(e) => {
                 self.status = trf(

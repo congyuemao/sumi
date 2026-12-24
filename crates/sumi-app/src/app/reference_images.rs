@@ -474,6 +474,9 @@ impl App {
                     self.next_reference_image += 1;
                     self.reference_images.push(reference);
                 }
+                // Only in the log: moving or deleting a reference picture is
+                // everyday housekeeping, not something to warn about at the
+                // next start (the self-test holds this to be so).
                 Err(e) => eprintln!(
                     "sumi: cannot reopen reference {}: {e}",
                     config.path.display()

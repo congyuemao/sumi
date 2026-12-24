@@ -12,8 +12,12 @@ pub struct View {
     pub size: (u32, u32),
     /// Canvas area shown, [x0, y0, x1, y1] (x1/y1 exclusive).
     pub region: [u32; 4],
-    /// Image pixels per canvas pixel.
+    /// Image pixels per canvas pixel along the longer side.
     pub scale: f64,
+    /// The same, exactly, across and down. Both sides are rounded to whole
+    /// image pixels, at least one, so on a narrow strip the two can be very
+    /// different: only this pair maps image positions back to the canvas.
+    pub scales: [f64; 2],
     /// Grid spacing actually drawn, in canvas pixels.
     pub grid: Option<u32>,
 }
@@ -23,6 +27,19 @@ impl View {
         self.png = io::encode_png(pixels, self.size.0, self.size.1).map_err(|e| e.to_string())?;
         Ok(self)
     }
+}
+
+/// Image pixels per canvas pixel across and down (see [`View::scales`]).
+pub fn axis_scales(image: (u32, u32), area: (u32, u32)) -> [f64; 2] {
+    [
+        f64::from(image.0) / f64::from(area.0),
+        f64::from(image.1) / f64::from(area.1),
+    ]
+}
+
+/// The scale of the longer side, the one least changed by rounding.
+pub fn long_scale(image: (u32, u32), area: (u32, u32)) -> f64 {
+    axis_scales(image, area)[usize::from(area.1 > area.0)]
 }
 
 /// Largest nearest-neighbour zoom applied to a small region.
@@ -122,14 +139,14 @@ fn finish_image(
     [x0, y0, x1, y1]: [u32; 4],
     grid: Option<u32>,
 ) -> (Vec<u8>, View) {
-    let scale = f64::from(pw) / f64::from(x1 - x0);
+    let scales = axis_scales((pw, ph), (x1 - x0, y1 - y0));
 
     let grid = grid.map(|step| {
         let mut step = step.max(1);
-        while f64::from(step) * scale < MIN_GRID_GAP {
+        while f64::from(step) * scales[0].min(scales[1]) < MIN_GRID_GAP {
             step *= 2;
         }
-        draw_grid(&mut img, pw, ph, [x0, y0], scale, step);
+        draw_grid(&mut img, pw, ph, [x0, y0], scales, step);
         step
     });
 
@@ -137,7 +154,8 @@ fn finish_image(
         png: Vec::new(),
         size: (pw, ph),
         region: [x0, y0, x1, y1],
-        scale,
+        scale: long_scale((pw, ph), (x1 - x0, y1 - y0)),
+        scales,
         grid,
     };
     (img, view)
@@ -176,16 +194,16 @@ fn blend(img: &mut [u8], w: u32, x: u32, y: u32, rgb: [u8; 3], a: f32) {
     img[o + 3] = (out_a * 255.0).round() as u8;
 }
 
-fn draw_grid(img: &mut [u8], w: u32, h: u32, origin: [u32; 2], scale: f64, step: u32) {
-    let to_img = |canvas: u32, o: u32| (f64::from(canvas - o) * scale).round() as u32;
+fn draw_grid(img: &mut [u8], w: u32, h: u32, origin: [u32; 2], [sx, sy]: [f64; 2], step: u32) {
+    let to_img = |canvas: u32, o: u32, scale: f64| (f64::from(canvas - o) * scale).round() as u32;
     let first = |o: u32| o.div_ceil(step) * step;
-    let end_x = origin[0] + (f64::from(w) / scale).ceil() as u32;
-    let end_y = origin[1] + (f64::from(h) / scale).ceil() as u32;
+    let end_x = origin[0] + (f64::from(w) / sx).ceil() as u32;
+    let end_y = origin[1] + (f64::from(h) / sy).ceil() as u32;
 
     let xs: Vec<u32> = (first(origin[0])..end_x).step_by(step as usize).collect();
     let ys: Vec<u32> = (first(origin[1])..end_y).step_by(step as usize).collect();
     for &gx in &xs {
-        let ix = to_img(gx, origin[0]);
+        let ix = to_img(gx, origin[0], sx);
         if ix < w {
             for y in 0..h {
                 blend(img, w, ix, y, LINE, 0.55);
@@ -193,7 +211,7 @@ fn draw_grid(img: &mut [u8], w: u32, h: u32, origin: [u32; 2], scale: f64, step:
         }
     }
     for &gy in &ys {
-        let iy = to_img(gy, origin[1]);
+        let iy = to_img(gy, origin[1], sy);
         if iy < h {
             for x in 0..w {
                 blend(img, w, x, iy, LINE, 0.55);
@@ -202,11 +220,11 @@ fn draw_grid(img: &mut [u8], w: u32, h: u32, origin: [u32; 2], scale: f64, step:
     }
     // Labels: x values along the top edge, y values down the left edge.
     for &gx in &xs {
-        let ix = to_img(gx, origin[0]);
+        let ix = to_img(gx, origin[0], sx);
         label(img, w, h, ix + 2, 1, gx);
     }
     for &gy in &ys {
-        let iy = to_img(gy, origin[1]);
+        let iy = to_img(gy, origin[1], sy);
         if iy > 12 {
             label(img, w, h, 1, iy + 2, gy);
         }

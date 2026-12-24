@@ -111,21 +111,25 @@ impl Worker {
         let (tx, requests) = mpsc::sync_channel::<Job>(QUEUE_SIZE);
         let (results, rx) = mpsc::sync_channel(QUEUE_SIZE);
         let ctx = ctx.clone();
-        std::thread::spawn(move || {
-            sumi_core::parallelism::enter_background();
-            for job in requests {
-                if job.ticket.strong_count() != 0 {
-                    let image = std::panic::catch_unwind(|| decode(&job.path))
-                        .ok()
-                        .flatten();
-                    if results.send((job, image)).is_err() {
-                        break;
+        // Without a thread `requests` is dropped, `try_send` fails and every
+        // file shows the placeholder.
+        let _ = std::thread::Builder::new()
+            .name("thumbnails".into())
+            .spawn(move || {
+                sumi_core::parallelism::enter_background();
+                for job in requests {
+                    if job.ticket.strong_count() != 0 {
+                        let image = std::panic::catch_unwind(|| decode(&job.path))
+                            .ok()
+                            .flatten();
+                        if results.send((job, image)).is_err() {
+                            break;
+                        }
                     }
+                    // A skipped stale job also frees queue space for visible items.
+                    ctx.request_repaint();
                 }
-                // A skipped stale job also frees queue space for visible items.
-                ctx.request_repaint();
-            }
-        });
+            });
         Self { tx, rx }
     }
 }
@@ -321,5 +325,40 @@ mod tests {
         let thumbnail = shrink((width as u32, 3, rgba));
         assert_eq!(thumbnail.size, [SIDE as usize, 1]);
         assert_eq!(thumbnail.pixels[0].a(), 85);
+    }
+
+    /// The graphics card cannot make an empty texture, so a damaged picture
+    /// must not come out as one.
+    #[test]
+    fn empty_and_damaged_pictures_give_no_image() {
+        let dir = std::env::temp_dir().join(format!("sumi-thumb-empty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut bmp = b"BM".to_vec();
+        bmp.resize(54, 0);
+        (bmp[10], bmp[14], bmp[26], bmp[28]) = (54, 40, 1, 24);
+        let mut tga = vec![0u8; 18];
+        (tga[2], tga[16]) = (2, 24);
+        for (w, h) in [(0u8, 0u8), (0, 5), (5, 0)] {
+            (bmp[18], bmp[22], tga[12], tga[14]) = (w, h, w, h);
+            for (name, bytes) in [("a.bmp", &bmp), ("a.tga", &tga)] {
+                std::fs::write(dir.join(name), bytes).unwrap();
+                assert!(decode(&dir.join(name)).is_none(), "{name} {w}x{h}");
+            }
+        }
+        for name in [
+            "a.png", "a.jpg", "a.psd", "a.psb", "a.sai", "a.sai2", "a.bmp", "a.tga",
+        ] {
+            for bytes in [
+                &b""[..],
+                b"\x89PNG\r\n\x1a\n",
+                b"\xff\xd8\xff\xe0",
+                b"8BPS\0\x01",
+            ] {
+                std::fs::write(dir.join(name), bytes).unwrap();
+                assert!(decode(&dir.join(name)).is_none(), "{name}");
+            }
+            assert!(decode(&dir.join("gone").join(name)).is_none());
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

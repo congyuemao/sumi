@@ -19,6 +19,31 @@ use sumi_core::brush::{BrushShape, BrushTexture, HARDNESS_STEPS, ShapeKind};
 use sumi_core::texture::Kind;
 use sumi_core::{BrushParams, ToolKind};
 
+impl super::ToolPanel {
+    /// Saved snapshots come from this map, with one entry per tool. Their
+    /// stable file order is irrelevant when comparing against the live map.
+    pub(in crate::app) fn matches_size_mults(&self, saved: &[(ToolKind, f32)]) -> bool {
+        self.mult.len() == saved.len()
+            && saved
+                .iter()
+                .all(|(kind, value)| self.mult.get(kind) == Some(value))
+    }
+}
+
+#[test]
+fn saved_brush_multipliers_match_in_either_order_and_detect_edits() {
+    let mut panel = super::ToolPanel::default();
+    let entries = [(ToolKind::Brush, 2.), (ToolKind::Pencil, 1.)];
+    panel.mult.extend(entries);
+    assert!(panel.matches_size_mults(&entries));
+    assert!(panel.matches_size_mults(&[entries[1], entries[0]]));
+    assert!(!panel.matches_size_mults(&entries[..1]));
+    panel.mult.insert(ToolKind::Pencil, 3.);
+    assert!(!panel.matches_size_mults(&entries));
+    panel.mult.remove(&ToolKind::Brush);
+    assert!(!panel.matches_size_mults(&entries));
+}
+
 struct BrushLayout<'a> {
     p: &'a egui::Painter,
     m: t::Metrics,
@@ -346,41 +371,6 @@ impl App {
         let BrushLayout {
             p, m, s, x0, w, ch, ..
         } = *layout;
-        let shapes = self.assets.picker(
-            &[tr("【常规的圆形】")],
-            &[
-                (Kind::Blot, ""),
-                (Kind::Bristle, tr("鬃毛：")),
-                (Kind::BrushShape, tr("形状：")),
-            ],
-        );
-        let textures = self.assets.picker(
-            &[tr("【无纹理】"), tr("【图层纸张】")],
-            &[(Kind::BrushTexture, "")],
-        );
-        let shape_sel = if b.details.image_shape {
-            b.scatter
-                .as_ref()
-                .and_then(|s| shapes.index(Kind::BrushShape, &s.shape))
-        } else {
-            b.shape.as_ref().and_then(|s| {
-                shapes.index(
-                    match s.kind {
-                        ShapeKind::Blot => Kind::Blot,
-                        ShapeKind::Bristle => Kind::Bristle,
-                    },
-                    &s.name,
-                )
-            })
-        }
-        .unwrap_or(0);
-        let tex_sel = match &b.texture {
-            None => 0,
-            Some(tx) => tx
-                .name
-                .as_deref()
-                .map_or(1, |n| textures.index(Kind::BrushTexture, n).unwrap_or(0)),
-        };
         let shape_label = b.shape.as_ref().map_or_else(
             || tr("【常规的圆形】").to_string(),
             |sh| match sh.kind {
@@ -414,15 +404,11 @@ impl App {
         };
         y = layout.pixel_picker_row(ui, columns, y, b);
         let scatter_tool = b.tool == ToolKind::Scatter;
-        let scatter = self
-            .assets
-            .picker(&[tr("【常规的圆形】")], &[(Kind::Scatter, "")]);
         let scatter_name = b
             .scatter
             .as_ref()
             .map(|sc| sc.shape.clone())
             .unwrap_or_default();
-        let scatter_sel = scatter.index(Kind::Scatter, &scatter_name);
         for (row_i, open) in self
             .tool_ui
             .grain_open
@@ -461,25 +447,68 @@ impl App {
                     &[("name", &crate::app::assets::asset_label(&scatter_name))],
                 )
             };
-            let (label, items, sel) = if row_i == 0 && scatter_tool {
-                (&scatter_label, &scatter.items, scatter_sel.unwrap_or(0))
+            let label = if row_i == 0 && scatter_tool {
+                &scatter_label
             } else if row_i == 0 {
-                (&shape_label, &shapes.items, shape_sel)
+                &shape_label
             } else {
-                (&tex_label, &textures.items, tex_sel)
+                &tex_label
             };
-            let picked = widgets::combo(
+            let picked = widgets::combo_lazy(
                 ui,
                 r(x0 + (12.0 * s).round(), y, (118.0 * s).round(), ch),
                 Id::unique(("sumi-shape", row_i)),
                 label,
-                items,
-                Some(sel),
+                || {
+                    if row_i == 0 && scatter_tool {
+                        let scatter = self
+                            .assets
+                            .picker(&[tr("【常规的圆形】")], &[(Kind::Scatter, "")]);
+                        let sel = scatter.index(Kind::Scatter, &scatter_name).unwrap_or(0);
+                        (scatter, Some(sel))
+                    } else if row_i == 0 {
+                        let shapes = self.assets.picker(
+                            &[tr("【常规的圆形】")],
+                            &[
+                                (Kind::Blot, ""),
+                                (Kind::Bristle, tr("鬃毛：")),
+                                (Kind::BrushShape, tr("形状：")),
+                            ],
+                        );
+                        let sel = if b.details.image_shape {
+                            b.scatter
+                                .as_ref()
+                                .and_then(|s| shapes.index(Kind::BrushShape, &s.shape))
+                        } else {
+                            b.shape.as_ref().and_then(|s| {
+                                let kind = match s.kind {
+                                    ShapeKind::Blot => Kind::Blot,
+                                    ShapeKind::Bristle => Kind::Bristle,
+                                };
+                                shapes.index(kind, &s.name)
+                            })
+                        };
+                        (shapes, Some(sel.unwrap_or(0)))
+                    } else {
+                        let textures = self.assets.picker(
+                            &[tr("【无纹理】"), tr("【图层纸张】")],
+                            &[(Kind::BrushTexture, "")],
+                        );
+                        let sel = match &b.texture {
+                            None => 0,
+                            Some(tx) => tx
+                                .name
+                                .as_deref()
+                                .map_or(1, |n| textures.index(Kind::BrushTexture, n).unwrap_or(0)),
+                        };
+                        (textures, Some(sel))
+                    }
+                },
                 true,
                 &m,
             );
-            if let Some(k) = picked {
-                apply_grain_choice(b, row_i, scatter_tool, k, &scatter, &shapes, &textures);
+            if let Some((k, picker)) = picked {
+                apply_grain_choice(b, row_i, scatter_tool, k, &picker);
             }
             y = layout.grain_strength(ui, y, b, row_i);
             if open {
@@ -1038,15 +1067,13 @@ fn apply_grain_choice(
     row_i: usize,
     scatter_tool: bool,
     k: usize,
-    scatter: &AssetPicker<'_>,
-    shapes: &AssetPicker<'_>,
-    textures: &AssetPicker<'_>,
+    picker: &AssetPicker<'_>,
 ) {
     if row_i == 0 && scatter_tool {
         if k == 0 {
             b.scatter.get_or_insert_with(Default::default).shape.clear();
             b.details.scatter_hardness.get_or_insert(100);
-        } else if let Some((_, name)) = scatter.asset(k) {
+        } else if let Some((_, name)) = picker.asset(k) {
             // SAI applies the picture's own initial settings
             match sumi_core::scatter::preset_for(name) {
                 Some((sc, density, size)) => {
@@ -1064,7 +1091,7 @@ fn apply_grain_choice(
             }
         }
     } else if row_i == 0 {
-        let asset = shapes.asset(k);
+        let asset = picker.asset(k);
         b.details.image_shape = matches!(asset, Some((Kind::BrushShape, _)));
         if let Some((Kind::BrushShape, name)) = asset {
             let (settings, density) = sumi_core::scatter::brush_shape_preset(name);
@@ -1097,7 +1124,7 @@ fn apply_grain_choice(
         b.texture = match k {
             0 => None,
             1 => Some(base(None)),
-            k => textures.asset(k).map(|(_, name)| base(Some(name.into()))),
+            k => picker.asset(k).map(|(_, name)| base(Some(name.into()))),
         };
     }
 }

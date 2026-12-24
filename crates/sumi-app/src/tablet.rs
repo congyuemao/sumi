@@ -195,6 +195,13 @@ impl Tablet {
         self.coordinates
     }
 
+    /// Poll as in a focused window; the phases of the packets it gave.
+    #[cfg(test)]
+    pub(crate) fn polled_phases(&mut self) -> Vec<PenPhase> {
+        self.poll(true);
+        self.frames.iter().map(|p| p.phase).collect()
+    }
+
     pub fn frame_packets(&self) -> &[PenPacket] {
         &self.frames
     }

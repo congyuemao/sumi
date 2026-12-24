@@ -5,10 +5,12 @@
 //! All views of a document share its editor, history, selection, previews
 //! and tile textures.
 //!
-//! Inactive documents are parked in `docs`; the active slot is None: its
-//! fields live on App so the canvas code can continue borrowing independent
-//! fields without indirection. The active view's navigation lives on App the
-//! same way; the other views keep theirs in [`ViewTab`].
+//! Inactive documents are parked in `App::docs`; the slot of the active one
+//! is None, because it is moved to `App::doc` whole. Exactly one slot is
+//! None, and it is the active view's document. The active view's navigation
+//! (zoom, position...) lives in fields of App; the other views keep theirs
+//! in [`ViewTab`]. Pen-layer drags are the one exception: they live in
+//! `App::pen` while their document is active, and `activate_doc` swaps them.
 //!
 //! View-to-canvas mapping and batch closing adapted from GrazySAI,
 //! main.rs::{TabView, request_close_view, drop_views_of, close_all_step}
@@ -16,6 +18,11 @@
 
 use super::*;
 use crate::i18n::{tr, trf};
+
+/// `DocState::saved_state` of a document that is saved nowhere in the form
+/// it has (recovered, imported from SAI Ver.1, or left over from a lost AI
+/// call): no editor ever has this state number.
+pub(super) const NEVER_SAVED: u64 = u64::MAX;
 
 /// One view: which document it shows and, while it is not the active view,
 /// its parked navigation.
@@ -194,6 +201,10 @@ pub(crate) struct DocState {
     /// The journal of the current document (crash recovery, disk history).
     pub(super) session: Option<Session>,
     pub(super) session_record: bool,
+    /// Why this document is not being recorded for recovery, for the status
+    /// bar. Kept (unlike the status text itself, which the next message
+    /// replaces) until a recording starts.
+    pub(super) record_problem: Option<String>,
     /// The 尺子 menu's ruler (not saved with the document, as in SAI).
     pub(crate) ruler: Ruler,
     /// Perspective grid editing state.
@@ -260,6 +271,7 @@ impl DocState {
             saved_state: 0,
             session: None,
             session_record: true,
+            record_problem: None,
             ruler: Ruler::default(),
             grids: persgrid::GridState::default(),
             pers_rulers: Default::default(),

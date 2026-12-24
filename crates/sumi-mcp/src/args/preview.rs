@@ -66,7 +66,8 @@ pub enum OnError {
     #[default]
     Keep,
     /// Undo the commands before the failing one again: the call changes
-    /// nothing and leaves nothing in the history.
+    /// nothing and leaves nothing in the history. Ids of layers it had added
+    /// are not given out again, so the next layer's id may skip some.
     Rollback,
 }
 

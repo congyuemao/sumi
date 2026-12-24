@@ -423,6 +423,40 @@ fn quad_inverse_inverts_the_blended_mapping() {
     }
 }
 
+#[test]
+fn stationary_tiles_match_per_pixel_cut() {
+    let mut src = random_tiles();
+    let flat = Tile::filled([0.5; 4]);
+    src.insert((2, 0), flat.clone());
+    src.insert((2, 1), flat.clone());
+    src.insert((2, 2), Tile::transparent());
+    for sel in [Mask::new(), crate::selection::rect(-4., 1., 19.5, 260.)] {
+        let mut expected = Tiles::new();
+        for (&key, t) in &src {
+            let Some(amounts) = sel.limit_tile(key) else {
+                continue;
+            };
+            for (i, (&p, &amount)) in t.raw().iter().zip(amounts).enumerate() {
+                let keep = 1.0 - amount;
+                if keep > 0.0 && p[3] > 0 {
+                    expected
+                        .entry(key)
+                        .or_insert_with(Tile::transparent)
+                        .put(i, expand(p).map(|c| c * keep));
+                }
+            }
+        }
+        let mut got = kept(&src, &sel);
+        assert_eq!(got, expected);
+        if let Some(tile) = got.get_mut(&(2, 0)) {
+            assert!(tile.shares_pixels(&flat));
+            tile.put(0, [1.0; 4]);
+            assert_eq!(src[&(2, 0)], flat);
+            assert_eq!(got[&(2, 1)], flat);
+        }
+    }
+}
+
 fn random_tiles() -> Tiles {
     let mut l = Tiles::new();
     let mut seed = 0x9e37_79b9_u32;

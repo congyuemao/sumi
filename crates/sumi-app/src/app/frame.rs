@@ -3,6 +3,65 @@
 use super::*;
 use crate::i18n::tr;
 
+// A call counts as busy even while waiting for a worker. Snapshots and
+// completion wake us themselves. Only the progress text needs a timer.
+// A released polygon is already animated by paint_canvas's dash timer.
+fn activity_repaint(busy: bool, call: bool, pointer_down: bool) -> Option<Duration> {
+    if call && !pointer_down {
+        Some(Duration::from_millis(100))
+    } else if busy {
+        Some(Duration::ZERO)
+    } else {
+        None
+    }
+}
+
+pub(super) fn bar_menus(
+    ctx: &egui::Context,
+    open: bool,
+    build: impl FnOnce() -> Vec<crate::ui::menu::Menu<super::Act>>,
+) -> std::sync::Arc<[crate::ui::menu::Menu<super::Act>]> {
+    if open {
+        return build().into();
+    }
+    // Obtain the order and translated titles from the real menus once
+    // per language. Keeping a second list here could send a click to a
+    // different menu after a title is added or reordered.
+    let key = egui::Id::unique(("sumi-menu-titles", crate::i18n::lang()));
+    if let Some(titles) = ctx.data(|d| d.get_temp(key)) {
+        return titles;
+    }
+    let mut menus = build();
+    for menu in &mut menus {
+        menu.entries = Vec::new();
+    }
+    let titles: std::sync::Arc<[_]> = menus.into();
+    ctx.data_mut(|d| d.insert_temp(key, titles.clone()));
+    titles
+}
+
+#[test]
+fn closed_menu_bar_reuses_only_titles_and_open_menus_stay_fresh() {
+    let ctx = egui::Context::default();
+    let mut builds = 0;
+    let mut build = || {
+        builds += 1;
+        vec![crate::ui::menu::Menu {
+            title: "T",
+            entries: vec![crate::ui::menu::Entry::Sep],
+        }]
+    };
+    for _ in 0..3 {
+        let bar = bar_menus(&ctx, false, &mut build);
+        assert_eq!(bar[0].title, "T");
+        assert!(bar[0].entries.is_empty());
+    }
+    for _ in 0..2 {
+        assert_eq!(bar_menus(&ctx, true, &mut build)[0].entries.len(), 1);
+    }
+    assert_eq!(builds, 3);
+}
+
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.gpu_display.pace_window();
@@ -70,14 +129,20 @@ impl eframe::App for App {
         self.update_shortcut_state(&ctx);
         // the open menu (or Alt+letter) gets the keys first
         let was_open = self.menu.is_open();
-        let menus = self.menus();
         if self.unsaved.is_some() || self.file_viewer_open() {
             // The custom menu bar also opens on raw pointer presses behind a dialog.
             self.menu.close();
-        } else if let Some(act) = crate::ui::menu::keys(&ctx, &menus, &mut self.menu) {
+        } else if ctx.input(|i| {
+            // Closed menus only handle Alt mnemonics. Open ones also
+            // consume releases and typed text, even without a command.
+            (was_open || i.modifiers.alt)
+                && i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Key { .. } | egui::Event::Text(_)))
+        }) && let Some(act) = crate::ui::menu::keys(&ctx, &self.menus(), &mut self.menu)
+        {
             self.run_act(act, &ctx);
         }
-        drop(menus);
         // keys that went to a menu (also the one that closed it) are not
         // shortcuts
         if !text_input && !was_open && !self.menu.is_open() {
@@ -106,6 +171,9 @@ impl eframe::App for App {
             self.request(Pending::Close);
         }
         if std::mem::take(&mut self.send_close) {
+            // Nothing cancels the closing from here on, and this frame has
+            // already taken what other starts handed over.
+            crate::single_instance::stop_accepting();
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
 
@@ -133,6 +201,12 @@ impl eframe::App for App {
         }
         self.recover_dialog(&ctx);
         self.maybe_checkpoint();
+        // A checkpoint that is due but could not start yet (the last one is
+        // still being written) must not wait for the next input: entries may
+        // be held back for it.
+        if (self.doc.session.as_ref()).is_some_and(|s| s.checkpoint_due()) {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
         self.update_title(&ctx);
         // Drop a .sai2 file onto the window to open it, a PNG to paste it.
         let dropped = ctx.input(|i| {
@@ -159,8 +233,13 @@ impl eframe::App for App {
             }
         }
 
-        if self.busy() || self.doc.sel_drag.is_some() {
-            ctx.request_repaint();
+        let call = self.mcp_running();
+        if let Some(delay) = activity_repaint(
+            self.busy(),
+            call,
+            call && ctx.input(|i| i.pointer.any_down()),
+        ) {
+            ctx.request_repaint_after(delay);
         }
         crate::ui::paint::end_frame();
         if let Some(mut test) = self.selftest.take() {
@@ -181,6 +260,7 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self) {
+        crate::single_instance::stop_accepting();
         self.tablet = Default::default();
         self.stop_mcp();
         self.mcp.host = None;
@@ -203,5 +283,23 @@ impl eframe::App for App {
             eprintln!("sumi: cannot save interface settings: {e}");
         }
         self.clear_migration_settings_retry();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn held_gestures_repaint_immediately_but_idle_calls_and_polygons_do_not() {
+        assert_eq!(activity_repaint(true, false, true), Some(Duration::ZERO));
+        // Pen input can continue after egui's pointer has gone up.
+        assert_eq!(activity_repaint(true, false, false), Some(Duration::ZERO));
+        assert_eq!(activity_repaint(true, true, true), Some(Duration::ZERO));
+        assert_eq!(
+            activity_repaint(true, true, false),
+            Some(Duration::from_millis(100))
+        );
+        assert_eq!(activity_repaint(false, false, false), None);
     }
 }

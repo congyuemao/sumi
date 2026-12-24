@@ -4,11 +4,72 @@ use std::path::PathBuf;
 
 pub(super) fn absolute(path: &str) -> Result<PathBuf, String> {
     let p = PathBuf::from(path);
-    if p.is_absolute() {
-        Ok(p)
-    } else {
-        Err(format!("path must be absolute, got {path:?}"))
+    if !p.is_absolute() {
+        return Err(format!("path must be absolute, got {path:?}"));
     }
+    if names_device(&p) {
+        return Err(format!(
+            "path must name a file, not a device or pipe: {path:?}"
+        ));
+    }
+    Ok(p)
+}
+
+/// `\\.\...`, `\\?\pipe\...` and `\\server\pipe\...` count as absolute paths but
+/// open consoles, disks and named pipes. Reading one can wait for ever while
+/// the document is held, and a pipe's owner decides what is read.
+fn names_device(p: &std::path::Path) -> bool {
+    use std::path::{Component, Prefix};
+    let pipe = |share: &std::ffi::OsStr| {
+        ["pipe", "mailslot"]
+            .iter()
+            .any(|s| share.eq_ignore_ascii_case(s))
+    };
+    match p.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::DeviceNS(_) | Prefix::Verbatim(_) => true,
+            Prefix::UNC(_, share) | Prefix::VerbatimUNC(_, share) => pipe(share),
+            Prefix::Disk(_) | Prefix::VerbatimDisk(_) => false,
+        },
+        _ => false,
+    }
+}
+
+/// Largest picture file read into memory: an uncompressed picture of the
+/// most pixels the decoder takes, with room for its header.
+const MAX_IMAGE_FILE: u64 = io::MAX_IMAGE_PIXELS as u64 * 4 + (1 << 20);
+
+/// The bytes of a picture file named by a client.
+pub(super) fn read_image(path: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read as _;
+    let p = absolute(path)?;
+    let meta = std::fs::metadata(&p).map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err("not a file".into());
+    }
+    if meta.len() > MAX_IMAGE_FILE {
+        return Err(format!("the file is larger than {MAX_IMAGE_FILE} bytes"));
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    // `take`: the file may grow between the two calls
+    std::fs::File::open(&p)
+        .and_then(|f| f.take(MAX_IMAGE_FILE).read_to_end(&mut bytes))
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+/// The window's saved settings. `SUMI_UI_CONFIG` (and the self-test) put them
+/// elsewhere; everything here that follows the window must read this one file,
+/// or names, materials and history rules come from two profiles.
+pub(super) fn window_settings() -> Option<serde_json::Value> {
+    let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let file = var("SUMI_SELFTEST")
+        .map(|d| d.join("ui.json"))
+        .or_else(|| var("SUMI_UI_CONFIG"))
+        .or_else(|| var("APPDATA").map(|d| d.join("sumi").join("ui.json")))?;
+    // bounded: the path may name anything
+    let bytes = io::read_small_file(&file).ok()?;
+    serde_json::from_slice(&bytes).ok()
 }
 
 /// Use the settings of the sumi window that matter here (saved in
@@ -19,11 +80,7 @@ pub(super) fn absolute(path: &str) -> Result<PathBuf, String> {
 /// system language apply.
 pub fn use_app_asset_folders() {
     use sumi_core::names::{Lang, set_lang};
-    let v = std::env::var_os("APPDATA")
-        .and_then(|base| {
-            std::fs::read(std::path::PathBuf::from(base).join("sumi").join("ui.json")).ok()
-        })
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let v = window_settings();
     // "auto" (or no setting) is the system language
     let language = v
         .as_ref()
@@ -199,10 +256,10 @@ impl SumiServer {
     }
 
     pub(super) fn export_png_impl(&self, a: ExportPngArgs) -> ToolResult {
-        let path = PathBuf::from(&a.path);
-        if !path.is_absolute() {
-            return tool_error(format!("path must be absolute, got {:?}", a.path));
-        }
+        let path = match absolute(&a.path) {
+            Ok(p) => p,
+            Err(e) => return tool_error(e),
+        };
         if !has_extension(&path, &["png"]) {
             return tool_error(format!(
                 "export_png writes .png files; got {}",

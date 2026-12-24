@@ -1327,11 +1327,22 @@ fn gradient_preview_lifecycle(s: &mut Vec<Step>) {
         );
         app.undo();
     }));
+    // The preview is computed after this frame's canvas was brought up to
+    // date, so the new extent shows in the frame after it.
+    s.push(Step::Wait);
     s.push(Step::Do(|app| {
         check(
             "selection undo extends pending gradient",
             alpha(app.canvas_tiles(), 1) == Some(255),
-            "",
+            format!(
+                "alpha {:?} / {:?}, pending {}, selected {}, undo {:?}, status {}",
+                alpha(app.canvas_tiles(), 0),
+                alpha(app.canvas_tiles(), 1),
+                app.doc.grad.is_some(),
+                app.doc.editor.document().selection_bounds().is_some(),
+                app.doc.editor.undo_label(),
+                app.status,
+            ),
         );
         app.redo();
     }));

@@ -4,6 +4,43 @@
 
 Versions before 1.0.0 were the author's own test builds and were not published.
 
+## Unreleased
+
+- **Your work is safer**
+  - Crash recovery was tested by interrupting it at every point: journals cut or damaged at any place, snapshots that are missing or ahead, and the real program killed again and again. What can be read is recovered up to the last readable step, and the window says when later steps are missing. Before, several kinds of damage gave only an error or an older picture.
+  - Recovery no longer fails after more than 200 undos, after undoing to before the recording began, or when a snapshot was taken in the middle of a slider drag.
+  - A damaged byte in the undo file on disk is reported instead of being undone into the picture.
+  - Reopening a file brings back its undo history only if it is exactly the file that was saved. A file replaced by another program with the same size and date could be shown with the old picture.
+  - Cleaning up old recovery data deletes only folders that sumi made, and each one completely or not at all.
+  - An unreadable entry in the settings, tools or shortcuts costs only itself. Before, one unknown value could reset everything, and a file that was locked while sumi started was replaced by the defaults. The original is kept as a `.broken` copy, and the status bar says so.
+  - When an AI client opens or exports a Photoshop file, Save asks where to save. It used to write a sumi document over that file, and an export counted as saved work.
+  - After an AI call ended unexpectedly, closing asks about unsaved work.
+  - Files are written to the disk before they replace the previous version, so a power cut right after saving cannot leave an empty file.
+
+- **Fixes**
+  - The window no longer stands still while another program keeps every processor core busy: threads that sumi is waiting for now get a fair share.
+  - Dragging a pen line, a node or a pressure mark keeps one copy of the pixels under it for undo, not one for every movement. A few seconds could take gigabytes.
+  - Photoshop files whose layer data is padded to four bytes open. Photoshop files with more than 8190 layers or folders deeper than ten levels are refused with a reason. They used to open and then could not be saved.
+  - Damaged files give an error that names the layer instead of ending the program, and small files made to use much memory are refused.
+  - Moving by zero no longer thins the edge of a soft selection. The mask of an empty layer follows a transform. Two perspective grids can no longer be active after copying a layer. The canvas is refreshed after rasterizing a layer with paper texture.
+  - Opening files with a second start works while the first sumi is closing or does not respond. A folder with unusual file names can no longer stop the file viewer. Right-clicking a file outside a multiple selection selects it, so Open opens the file that is shown.
+  - A stylus position far outside the canvas cannot hang a stroke.
+
+- **AI clients (MCP)**
+  - Every request is answered: also one over 16 MiB, one that meets an error inside sumi, and one with a preview area outside the canvas, which is now refused before anything changes.
+  - Calls sent together run in the order they were sent. A cancelled call, or one whose client has left, stops between commands. More than eight waiting calls are no longer refused.
+  - Strokes, figures and transforms that lead millions of pixels away are refused at once. They used to keep the server busy for hours.
+  - `get_canvas` reports the scale across and down, `save_file` says when paint outside the canvas is not in the file, and undoing a batch reports how far it came if a step cannot be read.
+  - Saved brush presets are shared safely between several servers.
+
+- **Faster**
+  - Selections: the outline of a large solid selection is found about 14 times as fast, a scattered one much faster still. Painting inside a selection takes about half the time, the magic wand with gap closing about a third. Transforms of a selected part start almost at once on large layers.
+  - Adding, deleting or moving a layer refreshes only what the layer touches. A new empty layer refreshes nothing.
+  - While painting, the navigator and zoomed-out views share the canvas's work instead of compositing the same tiles again, and after a stroke only its tiles are refreshed.
+  - The window rests during AI calls and while a polygon selection waits for its next corner.
+  - Starting sumi and opening a file wait far less for the search through old recovery data. The saving grows with the number of kept sessions.
+  - Saving a .sai2 file with large empty or flat areas is many times as fast; densely painted pictures gain a little. Photoshop files open about three times as fast and export about a quarter faster. Pasting and opening BMP and TGA pictures are faster too.
+
 ## 1.1.2 (2026-12-19)
 
 - **Rendering stability**

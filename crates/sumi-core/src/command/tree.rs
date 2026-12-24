@@ -355,6 +355,17 @@ fn renumber(doc: &mut Document, l: &mut Layer) {
     }
 }
 
+/// The active perspective grid in a subtree about to be inserted. A file
+/// names one active grid per document, so inserting it must switch off the
+/// others, as adding a grid does (rulers follow the same rule).
+fn active_grid(layer: &Layer) -> Option<LayerId> {
+    layer
+        .walk()
+        .into_iter()
+        .find(|l| l.grid.is_some() && l.props.visible)
+        .map(|l| l.id)
+}
+
 /// Copy a layer (or a folder with its layers) right above it.
 pub(super) fn duplicate_layer(doc: &mut Document, id: LayerId) -> Result<(Outcome, Revert)> {
     let loc = doc.location(id)?;
@@ -372,7 +383,13 @@ pub(super) fn duplicate_layer(doc: &mut Document, id: LayerId) -> Result<(Outcom
         .into_iter()
         .find(|l| l.is_symmetry_ruler() && l.props.visible)
         .map(|l| l.id);
+    let active_grid = active_grid(&copy);
     let mut revert = insert(doc, loc.parent, loc.index + 1, copy)?;
+    if let Some(id) = active_grid {
+        let mut all = vec![revert];
+        all.extend(super::persgrid::deactivate_others(doc, id));
+        revert = Revert::Group(all);
+    }
     if let Some(id) = active {
         let mut all = vec![revert];
         all.extend(super::persgrid::deactivate_other_rulers(doc, id));
@@ -426,7 +443,13 @@ pub(super) fn insert_layer_data(
         .into_iter()
         .find(|l| l.is_symmetry_ruler() && l.props.visible)
         .map(|l| l.id);
+    let active_grid = active_grid(&layer);
     let mut revert = insert(doc, parent, index, layer)?;
+    if let Some(id) = active_grid {
+        let mut all = vec![revert];
+        all.extend(super::persgrid::deactivate_others(doc, id));
+        revert = Revert::Group(all);
+    }
     if let Some(id) = active {
         let mut all = vec![revert];
         all.extend(super::persgrid::deactivate_other_rulers(doc, id));
@@ -538,44 +561,7 @@ pub(super) fn paste_image(
     rgba: &[u8],
 ) -> Result<(Outcome, Revert)> {
     check_capacity(doc, 1)?;
-    let (w, h) = (width as usize, height as usize);
-    if w == 0
-        || h == 0
-        || width > 4 * crate::document::MAX_SIDE
-        || height > 4 * crate::document::MAX_SIDE
-    {
-        return Err(invalid(format!(
-            "image size {width}x{height} is not allowed"
-        )));
-    }
-    if rgba.len() != w * h * 4 {
-        return Err(invalid(format!(
-            "rgba has {} bytes; a {width}x{height} image needs {}",
-            rgba.len(),
-            w * h * 4
-        )));
-    }
-    let (cw, ch) = (doc.width as i32, doc.height as i32);
-    let (x0, y0) = (x.max(0), y.max(0));
-    let (x1, y1) = (
-        (x.saturating_add(width as i32)).min(cw),
-        (y.saturating_add(height as i32)).min(ch),
-    );
-    let mut px = Vec::new();
-    if x0 < x1 && y0 < y1 {
-        let (pw, ph) = ((x1 - x0) as usize, (y1 - y0) as usize);
-        px.reserve(pw * ph);
-        for row in 0..ph {
-            let sy = (y0 - y) as usize + row;
-            for col in 0..pw {
-                let sx = (x0 - x) as usize + col;
-                let o = (sy * w + sx) * 4;
-                let a = f32::from(rgba[o + 3]) / 255.0;
-                let c = |i: usize| f32::from(rgba[o + i]) / 255.0 * a;
-                px.push([c(0), c(1), c(2), a]);
-            }
-        }
-    }
+    let tiles = crate::io::rgba8_tiles(doc, (x, y), (width, height), rgba)?;
     // where it goes: above `above`, or on top
     let (parent, index) = match above {
         Some(a) => {
@@ -586,19 +572,7 @@ pub(super) fn paste_image(
     };
     let id = doc.alloc_id();
     let mut layer = Layer::new(id, name.unwrap_or_else(|| crate::names::layer(id)));
-    if !px.is_empty() {
-        let mut tiles = crate::selection::Tiles::new();
-        crate::selection::write_pixels(
-            &mut tiles,
-            x0,
-            y0,
-            (x1 - x0) as usize,
-            (y1 - y0) as usize,
-            &px,
-        );
-        tiles.retain(|_, t| !t.is_empty());
-        layer.tiles = tiles;
-    }
+    layer.tiles = tiles;
     let revert = insert(doc, parent, index, layer)?;
     Ok((Outcome::LayerAdded { layer: id }, revert))
 }

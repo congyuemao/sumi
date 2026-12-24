@@ -176,6 +176,56 @@ struct Reader {
     tx: mpsc::Sender<ReadRequest>,
     rx: mpsc::Receiver<ReadResult>,
 }
+/// Do what `request` asks for, on the reader's thread.
+fn read(request: ReadRequest) -> ReadResult {
+    match request {
+        ReadRequest::List {
+            dir,
+            sort,
+            filter,
+            raw_paths,
+            serial,
+        } => {
+            let result = filesystem::list(&dir, filter, sort)
+                .map(|entries| (entries, filesystem::display_path(&dir, raw_paths)));
+            ReadResult::List {
+                dir,
+                result,
+                serial,
+            }
+        }
+        ReadRequest::Children(dir, epoch) => {
+            let children = filesystem::subdirs(&dir);
+            ReadResult::Children(dir, children, epoch)
+        }
+        ReadRequest::Dimensions(path, serial) => {
+            let size = dimensions::read(&path);
+            ReadResult::Dimensions(path, size, serial)
+        }
+    }
+}
+
+/// `read`, answering also when it panics: the thread serves every folder
+/// until the viewer closes, and a request without an answer would leave the
+/// viewer loading for good.
+fn respond(request: ReadRequest, read: fn(ReadRequest) -> ReadResult) -> ReadResult {
+    let stopped = || std::io::Error::other(tr("计算线程异常退出"));
+    let failed = match &request {
+        ReadRequest::List { dir, serial, .. } => ReadResult::List {
+            dir: dir.clone(),
+            result: Err(stopped()),
+            serial: *serial,
+        },
+        ReadRequest::Children(dir, epoch) => {
+            ReadResult::Children(dir.clone(), Err(stopped()), *epoch)
+        }
+        ReadRequest::Dimensions(path, serial) => {
+            ReadResult::Dimensions(path.clone(), None, *serial)
+        }
+    };
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read(request))).unwrap_or(failed)
+}
+
 impl Reader {
     fn new(ctx: &egui::Context) -> Self {
         let (tx, requests) = mpsc::channel();
@@ -183,45 +233,24 @@ impl Reader {
         let ctx = ctx.clone();
         let latest = Arc::new(AtomicU64::new(0));
         let generation = Arc::clone(&latest);
-        std::thread::spawn(move || {
-            for request in requests {
-                if let ReadRequest::List { serial, .. } | ReadRequest::Dimensions(_, serial) =
-                    &request
-                    && *serial != generation.load(Ordering::Relaxed)
-                {
-                    continue;
+        // If the thread cannot start, `requests` is dropped and the first
+        // folder reports that the reader has stopped.
+        let _ = std::thread::Builder::new()
+            .name("folder list".into())
+            .spawn(move || {
+                for request in requests {
+                    if let ReadRequest::List { serial, .. } | ReadRequest::Dimensions(_, serial) =
+                        &request
+                        && *serial != generation.load(Ordering::Relaxed)
+                    {
+                        continue;
+                    }
+                    if results.send(respond(request, read)).is_err() {
+                        break;
+                    }
+                    ctx.request_repaint();
                 }
-                let result = match request {
-                    ReadRequest::List {
-                        dir,
-                        sort,
-                        filter,
-                        raw_paths,
-                        serial,
-                    } => {
-                        let result = filesystem::list(&dir, filter, sort)
-                            .map(|entries| (entries, filesystem::display_path(&dir, raw_paths)));
-                        ReadResult::List {
-                            dir,
-                            result,
-                            serial,
-                        }
-                    }
-                    ReadRequest::Children(dir, epoch) => {
-                        let children = filesystem::subdirs(&dir);
-                        ReadResult::Children(dir, children, epoch)
-                    }
-                    ReadRequest::Dimensions(path, serial) => {
-                        let size = dimensions::read(&path);
-                        ReadResult::Dimensions(path, size, serial)
-                    }
-                };
-                if results.send(result).is_err() {
-                    break;
-                }
-                ctx.request_repaint();
-            }
-        });
+            });
         Self { tx, rx, latest }
     }
 }
@@ -540,6 +569,16 @@ impl FileViewer {
         self.navigate(self.dir.clone(), cfg);
     }
 
+    /// A right click in the file list. On one of several picked files it keeps
+    /// them; on any other entry that one becomes the selection, as in Windows'
+    /// own file lists. The picked files must go then: `choose` opens those, so
+    /// the window would show one name and open others.
+    fn pick_for_menu(&mut self, path: PathBuf) {
+        if !self.picked.contains(&path) {
+            self.pick(path, egui::Modifiers::NONE, None);
+        }
+    }
+
     /// A click in the file list. Opening, Ctrl adds or removes a file and
     /// Shift picks the files from `anchor` (the one clicked before) to
     /// this one; a plain click, or any click when saving, picks just it.
@@ -779,6 +818,34 @@ mod navigation_tests {
     }
 
     #[test]
+    fn a_failed_folder_request_is_answered_and_the_next_one_works() {
+        let request = |serial| ReadRequest::List {
+            dir: std::env::temp_dir(),
+            sort: ViewerSort::Name,
+            filter: &[],
+            raw_paths: true,
+            serial,
+        };
+        let failed = respond(request(3), |_| panic!("a damaged folder"));
+        assert!(matches!(
+            failed,
+            ReadResult::List {
+                result: Err(_),
+                serial: 3,
+                ..
+            }
+        ));
+        assert!(matches!(
+            respond(request(4), read),
+            ReadResult::List {
+                result: Ok(_),
+                serial: 4,
+                ..
+            }
+        ));
+    }
+
+    #[test]
     fn failed_navigation_restores_the_effective_location() {
         let dir = Path::new("current");
         let mut v = viewer(dir);
@@ -886,6 +953,17 @@ mod navigation_tests {
         assert!(v.picked.is_empty(), "a folder is never picked");
         v.pick(p("b.sai2"), shift, Some(p("d.sai2")));
         assert_eq!(v.picked, [p("b.sai2"), p("c.sai2"), p("d.sai2")]);
+        // the menu on a picked file keeps them, on another file replaces them
+        v.pick_for_menu(p("c.sai2"));
+        assert_eq!(v.picked.len(), 3);
+        let kept = v.picked.clone();
+        v.pick_for_menu(p("a.sai2"));
+        assert!(v.picked.is_empty());
+        assert_eq!(
+            (v.name.as_str(), &v.selected),
+            ("a.sai2", &Some(p("a.sai2")))
+        );
+        v.picked = kept;
         // OK opens them one after another, the last one last
         v.loading = false;
         v.choose(&UiConfig::default());

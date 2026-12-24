@@ -15,54 +15,23 @@ into the README animation. The finished picture is the same either way.
 """
 import json
 import math
-import os
 import random
-import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # left out by python -I
+from mcp_stdio import Server  # noqa: E402
 
 frames = "--frames" in sys.argv
 argv = [a for a in sys.argv if a != "--frames"]
 exe, out = str(Path(argv[1]).resolve()), Path(argv[2]).resolve()
 stage = int(argv[3]) if len(argv) > 3 else 99
 out.mkdir(parents=True, exist_ok=True)
-env = os.environ.copy()
-for k, sub in (("APPDATA", "Roaming"), ("LOCALAPPDATA", "Local")):
-    env[k] = str(out / "profile" / sub)
-    Path(env[k]).mkdir(parents=True, exist_ok=True)
-env["SUMI_HISTORY_DIR"] = str(out / "profile" / "history")
-proc = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                        stderr=subprocess.DEVNULL, env=env)
-nid = 0
-
-
-def send(method, params=None, notify=False):
-    global nid
-    msg = {"jsonrpc": "2.0", "method": method}
-    if params is not None:
-        msg["params"] = params
-    if not notify:
-        nid += 1
-        msg["id"] = nid
-    proc.stdin.write((json.dumps(msg) + "\n").encode())
-    proc.stdin.flush()
-    if notify:
-        return None
-    while True:
-        line = proc.stdout.readline()
-        if not line:
-            raise SystemExit("server closed")
-        r = json.loads(line)
-        if r.get("id") == nid:
-            if "error" in r:
-                raise SystemExit(f"{method}: {r['error']}")
-            return r["result"]
+server = Server(exe, out / "profile", client="paint")
 
 
 def tool(tool_name, /, **args):
-    r = send("tools/call", {"name": tool_name, "arguments": args})
-    if r.get("isError"):
-        raise SystemExit(f"{tool_name}: {r['content'][0].get('text', '')[:500]}")
+    r = server.tool(tool_name, **args)
     txt = r["content"][0].get("text", "{}")
     try:
         return json.loads(txt)
@@ -85,9 +54,6 @@ def apply(cmds, brushes=None):
             tool("export_png", path=str(out / "frames" / f"{frame_no:04d}.png"))
 
 
-send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                    "clientInfo": {"name": "readme-painter", "version": "0"}})
-send("notifications/initialized", notify=True)
 
 rnd = random.Random(20261129)
 W, H = 1600, 900
@@ -241,7 +207,7 @@ if stage >= 3:
 
 if stage < 4:
     tool("export_png", path=str(out / f"stage{stage}.png"))
-    proc.terminate()
+    server.close()
     sys.exit(0)
 
 # ---------------------------------------------------------------- 4 near hill
@@ -346,4 +312,4 @@ if frames:
     tool("export_png", path=str(out / "frames" / f"{frame_no + 1:04d}.png"))
 if stage >= 99:
     tool("save_file", path=str(out / "sumi-ink.sai2"))
-proc.terminate()
+server.close()

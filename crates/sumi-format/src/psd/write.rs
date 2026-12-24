@@ -2,7 +2,7 @@ use std::io::{Cursor, Seek, SeekFrom, Write};
 
 use super::*;
 
-pub(super) fn packbits(row: &[u8]) -> Vec<u8> {
+pub(crate) fn packbits(row: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < row.len() {
@@ -295,7 +295,15 @@ fn resources(image: &PsdImage) -> Vec<u8> {
     out
 }
 
-type PutRow<'a> = dyn FnMut(Option<&[u8]>) -> Res<()> + 'a;
+/// Deferred merged planes have already been packed in the first plane's
+/// pass. Keep the length checks and the row-count table common to both.
+pub(crate) enum Row<'a> {
+    Blank,
+    Samples(&'a [u8]),
+    Packed(&'a [u8]),
+}
+
+pub(crate) type PutRow<'a> = dyn FnMut(Row<'_>) -> Res<()> + 'a;
 
 fn length(out: &mut impl Write, n: u64, big: bool) -> Res<()> {
     if big {
@@ -334,11 +342,12 @@ fn write_rle<W: Write + Seek>(
         rows(plane, &mut |row| {
             let packed;
             let data = match row {
-                Some(row) => {
+                Row::Samples(row) => {
                     packed = packbits(row);
                     &packed
                 }
-                None => &blank,
+                Row::Blank => &blank,
+                Row::Packed(data) => data,
             };
             if big {
                 counts.extend((data.len() as u32).to_be_bytes());
@@ -441,7 +450,7 @@ pub(crate) fn encode_to<W: Write + Seek>(
                 write_rle(out, big, &[plane], |p, put| {
                     if matches!(raster, Raster::Paper(_)) {
                         for _ in p.rect[0]..p.rect[2] {
-                            put(None)?;
+                            put(Row::Blank)?;
                         }
                         Ok(())
                     } else {
@@ -498,7 +507,7 @@ pub fn encode(image: &PsdImage, big: bool) -> Result<Vec<u8>, PsdError> {
         for y in 0..h as usize {
             let row = &p.data[y * w as usize * stride..(y + 1) * w as usize * stride];
             let values: Vec<_> = row.chunks_exact(stride).map(|px| px[c]).collect();
-            put(Some(&values))?;
+            put(Row::Samples(&values))?;
         }
         Ok(())
     })?;

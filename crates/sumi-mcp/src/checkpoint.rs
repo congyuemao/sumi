@@ -85,6 +85,16 @@ impl Checkpoints {
         }
     }
 
+    /// A name for a checkpoint saved without one. Saving replaces the
+    /// checkpoint of the same name, which must only happen when the caller
+    /// gave that name: after a deletion, counting alone gives one in use.
+    fn unused_name(&self) -> String {
+        (self.list.len() + 1..)
+            .map(|n| format!("checkpoint-{n}"))
+            .find(|name| self.list.iter().all(|c| c.name != *name))
+            .unwrap_or_default()
+    }
+
     fn describe(&self, ed: &Editor) -> Vec<Value> {
         self.list
             .iter()
@@ -120,7 +130,7 @@ impl SumiServer {
                 let name = a
                     .name
                     .filter(|n| !n.trim().is_empty())
-                    .unwrap_or_else(|| format!("checkpoint-{}", cps.list.len() + 1));
+                    .unwrap_or_else(|| cps.unused_name());
                 if name.starts_with("auto-") {
                     return tool_error(
                         "names starting with \"auto-\" are kept for automatic checkpoints",
@@ -230,6 +240,27 @@ mod tests {
             target: Default::default(),
         })
         .unwrap();
+    }
+
+    #[test]
+    fn an_unnamed_checkpoint_never_takes_a_name_in_use() {
+        let server = SumiServer::new();
+        let call = |args: Value| {
+            let args = serde_json::from_value(args).unwrap();
+            let reply = server.checkpoint_impl(args).unwrap();
+            let text = reply.content[0].as_text().unwrap().text.clone();
+            serde_json::from_str::<Value>(&text).unwrap()
+        };
+        let save = || call(json!({"action": "save"}));
+        assert_eq!(save()["saved"], "checkpoint-1");
+        assert_eq!(save()["saved"], "checkpoint-2");
+        call(json!({"action": "delete", "name": "checkpoint-1"}));
+        let third = save();
+        assert_eq!(third["saved"], "checkpoint-3");
+        assert_eq!(third["checkpoints"], 2);
+        // Giving a name that is in use still replaces that one.
+        let again = call(json!({"action": "save", "name": "checkpoint-3"}));
+        assert_eq!(again["checkpoints"], 2);
     }
 
     #[test]

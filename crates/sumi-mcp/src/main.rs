@@ -39,8 +39,21 @@ fn wants_attach(args: &[std::ffi::OsString], env: Option<&std::ffi::OsStr>) -> b
     }
 }
 
-#[tokio::main]
-async fn standalone() -> anyhow::Result<()> {
+/// One thread does all the talking, so requests are taken up in the order
+/// they arrive (see `SumiServer::call_tool`; a multi-threaded runtime makes no
+/// such promise). The tools run on threads of their own.
+fn standalone() -> anyhow::Result<()> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let result = runtime.block_on(serve());
+    // `serve` has waited for the running call. What can be left is tokio's
+    // blocking read of stdin, which ends only when the client closes it.
+    runtime.shutdown_background();
+    result
+}
+
+async fn serve() -> anyhow::Result<()> {
     // stdout carries the MCP protocol; diagnostics go to stderr.
     eprintln!("sumi-mcp {} ready on stdio", env!("CARGO_PKG_VERSION"));
     sumi_mcp::use_app_asset_folders();
@@ -54,7 +67,11 @@ async fn standalone() -> anyhow::Result<()> {
     if let Some(file) = SumiServer::default_preset_file() {
         server = server.with_preset_file(file);
     }
-    let service = match server.clone().serve(stdio()).await {
+    let (stdin, stdout) = stdio();
+    let stdin = sumi_mcp::intake::Intake::new(stdin);
+    let ended = stdin.ended();
+    let transport = (stdin, stdout);
+    let service = match server.clone().serve(transport).await {
         Ok(service) => service,
         Err(e) => {
             server.close_recovery();
@@ -63,7 +80,17 @@ async fn standalone() -> anyhow::Result<()> {
     };
     let mut done = std::pin::pin!(service.waiting());
     let mut timer = tokio::time::interval(std::time::Duration::from_secs(1));
+    let mut farewell = None;
     loop {
+        // rmcp gives running calls 5 s after the client has closed stdin and
+        // then closes stdout. If the client left replies unread, that write
+        // never ends and would keep this program alive with nobody to talk to.
+        if ended.load(std::sync::atomic::Ordering::Relaxed) {
+            let since = farewell.get_or_insert_with(std::time::Instant::now);
+            if since.elapsed() > std::time::Duration::from_secs(8) {
+                break;
+            }
+        }
         tokio::select! {
             reason = &mut done => {
                 if let rmcp::service::QuitReason::JoinError(e) = reason? {

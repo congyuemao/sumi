@@ -8,6 +8,17 @@ use crate::{
 };
 
 fn validate(t: &TextLayer) -> Result<()> {
+    // The file reader gives up on longer text, so a layer over the limit would
+    // be saved and not come back. Every way to set text passes here.
+    if t.runs.len() > text::MAX_RUNS
+        || t.runs.iter().map(|r| r.text.chars().count()).sum::<usize>() > text::MAX_CHARS
+    {
+        return Err(Error::Invalid(format!(
+            "text allows at most {} characters and {} runs",
+            text::MAX_CHARS,
+            text::MAX_RUNS,
+        )));
+    }
     if t.origin.iter().any(|v| !v.is_finite() || v.abs() > 1e7)
         || t.runs
             .iter()
@@ -122,15 +133,6 @@ pub(super) fn set(doc: &mut Document, layer: LayerId, change: Change) -> Result<
             return Err(Error::Invalid(
                 "choose either runs or text/font/size/color/bold/italic, not both".into(),
             ));
-        }
-        if runs.len() > text::MAX_RUNS
-            || runs.iter().map(|r| r.text.chars().count()).sum::<usize>() > text::MAX_CHARS
-        {
-            return Err(Error::Invalid(format!(
-                "text allows at most {} characters and {} runs",
-                text::MAX_CHARS,
-                text::MAX_RUNS,
-            )));
         }
         new.runs = runs;
         validate(&new)?;

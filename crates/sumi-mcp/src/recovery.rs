@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use rmcp::model::{CallToolResult, ContentBlock};
-use serde_json::{Value, json};
+use serde_json::json;
 use sumi_core::Editor;
 use sumi_core::command::{Author, RecordedEdit};
-use sumi_format::history::{self, Replay, Session, SessionInfo};
+use sumi_format::history::{self, Recovered, Session, SessionInfo};
 
 use crate::SumiServer;
 use crate::response::{ToolResult, ok_json, tool_error};
@@ -35,19 +35,7 @@ pub(crate) struct Recovery {
 
 impl Recovery {
     fn new(history_root: &Path) -> Self {
-        let config = std::env::var_os("SUMI_SELFTEST")
-            .map(|d| PathBuf::from(d).join("ui.json"))
-            .or_else(|| std::env::var_os("SUMI_UI_CONFIG").map(PathBuf::from))
-            .unwrap_or_else(|| {
-                std::env::var_os("APPDATA")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(std::env::temp_dir)
-                    .join("sumi/ui.json")
-            });
-        let settings: Value = sumi_core::io::read_small_file(&config)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let settings = crate::files::window_settings().unwrap_or_default();
         let days = |key: &str, default: u32| {
             let days = settings[key]
                 .as_u64()
@@ -61,6 +49,18 @@ impl Recovery {
             without_file: days("unsaved_history_days", 7),
             journal: Mutex::new(Journal::default()),
         }
+    }
+
+    /// A panic while the journal was held must not turn every later call and
+    /// the shutdown into another one: go on with what it holds.
+    fn journal(&self) -> std::sync::MutexGuard<'_, Journal> {
+        self.journal.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn poison_for_test(&self) {
+        let _held = self.journal();
+        panic!("injected");
     }
 
     fn prune(&self) {
@@ -82,7 +82,9 @@ impl Recovery {
     ) -> anyhow::Result<()> {
         let mut session = Session::start(&history::mcp_root(&self.root), editor.document(), file)?;
         // A client can kill the server immediately after the first reply.
-        session.wait();
+        if let Some(e) = session.wait() {
+            return Err(anyhow::Error::new(e).context("could not write the recovery base snapshot"));
+        }
         anyhow::ensure!(
             session.dir().join("base.snap").is_file(),
             "could not write the recovery base snapshot"
@@ -99,7 +101,7 @@ impl Recovery {
     }
 
     fn install(self: &Arc<Self>, editor: &mut Editor, session: Session) {
-        let mut journal = self.journal.lock().unwrap();
+        let mut journal = self.journal();
         if let Some(old) = journal.session.replace(session) {
             old.close();
         }
@@ -109,7 +111,7 @@ impl Recovery {
     }
 
     fn record(&self, edit: RecordedEdit) {
-        let mut journal = self.journal.lock().unwrap();
+        let mut journal = self.journal();
         if journal.error.is_none()
             && let Some(s) = &mut journal.session
             && let Err(e) = s.record(&edit.into())
@@ -118,8 +120,53 @@ impl Recovery {
         }
     }
 
+    /// Recover a crashed session and record the result, in the same session
+    /// when its journal can go on. Also returns what is missing, if anything.
+    fn bring_back(
+        self: &Arc<Self>,
+        info: &SessionInfo,
+    ) -> anyhow::Result<(Editor, Option<String>)> {
+        // Claim before replaying: another server may be looking at the same
+        // list. A damaged session cannot be claimed, as nothing may be added
+        // to it; two servers then only get a copy each.
+        let session = match info.damaged {
+            Some(_) => None,
+            None => match Session::resume_crashed(&info.dir) {
+                Ok(session) => Some(session),
+                // Still offered, so nobody else took it: it cannot be
+                // continued for another reason (its base is damaged).
+                Err(_) if self.candidates().iter().any(|s| s.dir == info.dir) => None,
+                Err(e) => return Err(e.into()),
+            },
+        };
+        let Recovered {
+            editor: mut ed,
+            stopped,
+            whole,
+        } = history::recover(&info.dir, |ed| {
+            if let Some(session) = &session {
+                Self::configure_spill(ed, session);
+            }
+        })?;
+        let damage = |line| format!("the journal is damaged at line {line}");
+        let note = stopped
+            .map(|e| e.to_string())
+            .or_else(|| info.damaged.map(damage));
+        match session {
+            Some(session) if whole => self.install(&mut ed, session),
+            session => {
+                self.start(&mut ed, info.file.as_deref())?;
+                // Let go of the lock, then mark it: what could be brought
+                // back lives on in the new session.
+                drop(session);
+                let _ = history::retire(&info.dir);
+            }
+        }
+        Ok((ed, note))
+    }
+
     pub(crate) fn saved(&self, path: &Path) {
-        let mut journal = self.journal.lock().unwrap();
+        let mut journal = self.journal();
         if journal.error.is_none()
             && let Some(s) = &mut journal.session
             && let Err(e) = s.saved(path)
@@ -129,7 +176,7 @@ impl Recovery {
     }
 
     pub(crate) fn error(&self) -> Option<String> {
-        self.journal.lock().unwrap().error.clone()
+        self.journal().error.clone()
     }
 }
 
@@ -147,7 +194,7 @@ impl SumiServer {
     pub fn close_recovery(&self) {
         if let Some(r) = &self.recovery {
             let _ed = self.lock();
-            if let Some(s) = r.journal.lock().unwrap().session.take() {
+            if let Some(s) = r.journal().session.take() {
                 s.close();
             }
             r.prune();
@@ -159,11 +206,19 @@ impl SumiServer {
         if let Some(r) = &self.recovery
             && let Ok(ed) = self.editor.try_lock()
         {
-            let mut journal = r.journal.lock().unwrap();
+            let mut journal = r.journal();
             if journal.error.is_none()
                 && let Some(s) = &mut journal.session
-                && s.checkpoint_due()
             {
+                // Lines that waited for the last checkpoint can go into the
+                // journal now, without waiting for the next edit.
+                if let Some(e) = s.take_write_error() {
+                    journal.error = Some(e.to_string());
+                    return;
+                }
+                if !s.checkpoint_due() {
+                    return;
+                }
                 s.checkpoint(ed.document());
             }
         }
@@ -183,36 +238,16 @@ impl SumiServer {
                 return tool_error("Unknown or unavailable recovery session");
             };
             let mut current = self.lock();
-            if info.damaged.is_some() {
-                // Its journal is never continued (the lines after the damage
-                // are the only copy): record what can be read anew.
-                let recovered = history::replay(&info.dir, Replay::Full)
-                    .map_err(anyhow::Error::from)
-                    .and_then(|mut ed| r.start(&mut ed, info.file.as_deref()).map(|()| ed));
-                return match recovered {
-                    Ok(mut ed) => {
-                        let _ = history::retire(&info.dir);
-                        ed.set_author(Author::Agent);
-                        *current = ed;
-                        self.saw_canvas();
-                        ok_json(Self::info_json(&current))
-                    }
-                    Err(e) => tool_error(e),
-                };
-            }
-            let recovered = Session::resume_crashed(&info.dir).and_then(|session| {
-                history::replay_with(session.dir(), Replay::Full, |ed| {
-                    Recovery::configure_spill(ed, &session)
-                })
-                .map(|ed| (ed, session))
-            });
-            return match recovered {
-                Ok((mut ed, session)) => {
+            return match r.bring_back(info) {
+                Ok((mut ed, note)) => {
                     ed.set_author(Author::Agent);
-                    r.install(&mut ed, session);
                     *current = ed;
                     self.saw_canvas();
-                    ok_json(Self::info_json(&current))
+                    let mut body = Self::info_json(&current);
+                    if let Some(note) = note {
+                        body["recovery_incomplete"] = json!(note);
+                    }
+                    ok_json(body)
                 }
                 Err(e) => tool_error(e),
             };
@@ -226,15 +261,20 @@ impl SumiServer {
                 "created_ms": info.created, "updated_ms": info.updated,
                 "file": info.file, "steps": info.entries,
             });
-            // Only the steps before the damaged line come back.
+            // Lines from there on are lost, unless the last checkpoint holds
+            // their result.
             if let Some(line) = info.damaged {
                 item["journal_damaged_at_line"] = json!(line);
             }
-            // Replaying only the checkpoint suffix could miss an undo that
-            // crossed it. Use the same state as an actual recovery.
-            match history::replay(&info.dir, Replay::Full) {
-                Ok(ed) => {
-                    let doc = ed.document();
+            // The same state as an actual recovery gives.
+            match history::recover(&info.dir, |_| {}) {
+                Ok(Recovered {
+                    editor, stopped, ..
+                }) => {
+                    if let Some(e) = stopped {
+                        item["recovery_incomplete"] = json!(e.to_string());
+                    }
+                    let doc = editor.document();
                     item["width"] = json!(doc.width);
                     item["height"] = json!(doc.height);
                     let layers = doc.walk();

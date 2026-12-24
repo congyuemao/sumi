@@ -738,6 +738,21 @@ impl Document {
         }
     }
 
+    /// The overview box filter weights straight RGB by alpha itself.
+    /// Feeding it the screen's premultiplied bytes would darken edges.
+    pub(crate) fn render_tiles_rgba8_cached(
+        &self,
+        keys: &[TileKey],
+        preview: Option<&super::StrokePreview<'_>>,
+        cache: &StrokeCache,
+    ) -> Vec<Vec<u8>> {
+        super::par_tiles(keys, |key, buf| {
+            let (w, h) = self.tile_extent(key);
+            self.composite_tile_cached(key, preview, cache, buf);
+            super::display::rgba8::<false>(buf, w, h)
+        })
+    }
+
     /// Tiles for the screen: premultiplied RGBA8 (what a GPU texture
     /// takes, no round trip through straight alpha), cropped to the canvas,
     /// on all cores, through `cache` when given.

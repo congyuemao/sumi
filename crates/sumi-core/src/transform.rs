@@ -80,16 +80,29 @@ fn over(m: Px, under: Px) -> Px {
 /// `1 − amount`.
 fn kept(src: &Tiles, sel: &Mask) -> Tiles {
     let mut out = Tiles::new();
+    if sel.tiles.is_empty() {
+        return out;
+    }
+    // The immutable source keeps all identities alive for this cut. A
+    // missing selection tile keeps the whole stored tile. Normalize each
+    // distinct buffer once, including on layers with shared flat fills.
+    let mut stationary = std::collections::HashMap::new();
     for (&key, t) in src {
-        let Some(amounts) = sel.limit_tile(key) else {
+        let Some(amounts) = sel.tile(key) else {
+            let kept = stationary
+                .entry(t.pixels_id())
+                .or_insert_with(|| t.normalized());
+            if let Some(tile) = kept {
+                out.insert(key, tile.clone());
+            }
             continue;
         };
         let mut nt = Tile::transparent();
         let mut any = false;
-        for (i, (p, &a)) in t.raw().iter().zip(amounts).enumerate() {
+        for ((dst, &p), &a) in nt.raw_mut().iter_mut().zip(t.raw()).zip(amounts) {
             let keep = 1.0 - a;
             if keep > 0.0 && p[3] > 0 {
-                nt.put(i, expand(*p).map(|c| c * keep));
+                *dst = tile::quantize(expand(p).map(|c| c * keep));
                 any = true;
             }
         }
@@ -411,7 +424,13 @@ impl Warp {
 
     /// Where the source point (`x`, `y`) goes.
     pub fn apply(self, x: f64, y: f64) -> (f64, f64) {
-        let m = self.full();
+        self.apply_with(&self.full(), x, y)
+    }
+
+    /// [`Self::apply`] with `m` = [`Self::full`], for the many calls per pixel
+    /// that [`Self::inverse`] makes: for a free deform the matrix comes from
+    /// solving for the perspective, which costs far more than using it.
+    fn apply_with(self, m: &[f64; 9], x: f64, y: f64) -> (f64, f64) {
         let w = m[6] * x + m[7] * y + m[8];
         let proj = (
             (m[0] * x + m[1] * y + m[2]) / w,
@@ -444,7 +463,8 @@ impl Warp {
 
     /// The inverse mapping: result point → source point.
     fn inverse(self) -> Option<impl Fn(f64, f64) -> Option<(f64, f64)> + Sync> {
-        let inv = invert3(self.full())?;
+        let full = self.full();
+        let inv = invert3(full)?;
         let blend = matches!(self, Warp::Quad { perspective, .. } if perspective < 1.0);
         Some(move |x: f64, y: f64| {
             let w = inv[6] * x + inv[7] * y + inv[8];
@@ -460,14 +480,14 @@ impl Warp {
             }
             // mixed with bilinear: Newton's method from the perspective answer
             for _ in 0..12 {
-                let f = self.apply(p.0, p.1);
+                let f = self.apply_with(&full, p.0, p.1);
                 let (ex, ey) = (f.0 - x, f.1 - y);
                 if ex * ex + ey * ey < 1e-8 {
                     return Some(p);
                 }
                 let h = 1e-3;
-                let fx = self.apply(p.0 + h, p.1);
-                let fy = self.apply(p.0, p.1 + h);
+                let fx = self.apply_with(&full, p.0 + h, p.1);
+                let fy = self.apply_with(&full, p.0, p.1 + h);
                 let (a, b, c, d) = (
                     (fx.0 - f.0) / h,
                     (fy.0 - f.0) / h,
@@ -480,7 +500,7 @@ impl Warp {
                 }
                 p = (p.0 - (d * ex - b * ey) / det, p.1 - (a * ey - c * ex) / det);
             }
-            let f = self.apply(p.0, p.1);
+            let f = self.apply_with(&full, p.0, p.1);
             ((f.0 - x).hypot(f.1 - y) < 0.01).then_some(p)
         })
     }

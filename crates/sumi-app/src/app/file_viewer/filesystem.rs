@@ -84,8 +84,35 @@ pub(super) fn list(dir: &Path, extensions: &[&str], sort: Sort) -> io::Result<Ve
     Ok(items)
 }
 
+/// A stable merge sort. For a proper order it gives what `sort_by` gives.
+/// The shell's name order is not one: with characters like `²` it puts three
+/// names in a circle, and the standard sort panics when it notices. Merging
+/// only ever asks "which of these two first?", so it ends with every item
+/// somewhere sensible.
+fn merge_sorted<T>(mut items: Vec<T>, order: &impl Fn(&T, &T) -> Ordering) -> Vec<T> {
+    if items.len() < 2 {
+        return items;
+    }
+    let right = items.split_off(items.len() / 2);
+    let total = items.len() + right.len();
+    let mut left = merge_sorted(items, order).into_iter().peekable();
+    let mut right = merge_sorted(right, order).into_iter().peekable();
+    let mut out = Vec::with_capacity(total);
+    while let (Some(a), Some(b)) = (left.peek(), right.peek()) {
+        // equal items keep their order: the left one first
+        out.extend(if order(b, a) == Ordering::Less {
+            right.next()
+        } else {
+            left.next()
+        });
+    }
+    out.extend(left);
+    out.extend(right);
+    out
+}
+
 fn sort_entries(items: &mut [Entry], sort: Sort) {
-    items.sort_by(|a, b| {
+    let sorted = merge_sorted(items.to_vec(), &|a: &Entry, b: &Entry| {
         b.is_dir
             .cmp(&a.is_dir)
             .then_with(|| {
@@ -111,6 +138,7 @@ fn sort_entries(items: &mut [Entry], sort: Sort) {
             .then_with(|| name_order(&a.name, &b.name))
             .then_with(|| a.path.cmp(&b.path))
     });
+    items.clone_from_slice(&sorted);
 }
 
 fn name_order(a: &str, b: &str) -> Ordering {
@@ -129,16 +157,15 @@ fn name_order(a: &str, b: &str) -> Ordering {
 }
 
 pub(super) fn subdirs(dir: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut directories: Vec<_> = entries(dir)?
+    let directories: Vec<_> = entries(dir)?
         .filter(|(_, metadata)| metadata.is_dir())
         .map(|(item, _)| item.path())
         .collect();
-    directories.sort_by(|a, b| {
+    Ok(merge_sorted(directories, &|a: &PathBuf, b: &PathBuf| {
         let a = a.file_name().unwrap_or_default().to_string_lossy();
         let b = b.file_name().unwrap_or_default().to_string_lossy();
         name_order(&a, &b)
-    });
-    Ok(directories)
+    }))
 }
 
 pub(super) fn roots(current: &Path) -> Vec<PathBuf> {
@@ -505,5 +532,39 @@ mod tests {
         assert_eq!(fs::read(renamed).unwrap(), b"original");
         assert!(rename(&folder, "新目录").unwrap().is_dir()); // i18n: keep
         assert!(recycle(Path::new("relative.txt")).is_err());
+    }
+
+    /// UC-02: `StrCmpLogicalW` orders `²b` < `2ß00` < `21` < `²b`. Rust's sort
+    /// may panic when it notices that, which ended the folder thread.
+    #[test]
+    fn names_the_shell_orders_in_circles_are_still_listed() {
+        const PIECES: [&str; 12] = ["²", "2", "1", "0", "a", "b", "ß", "-", "_", "½", "00", "①"];
+        let mut seed = 0x2545_F491_4F6C_DD1D_u64;
+        let mut next = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        for _ in 0..300 {
+            let mut items: Vec<Entry> = (0..200)
+                .map(|i| {
+                    let name: String = (0..1 + next(4)).map(|_| PIECES[next(12)]).collect();
+                    Entry {
+                        path: PathBuf::from(format!("{i}/{name}")),
+                        name,
+                        is_dir: false,
+                        size: 0,
+                        modified: None,
+                    }
+                })
+                .collect();
+            let mut before: Vec<_> = items.iter().map(|e| e.path.clone()).collect();
+            sort_entries(&mut items, Sort::Name);
+            let mut after: Vec<_> = items.iter().map(|e| e.path.clone()).collect();
+            before.sort();
+            after.sort();
+            assert_eq!(before, after);
+        }
     }
 }

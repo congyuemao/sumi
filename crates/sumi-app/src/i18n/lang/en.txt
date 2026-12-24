@@ -1599,6 +1599,7 @@ AI 未连接 = AI disconnected
 ⚠ 无法记录恢复信息：{error} = ⚠ Could not start recording recovery data: {error}
 ⚠ 写入恢复记录失败：{error} = ⚠ Could not write the recovery record: {error}
 已恢复。请尽快保存。 = Canvas recovered. Please save it as soon as possible.
+⚠ 已恢复到能够读取的最后一步，之后的步骤无法恢复：{error}。请尽快保存。 = ⚠ Recovered up to the last step that could be read; later steps could not be recovered: {error}. Please save soon.
 ⚠ 恢复失败：{error} = ⚠ Recovery failed: {error}
 ⚠ 无法删除恢复记录：{error} = ⚠ Could not delete the recovery record: {error}
 上次没有正常退出 = Unexpected Shutdown
@@ -1670,7 +1671,6 @@ WTInfoW 返回无效笔压范围 {min}..{max} = WTInfoW returned an invalid pen 
 
 # tablet/legacy.rs
 无法创建 WinTab Ver.1 输入窗口 = Could not create the WinTab Ver.1 input window.
-WinTab Ver.1 输入队列溢出 = The WinTab Ver.1 input queue overflowed.
 无法取得相对模式的光标起点 = Could not get the initial cursor position for relative mode.
 无法取得虚拟桌面坐标范围 = Could not get the virtual desktop bounds.
 WinTab Ver.1 无法发送系统指针事件 = WinTab Ver.1 could not send a system pointer event.
@@ -1817,6 +1817,7 @@ sumi 的许可证 = sumi's license
 
 # Crash log
 sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path}，报告问题时可附上该文件。 = sumi closed unexpectedly last time. A crash log (with no personal information) was saved to {path}; you can attach it when reporting the problem.
+{files} 中有无法读取的设置，已使用默认值。原文件会保留，覆盖前将另存为同名的 .broken 文件。 = Some settings in {files} could not be read, so their defaults are in use. The original file is kept: before it is overwritten it will be copied to the same name with .broken added.
 
 # Importing the same SAI tools again
 {path} 中的 SAI 工具已导入，未重复添加 = The SAI tools in {path} were already imported and were not added again

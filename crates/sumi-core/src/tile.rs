@@ -189,6 +189,26 @@ impl Tile {
         Arc::make_mut(&mut self.px)
     }
 
+    /// The nonempty result of expanding and re-quantizing a stored tile.
+    /// Every valid u16 component divided by 2^15 is exact in f32. Raw
+    /// imports can also contain hidden RGB or values above full scale, so
+    /// check that the round trip is an identity before sharing the pixels.
+    pub(crate) fn normalized(&self) -> Option<Self> {
+        if self.is_empty() {
+            return None;
+        }
+        if self
+            .raw()
+            .iter()
+            .all(|&[r, g, b, a]| a <= ONE && r.max(g).max(b) <= a)
+        {
+            return Some(self.clone());
+        }
+        Some(Self {
+            px: self.raw().iter().map(|&p| quantize(expand(p))).collect(),
+        })
+    }
+
     /// True when every pixel is fully transparent, so the tile can be dropped.
     pub fn is_empty(&self) -> bool {
         self.px.iter().all(|p| p[3] == 0)

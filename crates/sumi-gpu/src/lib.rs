@@ -220,6 +220,35 @@ struct Output {
     size: (usize, usize),
 }
 
+/// A device whose errors are already being watched, before the compositor's
+/// pipeline is compiled for it. See [`Compositor::watch`].
+pub struct Watched {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    adapter: wgpu::AdapterInfo,
+    failure: Arc<Mutex<Option<String>>>,
+}
+
+impl Watched {
+    /// Compile the pipeline (about a second on a UHD 630).
+    pub fn build(self) -> Result<Compositor, Error> {
+        let pipeline = build_checked(&self.device, SHALLOW)?;
+        Ok(Compositor {
+            device: self.device,
+            queue: self.queue,
+            pipeline,
+            deep: None,
+            adapter: self.adapter,
+            queued_work: 0,
+            stacks: HashMap::new(),
+            outputs: HashMap::new(),
+            readback: None,
+            stats: Stats::default(),
+            failure: self.failure,
+        })
+    }
+}
+
 /// Reusable device, pipeline, source tile cache, outputs and readback buffer.
 /// A cache may be reused across documents; layer id + tile key + retained pixel
 /// identity determine uploads. Deleted tiles/layers are evicted on each call.
@@ -469,6 +498,15 @@ impl Compositor {
         queue: wgpu::Queue,
         adapter: wgpu::AdapterInfo,
     ) -> Result<Self, Error> {
+        Self::watch(device, queue, adapter).build()
+    }
+
+    /// The quick first half of [`Self::from_device`]. A device has room for
+    /// one error handler, and the last one set wins. The window compiles on a
+    /// worker thread and may give a start up for a newer one on the same
+    /// device; it calls this on its own thread, so that the handlers are set
+    /// in the order of the starts and never by a thread nobody waits for.
+    pub fn watch(device: wgpu::Device, queue: wgpu::Queue, adapter: wgpu::AdapterInfo) -> Watched {
         let failure = Arc::new(Mutex::new(None));
         let lost = failure.clone();
         device.set_device_lost_callback(move |reason, message| {
@@ -481,20 +519,12 @@ impl Compositor {
         device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| {
             *errors.lock().unwrap_or_else(|e| e.into_inner()) = Some(e.to_string());
         }));
-        let pipeline = build_checked(&device, SHALLOW)?;
-        Ok(Self {
+        Watched {
             device,
             queue,
-            pipeline,
-            deep: None,
             adapter,
-            queued_work: 0,
-            stacks: HashMap::new(),
-            outputs: HashMap::new(),
-            readback: None,
-            stats: Stats::default(),
             failure,
-        })
+        }
     }
 
     pub fn adapter_info(&self) -> &wgpu::AdapterInfo {
@@ -1348,5 +1378,40 @@ mod tests {
             gpu.render_tiles_premul8(&doc, &[(0, 0)]),
             Err(Error::Gpu(_))
         ));
+    }
+}
+
+#[cfg(test)]
+mod watch_tests {
+    use super::*;
+
+    /// UC-28: a start given up for a newer one finishes last. Errors of the
+    /// shared device must still reach the newer compositor.
+    #[test]
+    fn a_stale_start_does_not_take_the_error_handler() {
+        let _turn = device_test_lock();
+        let Ok(first) = Compositor::new(PowerPreference::None) else {
+            eprintln!("no GPU adapter: skipped");
+            return;
+        };
+        let watch = || {
+            Compositor::watch(
+                first.device.clone(),
+                first.queue.clone(),
+                first.adapter.clone(),
+            )
+        };
+        let stale = watch();
+        let live = watch().build().unwrap();
+        let _stale = stale.build().unwrap();
+        assert!(live.health().is_ok());
+        // more than any device allows, outside an error scope
+        let _too_large = first.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::MAX / 2,
+            usage: wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        assert!(live.health().is_err());
     }
 }

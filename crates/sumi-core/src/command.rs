@@ -9,6 +9,8 @@
 //! one undo step. Changing the selection is recorded like any other change
 //! (the old mask is kept and swapped back on undo), as in GrazySAI and SAI.
 
+mod coalesce;
+mod damage;
 mod dispatch;
 mod editor;
 mod execution;

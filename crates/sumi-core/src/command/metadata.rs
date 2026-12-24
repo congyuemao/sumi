@@ -109,6 +109,33 @@ impl Command {
         }
     }
 
+    /// Write the name a new layer was given into a command that left it
+    /// open. Generated names follow the interface language, which can be
+    /// another one when the journal is replayed: the recorded command must
+    /// not leave the choice open. Records from before 1.1.3 hold `null` and
+    /// are still replayed with the language of the moment.
+    pub(super) fn resolve_name(&mut self, given: &str) {
+        match self {
+            Command::AddLayer { name, .. }
+            | Command::AddFolder { name, .. }
+            | Command::GroupLayers { name, .. }
+            | Command::PasteImage { name, .. }
+            | Command::AddPenLayer { name, .. }
+            | Command::AddShapeLayer { name, .. }
+            | Command::AddTextLayer { name, .. }
+            | Command::AddGridLayer { name, .. }
+            | Command::AddPerspectiveRulerLayer { name, .. }
+            | Command::AddSymmetryRulerLayer { name, .. }
+                if name.is_none() =>
+            {
+                *name = Some(given.to_owned());
+            }
+            // Copies keep their source's name and merged layers have a fixed
+            // one. A new command that calls `crate::names` belongs above.
+            _ => {}
+        }
+    }
+
     /// True for commands that only change the selection.
     pub fn is_selection(&self) -> bool {
         matches!(

@@ -96,6 +96,26 @@ use shape::{Shape, StampDab};
 pub(crate) use mask::color_mask_value;
 pub use mask::mask_target;
 pub use render::{Rendered, render, render_limited, render_target};
+
+#[derive(Clone, Copy)]
+enum SelectionCoverage {
+    Empty,
+    Full,
+    Partial,
+}
+
+impl SelectionCoverage {
+    fn classify(tile: &[f32]) -> Self {
+        if tile.iter().all(|&v| v == 0.0) {
+            Self::Empty
+        } else if tile.iter().all(|&v| v == 1.0) {
+            Self::Full
+        } else {
+            Self::Partial
+        }
+    }
+}
+
 /// Builds a stroke point by point. The result is a set of replacement tiles
 /// for the layer the stroke is drawn on.
 pub struct StrokeBuilder {
@@ -110,6 +130,8 @@ pub struct StrokeBuilder {
     last: Option<StrokePoint>,
     /// Distance travelled since the last dab.
     carry: f32,
+    /// Dabs asked for so far, up to [`MAX_STROKE_DABS`].
+    walked: u32,
     /// Plain tools: dabs not yet laid into the coverage.
     queued: Vec<Placed>,
     /// Mixing and effect tools: one chain per symmetry image.
@@ -142,6 +164,9 @@ pub struct StrokeBuilder {
     dirty: HashSet<TileKey>,
     /// The selection that limits the stroke (`None` = no selection).
     selection: Option<Arc<Mask>>,
+    // Classify only tiles reached by plain dabs. The Arc keeps their
+    // values fixed until with_selection replaces it.
+    selection_coverage: HashMap<TileKey, SelectionCoverage>,
     /// A stroke on the layer mask: the mask value the stroke moves towards
     /// (see [`mask_target`]).
     mask_target: Option<f32>,
@@ -152,6 +177,34 @@ pub struct StrokeBuilder {
     /// The density of the next dabs, instead of the brush's by pressure
     /// (a pen line's second pressure value, see [`Self::set_density`]).
     density_override: Option<f32>,
+}
+
+/// Most dabs one straight piece between two points may take.
+///
+/// The way to the next point is walked in steps of 0.05 px or more, counted
+/// from the last point in `f32`, wherever the canvas is. Without a bound a
+/// point far away costs minutes, and from 2^20 px on the smallest step no
+/// longer changes the position at all, so the walk never ended: one short
+/// request stopped the program for good. 2^20 dabs still cross the largest
+/// canvas (100000 px) corner to corner in steps of 0.14 px.
+const MAX_SEGMENT_DABS: u32 = 1 << 20;
+
+/// Most dabs a whole stroke may take. Many pieces, each within
+/// [`MAX_SEGMENT_DABS`], still add up to hours when they lead far away, as
+/// curve interpolation makes of a single distant point. At the finest usual
+/// step of 0.25 px this is a line of 8 million pixels, half an hour of drawing
+/// at 5000 px a second without lifting the pen.
+const MAX_STROKE_DABS: u32 = 1 << 25;
+
+fn stroke_too_long() -> Error {
+    Error::Invalid("the stroke is too long for this brush, keep its points near the canvas".into())
+}
+
+fn segment_too_long(len: f32) -> Error {
+    Error::Invalid(format!(
+        "two neighbouring stroke points are {len:.0} px apart: too long for this brush, \
+         keep the points near the canvas"
+    ))
 }
 
 impl StrokeBuilder {
@@ -165,6 +218,7 @@ impl StrokeBuilder {
             hard_mask: MaskMap::default(),
             last: None,
             carry: 0.0,
+            walked: 0,
             queued: Vec::new(),
             chains: vec![Chain::default()],
             water: None,
@@ -184,6 +238,7 @@ impl StrokeBuilder {
             tiles: HashMap::new(),
             dirty: HashSet::new(),
             selection: None,
+            selection_coverage: HashMap::new(),
             mask_target: None,
             mask_tiles: HashMap::new(),
             linework: false,
@@ -202,6 +257,7 @@ impl StrokeBuilder {
 
     /// Limit the stroke to a selection (an empty mask means no selection).
     pub fn with_selection(mut self, selection: Arc<Mask>) -> Self {
+        self.selection_coverage.clear();
         self.selection = (!selection.tiles.is_empty()).then_some(selection);
         self
     }
@@ -296,7 +352,55 @@ impl StrokeBuilder {
         std::mem::take(&mut self.dirty)
     }
 
-    /// Extend the stroke to `p`. `layer` is the layer being painted, as it
+    /// Refuse a whole recorded stroke at once when it cannot stay within
+    /// [`MAX_STROKE_DABS`], instead of after painting that many. Call it after
+    /// the first [`Self::push`], which loads what the step depends on. It
+    /// reckons with the coarsest step, so it never refuses a stroke that
+    /// could be drawn live.
+    pub(crate) fn check_stroke(&self, points: &[StrokePoint]) -> Result<()> {
+        let length: f64 = points
+            .windows(2)
+            .map(|w| {
+                let d = |a: f32, b: f32| f64::from(b) - f64::from(a);
+                d(w[0].x, w[1].x).hypot(d(w[0].y, w[1].y))
+            })
+            .sum();
+        // No step is shorter than 0.05 px (as in `check_segment`). Points that
+        // are not numbers get their own message from `push`.
+        if !length.is_finite() || length <= f64::from(MAX_STROKE_DABS) * 0.05 {
+            return Ok(());
+        }
+        let coarsest = points
+            .iter()
+            .map(|p| self.step_at(p.pressure.clamp(0.0, 1.0)))
+            .fold(0.0f32, f32::max);
+        if length / f64::from(coarsest) > f64::from(MAX_STROKE_DABS) {
+            return Err(stroke_too_long());
+        }
+        Ok(())
+    }
+
+    /// Refuse a straight piece that would take more than
+    /// [`MAX_SEGMENT_DABS`] steps, before any of them is made.
+    fn check_segment(&self, prev: StrokePoint, p: StrokePoint, len: f32) -> Result<()> {
+        // No step is shorter than 0.05 px, so ordinary pieces are cleared
+        // without asking for the step, which costs a look at the dab.
+        if len <= MAX_SEGMENT_DABS as f32 * 0.05 {
+            return Ok(());
+        }
+        // The step follows the pressure, which runs evenly from one end to
+        // the other: the finer end gives the most dabs. An overflowed,
+        // infinite length is caught here too.
+        let step = self.step_at(prev.pressure).min(self.step_at(p.pressure));
+        if len / step <= MAX_SEGMENT_DABS as f32 {
+            return Ok(());
+        }
+        Err(segment_too_long(len))
+    }
+
+    /// Extend the stroke to `p`, or refuse it (points that are not numbers,
+    /// or so far away that the way there cannot be walked) without painting.
+    /// `layer` is the layer being painted, as it
     /// was before the stroke (it must not change during the stroke).
     pub fn push(&mut self, layer: &Layer, p: StrokePoint) -> Result<()> {
         if !(p.x.is_finite()
@@ -356,6 +460,7 @@ impl StrokeBuilder {
             Some(prev) => {
                 let (dx, dy) = (p.x - prev.x, p.y - prev.y);
                 let len = (dx * dx + dy * dy).sqrt();
+                self.check_segment(prev, p, len)?;
                 if len > 0.0 {
                     self.heading = dy.atan2(dx);
                 }
@@ -369,6 +474,7 @@ impl StrokeBuilder {
                 if end > 0.0 {
                     let mut pos = 0.0;
                     let mut pressure = prev.pressure;
+                    let mut dabs = 0u32;
                     loop {
                         // the step may have shrunk (pressure dropped) — then
                         // the next dab comes right away
@@ -376,6 +482,17 @@ impl StrokeBuilder {
                         if pos + need > end {
                             self.carry += end - pos;
                             break;
+                        }
+                        // `check_segment` looks at the two ends only; this
+                        // makes sure that the loop ends in any case
+                        dabs += 1;
+                        if dabs > MAX_SEGMENT_DABS {
+                            return Err(segment_too_long(len));
+                        }
+                        self.walked += 1;
+                        if self.walked > MAX_STROKE_DABS {
+                            self.walked = MAX_STROKE_DABS;
+                            return Err(stroke_too_long());
                         }
                         pos += need;
                         let t = pos / len;
@@ -457,10 +574,26 @@ impl StrokeBuilder {
             // computed again; the rest of the replacement tile is current.
             let touched = self.flush_dabs();
             for (key, area) in touched {
-                let sel = self.selection.as_deref().and_then(|s| s.limit_tile(key));
-                if sel.is_some_and(|s| s.iter().all(|&v| v == 0.0)) {
-                    continue; // nothing selected in this tile
-                }
+                // A missing tile in an active selection is all zero. A
+                // full tile multiplies coverage by exactly one, so it can
+                // use the same compositor as a stroke with no selection.
+                // Keep accumulating dabs above even on excluded tiles.
+                let sel = if let Some(selection) = &self.selection {
+                    let Some(values) = selection.tile(key) else {
+                        continue;
+                    };
+                    match self
+                        .selection_coverage
+                        .entry(key)
+                        .or_insert_with(|| SelectionCoverage::classify(values))
+                    {
+                        SelectionCoverage::Empty => continue,
+                        SelectionCoverage::Full => None,
+                        SelectionCoverage::Partial => Some(values),
+                    }
+                } else {
+                    None
+                };
                 let Some(cover) = self.mask.tiles.get(&key) else {
                     continue;
                 };
@@ -506,6 +639,52 @@ mod tests {
             y,
             pressure: 1.0,
             tip_angle: None,
+        }
+    }
+
+    #[test]
+    fn selected_push_matches_per_pixel_limits_across_revisits() {
+        let mut layer = Layer::new(1, "base");
+        layer
+            .tiles
+            .insert((0, 0), Tile::filled([0.2, 0.3, 0.1, 0.4]));
+        let mut selection = crate::selection::rect(0., 0., 367.25, 256.);
+        // Also cover an explicitly stored zero tile and an absent tile.
+        selection.tile_mut((2, 0));
+        let selection = Arc::new(selection);
+        for tool in [ToolKind::Pencil, ToolKind::Eraser, ToolKind::Binary] {
+            let brush = BrushParams {
+                size: 150.,
+                ..tool.preset()
+            };
+            let mut actual = StrokeBuilder::new(brush.clone(), 1024, 256).unwrap();
+            let mut reference = StrokeBuilder::new(brush, 1024, 256).unwrap();
+            for sel in [
+                selection.clone(),
+                Arc::new(crate::selection::rect(12., 0., 1024., 256.)),
+            ] {
+                actual = actual.with_selection(sel.clone());
+                reference = reference.with_selection(sel.clone());
+                // Force the original path for every nonempty tile, even
+                // if all limits are one. Include the missing fourth tile.
+                for tx in 0..4 {
+                    let key = (tx, 0);
+                    let limits = sel.limit_tile(key).unwrap();
+                    let kind = if limits.iter().all(|&v| v == 0.0) {
+                        SelectionCoverage::Empty
+                    } else {
+                        SelectionCoverage::Partial
+                    };
+                    reference.selection_coverage.insert(key, kind);
+                }
+                for x in [65., 245., 325., 813., 220.] {
+                    actual.push(&layer, pt(x, 103.25)).unwrap();
+                    reference.push(&layer, pt(x, 103.25)).unwrap();
+                    assert_eq!(actual.take_dirty(), reference.take_dirty());
+                    assert_eq!(actual.tiles, reference.tiles);
+                    assert!(!actual.tiles.contains_key(&(3, 0)) || sel.tile((3, 0)).is_some());
+                }
+            }
         }
     }
 

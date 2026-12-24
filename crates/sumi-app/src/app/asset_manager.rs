@@ -1,4 +1,7 @@
 //! Asset operations and the SAI-style preset manager.
+//!
+//! Unlike a property sheet, manager buttons act immediately. Closing the
+//! window discards the manager state but never rolls back an operation.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -59,6 +62,191 @@ impl AssetManager {
     fn request_delete(&mut self, kind: Kind) {
         self.confirm = self.selected.clone().map(|name| (kind, name));
     }
+}
+
+impl AssetManager {
+    fn select_category(&mut self, index: usize) {
+        // Even clicking the current category resets the texture controls.
+        self.category = Category::Texture(index);
+        self.selected = None;
+        self.group.clear();
+        self.new_group.clear();
+        self.tool = None;
+        self.confirm = None;
+    }
+
+    fn categories(&mut self, ui: &mut egui::Ui, categories: &[(Kind, &str)], scale: f32) {
+        ui.set_width(160. * scale);
+        self.show_color_categories(ui);
+        for (i, (_, label)) in categories.iter().enumerate() {
+            if ui
+                .selectable_label(self.category == Category::Texture(i), *label)
+                .clicked()
+            {
+                self.select_category(i);
+            }
+        }
+        ui.separator();
+        if ui
+            .selectable_label(
+                self.category == Category::Tools,
+                trc("asset_manager", "工具"),
+            )
+            .clicked()
+        {
+            self.category = Category::Tools;
+            self.confirm = None;
+        }
+    }
+
+    fn group_row(&mut self, ui: &mut egui::Ui, kind: Kind, groups: &[texture::AssetGroup]) {
+        ui.horizontal(|ui| {
+            ui.label(tr("分组"));
+            egui::ComboBox::from_id_salt("asset-group")
+                .selected_text(group_label(&self.group))
+                .show_ui(ui, |ui| {
+                    for group in groups {
+                        if ui
+                            .selectable_value(
+                                &mut self.group,
+                                group.name.clone(),
+                                group_label(&group.name),
+                            )
+                            .changed()
+                        {
+                            self.select_texture(None);
+                        }
+                    }
+                });
+            ui.add(
+                egui::TextEdit::singleline(&mut self.new_group)
+                    .desired_width(90.)
+                    .hint_text(tr("组名")),
+            );
+            if ui
+                .add_enabled(
+                    !self.new_group.trim().is_empty(),
+                    egui::Button::new(tr("新建组")),
+                )
+                .clicked()
+            {
+                match texture::create_group(kind, self.new_group.trim()).map_err(shown) {
+                    Ok(()) => {
+                        self.group = self.new_group.trim().to_owned();
+                        self.new_group.clear();
+                        self.select_texture(None);
+                        self.message.clear();
+                    }
+                    Err(e) => self.message = e,
+                }
+            }
+            if let Some(name) = &self.selected {
+                ui.menu_button(tr("移至分组"), |ui| {
+                    for group in groups.iter().filter(|g| g.name != self.group) {
+                        if ui.button(group_label(&group.name)).clicked() {
+                            match texture::move_to_group(kind, name, &group.name).map_err(shown) {
+                                Ok(()) => {
+                                    self.group.clone_from(&group.name);
+                                    self.message.clear();
+                                }
+                                Err(e) => self.message = e,
+                            }
+                            ui.close();
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    fn texture_list(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        kind: Kind,
+        groups: &[texture::AssetGroup],
+        height: f32,
+    ) {
+        // Use the post-combo group but the same list snapshot as the combo.
+        // New groups are incorporated by the normal asset refresh.
+        let names = groups
+            .iter()
+            .find(|g| g.name == self.group)
+            .map_or(&[][..], |group| &group.items[..]);
+        egui::ScrollArea::vertical()
+            .id_salt("asset-items")
+            .max_height(height - 125.)
+            .show_rows(ui, 54., names.len(), |ui, range| {
+                for i in range {
+                    let name = &names[i];
+                    let preview = self
+                        .previews
+                        .entry((kind, name.clone()))
+                        .or_insert_with(|| asset_preview(ctx, kind, name));
+                    ui.horizontal(|ui| {
+                        if let Some(t) = preview {
+                            ui.allocate_ui(vec2(48., 48.), |ui| {
+                                ui.image((t.id(), t.size_vec2()));
+                            });
+                        } else {
+                            ui.allocate_space(vec2(48., 48.));
+                        }
+                        if ui
+                            .selectable_label(self.selected.as_ref() == Some(name), name)
+                            .clicked()
+                        {
+                            // The cache entry is borrowed by this row. Update only
+                            // the two selection fields, as in select_texture.
+                            self.selected = Some(name.clone());
+                            self.confirm = None;
+                        }
+                    });
+                }
+            });
+        if names.is_empty() {
+            ui.label(tr("此组没有素材"));
+        }
+    }
+}
+
+fn asset_preview(ctx: &egui::Context, kind: Kind, name: &str) -> Option<egui::TextureHandle> {
+    let t = texture::texture(kind, name)?;
+    let (size, gray) = preview_pixels(&t);
+    Some(ctx.load_texture(
+        format!("asset-{kind:?}-{name}"),
+        egui::ColorImage::from_gray(size, &gray),
+        egui::TextureOptions::LINEAR,
+    ))
+}
+
+/// Input textures have nonzero dimensions. Keep the integer cell edges
+/// and truncate each mean so odd trailing rows and columns contribute.
+fn preview_pixels(t: &texture::Texture) -> ([usize; 2], Vec<u8>) {
+    let scale = (48. / t.width.max(t.height) as f32).min(1.);
+    let w = (t.width as f32 * scale).max(1.) as usize;
+    let h = (t.height as f32 * scale).max(1.) as usize;
+    let mut gray = Vec::with_capacity(w * h);
+    for y in 0..h {
+        for x in 0..w {
+            let (x0, x1) = (
+                x * t.width / w,
+                ((x + 1) * t.width / w).max(x * t.width / w + 1),
+            );
+            let (y0, y1) = (
+                y * t.height / h,
+                ((y + 1) * t.height / h).max(y * t.height / h + 1),
+            );
+            let mut sum = 0u64;
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    sum += u64::from(t.gray[yy * t.width + xx]);
+                }
+            }
+            gray.push((sum / ((x1 - x0) * (y1 - y0)) as u64) as u8);
+        }
+    }
+    ([w, h], gray)
 }
 
 pub(super) fn sampleable_layer(layer: &sumi_core::Layer) -> bool {
@@ -367,261 +555,18 @@ impl App {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                     ui.horizontal_top(|ui| {
                         ui.vertical(|ui| {
-                            ui.set_width(160. * m.scale);
-                            d.show_color_categories(ui);
-                            for (i, (_, label)) in categories.iter().enumerate() {
-                                if ui
-                                    .selectable_label(d.category == Category::Texture(i), *label)
-                                    .clicked()
-                                {
-                                    d.category = Category::Texture(i);
-                                    d.selected = None;
-                                    d.group.clear();
-                                    d.new_group.clear();
-                                    d.tool = None;
-                                    d.confirm = None;
-                                }
-                            }
-                            ui.separator();
-                            if ui
-                                .selectable_label(
-                                    d.category == Category::Tools,
-                                    trc("asset_manager", "工具"),
-                                )
-                                .clicked()
-                            {
-                                d.category = Category::Tools;
-                                d.confirm = None;
-                            }
+                            d.categories(ui, &categories, m.scale);
                         });
                         ui.separator();
                         if let Category::Texture(index) = d.category {
                             let kind = categories[index].0;
                             ui.vertical(|ui| {
-                                ui.horizontal(|ui| {
-                                    if ui.button(tr("打开文件夹")).clicked() {
-                                        d.message = match texture::write_root()
-                                            .map_err(shown)
-                                            .and_then(|root| writable_folder(kind, &[root]))
-                                            .and_then(|p| {
-                                                std::process::Command::new("explorer")
-                                                    .arg(p)
-                                                    .spawn()
-                                                    .map(|_| ())
-                                                    .map_err(|e| e.to_string())
-                                            }) {
-                                            Ok(()) => String::new(),
-                                            Err(e) => e,
-                                        };
-                                    }
-                                    if ui.button(tr("从图层制作…")).clicked() {
-                                        self.open_asset_creation(kind);
-                                    }
-                                    if ui.button(tr("添加…")).clicked()
-                                        && let Some(p) = self
-                                            .file_dialog(false)
-                                            .add_filter(tr("8 位 BMP"), &["bmp"])
-                                            .pick_file()
-                                    {
-                                        d.message = match self.add_managed_asset(kind, &p) {
-                                            Ok(_) => {
-                                                d.select_texture(
-                                                    p.file_stem()
-                                                        .and_then(|n| n.to_str())
-                                                        .map(str::to_owned),
-                                                );
-                                                d.group.clear();
-                                                tr("已添加素材").into()
-                                            }
-                                            Err(e) => e,
-                                        };
-                                    }
-                                    if ui
-                                        .add_enabled(
-                                            d.selected.is_some(),
-                                            egui::Button::new(tr("删除")),
-                                        )
-                                        .clicked()
-                                    {
-                                        d.request_delete(kind);
-                                    }
-                                    if ui.button(tr("重新扫描")).clicked() {
-                                        self.refresh_managed_assets();
-                                        d.selected = None;
-                                        d.confirm = None;
-                                    }
-                                });
-                                if let Some((kind, name)) = d.confirm.clone() {
-                                    ui.label(trf(
-                                        "将素材“{name}”移入 deleted 文件夹？",
-                                        &[("name", &name)],
-                                    ));
-                                    ui.horizontal(|ui| {
-                                        if ui.button(tr("确认删除")).clicked() {
-                                            d.message = match self.delete_managed_asset(kind, &name)
-                                            {
-                                                Ok(p) => {
-                                                    d.selected = None;
-                                                    trf("已移至 {path}", &[("path", &p.display())])
-                                                }
-                                                Err(e) => e,
-                                            };
-                                            d.confirm = None;
-                                        }
-                                        if ui.button(tr("取消")).clicked() {
-                                            d.confirm = None;
-                                        }
-                                    });
-                                }
+                                // Commands can rescan assets. Borrow groups only after
+                                // confirmation has also had a chance to remove one.
+                                self.manager_texture_commands(ui, &mut d, kind);
                                 let groups = self.assets.groups(kind);
-                                ui.horizontal(|ui| {
-                                    ui.label(tr("分组"));
-                                    egui::ComboBox::from_id_salt("asset-group")
-                                        .selected_text(group_label(&d.group))
-                                        .show_ui(ui, |ui| {
-                                            for group in groups {
-                                                if ui
-                                                    .selectable_value(
-                                                        &mut d.group,
-                                                        group.name.clone(),
-                                                        group_label(&group.name),
-                                                    )
-                                                    .changed()
-                                                {
-                                                    d.selected = None;
-                                                    d.confirm = None;
-                                                }
-                                            }
-                                        });
-                                    ui.add(
-                                        egui::TextEdit::singleline(&mut d.new_group)
-                                            .desired_width(90.)
-                                            .hint_text(tr("组名")),
-                                    );
-                                    if ui
-                                        .add_enabled(
-                                            !d.new_group.trim().is_empty(),
-                                            egui::Button::new(tr("新建组")),
-                                        )
-                                        .clicked()
-                                    {
-                                        match texture::create_group(kind, d.new_group.trim())
-                                            .map_err(shown)
-                                        {
-                                            Ok(()) => {
-                                                d.group = d.new_group.trim().to_owned();
-                                                d.new_group.clear();
-                                                d.select_texture(None);
-                                                d.message.clear();
-                                            }
-                                            Err(e) => d.message = e,
-                                        }
-                                    }
-                                    if let Some(name) = &d.selected {
-                                        ui.menu_button(tr("移至分组"), |ui| {
-                                            for group in groups.iter().filter(|g| g.name != d.group)
-                                            {
-                                                if ui.button(group_label(&group.name)).clicked() {
-                                                    match texture::move_to_group(
-                                                        kind,
-                                                        name,
-                                                        &group.name,
-                                                    )
-                                                    .map_err(shown)
-                                                    {
-                                                        Ok(()) => {
-                                                            d.group.clone_from(&group.name);
-                                                            d.message.clear();
-                                                        }
-                                                        Err(e) => d.message = e,
-                                                    }
-                                                    ui.close();
-                                                    break;
-                                                }
-                                            }
-                                        });
-                                    }
-                                });
-                                let names = groups
-                                    .iter()
-                                    .find(|g| g.name == d.group)
-                                    .map_or(&[][..], |group| &group.items[..]);
-                                egui::ScrollArea::vertical()
-                                    .id_salt("asset-items")
-                                    .max_height(body.height() - 125.)
-                                    .show_rows(ui, 54., names.len(), |ui, range| {
-                                        for i in range {
-                                            let name = &names[i];
-                                            let preview = d
-                                                .previews
-                                                .entry((kind, name.clone()))
-                                                .or_insert_with(|| {
-                                                    let t = texture::texture(kind, name)?;
-                                                    let scale = (48.
-                                                        / t.width.max(t.height) as f32)
-                                                        .min(1.);
-                                                    let w =
-                                                        (t.width as f32 * scale).max(1.) as usize;
-                                                    let h =
-                                                        (t.height as f32 * scale).max(1.) as usize;
-                                                    let mut gray = Vec::with_capacity(w * h);
-                                                    for y in 0..h {
-                                                        for x in 0..w {
-                                                            let (x0, x1) = (
-                                                                x * t.width / w,
-                                                                ((x + 1) * t.width / w)
-                                                                    .max(x * t.width / w + 1),
-                                                            );
-                                                            let (y0, y1) = (
-                                                                y * t.height / h,
-                                                                ((y + 1) * t.height / h)
-                                                                    .max(y * t.height / h + 1),
-                                                            );
-                                                            let mut sum = 0u64;
-                                                            for yy in y0..y1 {
-                                                                for xx in x0..x1 {
-                                                                    sum += u64::from(
-                                                                        t.gray[yy * t.width + xx],
-                                                                    );
-                                                                }
-                                                            }
-                                                            gray.push(
-                                                                (sum / ((x1 - x0) * (y1 - y0))
-                                                                    as u64)
-                                                                    as u8,
-                                                            );
-                                                        }
-                                                    }
-                                                    Some(ctx.load_texture(
-                                                        format!("asset-{kind:?}-{name}"),
-                                                        egui::ColorImage::from_gray([w, h], &gray),
-                                                        egui::TextureOptions::LINEAR,
-                                                    ))
-                                                });
-                                            ui.horizontal(|ui| {
-                                                if let Some(t) = preview {
-                                                    ui.allocate_ui(vec2(48., 48.), |ui| {
-                                                        ui.image((t.id(), t.size_vec2()));
-                                                    });
-                                                } else {
-                                                    ui.allocate_space(vec2(48., 48.));
-                                                }
-                                                if ui
-                                                    .selectable_label(
-                                                        d.selected.as_ref() == Some(name),
-                                                        name,
-                                                    )
-                                                    .clicked()
-                                                {
-                                                    d.selected = Some(name.clone());
-                                                    d.confirm = None;
-                                                }
-                                            });
-                                        }
-                                    });
-                                if names.is_empty() {
-                                    ui.label(tr("此组没有素材"));
-                                }
+                                d.group_row(ui, kind, groups);
+                                d.texture_list(ui, ctx, kind, groups, body.height());
                             });
                         } else if d.category == Category::Tools {
                             self.manager_tools(ui, &mut d, body.height());
@@ -642,6 +587,77 @@ impl App {
         );
         if answer.is_none() {
             self.asset_manager = Some(d);
+        }
+    }
+
+    fn manager_texture_commands(&mut self, ui: &mut egui::Ui, d: &mut AssetManager, kind: Kind) {
+        ui.horizontal(|ui| {
+            if ui.button(tr("打开文件夹")).clicked() {
+                d.message = match texture::write_root()
+                    .map_err(shown)
+                    .and_then(|root| writable_folder(kind, &[root]))
+                    .and_then(|p| {
+                        std::process::Command::new("explorer")
+                            .arg(p)
+                            .spawn()
+                            .map(|_| ())
+                            .map_err(|e| e.to_string())
+                    }) {
+                    Ok(()) => String::new(),
+                    Err(e) => e,
+                };
+            }
+            if ui.button(tr("从图层制作…")).clicked() {
+                self.open_asset_creation(kind);
+            }
+            if ui.button(tr("添加…")).clicked()
+                && let Some(p) = self
+                    .file_dialog(false)
+                    .add_filter(tr("8 位 BMP"), &["bmp"])
+                    .pick_file()
+            {
+                d.message = match self.add_managed_asset(kind, &p) {
+                    Ok(_) => {
+                        d.select_texture(p.file_stem().and_then(|n| n.to_str()).map(str::to_owned));
+                        d.group.clear();
+                        tr("已添加素材").into()
+                    }
+                    Err(e) => e,
+                };
+            }
+            if ui
+                .add_enabled(d.selected.is_some(), egui::Button::new(tr("删除")))
+                .clicked()
+            {
+                d.request_delete(kind);
+            }
+            if ui.button(tr("重新扫描")).clicked() {
+                self.refresh_managed_assets();
+                d.selected = None;
+                d.confirm = None;
+            }
+        });
+        // A request made immediately above shows the named prompt this frame.
+        if let Some((kind, name)) = d.confirm.clone() {
+            ui.label(trf(
+                "将素材“{name}”移入 deleted 文件夹？",
+                &[("name", &name)],
+            ));
+            ui.horizontal(|ui| {
+                if ui.button(tr("确认删除")).clicked() {
+                    d.message = match self.delete_managed_asset(kind, &name) {
+                        Ok(p) => {
+                            d.selected = None;
+                            trf("已移至 {path}", &[("path", &p.display())])
+                        }
+                        Err(e) => e,
+                    };
+                    d.confirm = None;
+                }
+                if ui.button(tr("取消")).clicked() {
+                    d.confirm = None;
+                }
+            });
         }
     }
 
@@ -788,6 +804,41 @@ fn shown(n: sumi_core::Notice) -> String {
 #[cfg(test)]
 mod delete_tests {
     use super::*;
+
+    #[test]
+    fn reselecting_the_category_clears_a_pending_delete_and_group_fields() {
+        let mut manager = AssetManager {
+            category: Category::Texture(0),
+            selected: Some("A".into()),
+            group: "G".into(),
+            new_group: "draft".into(),
+            tool: Some(1),
+            ..Default::default()
+        };
+        manager.request_delete(Kind::Paper);
+        manager.select_category(0);
+        assert!(manager.confirm.is_none());
+        assert!(manager.selected.is_none());
+        assert!(manager.tool.is_none());
+        assert!(manager.group.is_empty() && manager.new_group.is_empty());
+    }
+
+    #[test]
+    fn preview_preserves_small_assets_and_averages_the_last_partial_cell() {
+        let mut texture = texture::Texture {
+            width: 2,
+            height: 1,
+            gray: vec![10, 27],
+        };
+        assert_eq!(preview_pixels(&texture), ([2, 1], vec![10, 27]));
+        texture.width = 49;
+        texture.gray = vec![0; 49];
+        texture.gray[48] = 255;
+        let (size, gray) = preview_pixels(&texture);
+        assert_eq!(size, [48, 1]);
+        assert_eq!(gray[47], 127);
+    }
+
     #[test]
     fn creating_an_asset_cancels_the_named_deletion() {
         let mut manager = AssetManager::default();

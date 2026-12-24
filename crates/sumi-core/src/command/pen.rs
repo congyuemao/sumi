@@ -135,17 +135,11 @@ pub(super) fn replace(doc: &mut Document, layer: LayerId, new: Linework) -> Resu
         .ok_or_else(|| invalid(format!("layer {layer} is not a pen layer")))?;
     let paper = doc.layer(layer)?.props.paper.clone();
     let size = (doc.width, doc.height);
-    let (region, mut drawn) = if let Some(top) = appended(&old, &new) {
+    let (region, mut drawn) = if let Some(top) = appended(&old, &new).filter(|s| !is_vast(s)) {
         // a new line on top (the usual case): draw just it over what is
         // there, the others stay as they are
         let drawn = Linework::draw_on_top(top, &doc.layer(layer)?.tiles, size, paper.as_ref());
-        let mut region = Linework::shape_tiles(top);
-        let (tw, th) = (
-            size.0.div_ceil(TILE as u32) as i32,
-            size.1.div_ceil(TILE as u32) as i32,
-        );
-        region.retain(|&(x, y)| (0..tw).contains(&x) && (0..th).contains(&y));
-        (region, drawn)
+        (canvas_tiles(top, size), drawn)
     } else {
         let region = changed_tiles(&old, &new, size);
         let drawn = new.render(size, Some(&region), paper.as_ref());
@@ -260,9 +254,43 @@ fn appended<'a>(old: &Linework, new: &'a Linework) -> Option<&'a Shape> {
         .then(|| &new.shapes[n])
 }
 
+/// The tiles of a shape's box that lie on the canvas.
+///
+/// [`Linework::shape_tiles`] lists the whole box first. Coordinates go up to
+/// ±10^7 px, and a box that size has billions of tiles: the list alone would
+/// use up the memory. The result is the same as filtering that list.
+fn canvas_tiles(shape: &Shape, (w, h): (u32, u32)) -> HashSet<TileKey> {
+    let Some(b) = Linework::shape_bounds(shape) else {
+        return HashSet::new();
+    };
+    let span = |lo: f64, hi: f64, side: u32| {
+        let tiles = f64::from(side.div_ceil(TILE as u32));
+        let at = |v: f64| (v / TILE as f64).floor();
+        // empty (first > last) when the box misses the canvas
+        let first = at(lo.floor()).clamp(0.0, tiles) as i32;
+        let last = at(hi.ceil()).clamp(-1.0, tiles - 1.0) as i32;
+        first..=last
+    };
+    let columns = span(b[0], b[2], w);
+    span(b[1], b[3], h)
+        .flat_map(|y| columns.clone().map(move |x| (x, y)))
+        .collect()
+}
+
+/// Whether listing every tile of the shape's box is too expensive, as
+/// [`Linework::draw_on_top`] does. Such a shape is drawn by a full render of
+/// the changed region instead, which gives the same pixels. 2^20 tiles are a
+/// box of 262144 px on each side, far more than the largest canvas.
+fn is_vast(shape: &Shape) -> bool {
+    Linework::shape_bounds(shape).is_some_and(|b| {
+        let tiles = |lo: f64, hi: f64| (hi - lo) / TILE as f64 + 2.0;
+        tiles(b[0], b[2]) * tiles(b[1], b[3]) > f64::from(1 << 20)
+    })
+}
+
 /// Tiles (inside the canvas) covered by objects that differ between the
 /// two versions.
-fn changed_tiles(old: &Linework, new: &Linework, (w, h): (u32, u32)) -> HashSet<TileKey> {
+fn changed_tiles(old: &Linework, new: &Linework, size: (u32, u32)) -> HashSet<TileKey> {
     let mut out = HashSet::new();
     let by_id = |w: &Linework| -> std::collections::HashMap<u32, usize> {
         w.shapes
@@ -301,20 +329,15 @@ fn changed_tiles(old: &Linework, new: &Linework, (w, h): (u32, u32)) -> HashSet<
     for s in &old.shapes {
         match n.get(&s.id) {
             Some(&j) if new.shapes[j] == *s && !moved.contains(&s.id) => {}
-            _ => out.extend(Linework::shape_tiles(s)),
+            _ => out.extend(canvas_tiles(s, size)),
         }
     }
     for s in &new.shapes {
         match o.get(&s.id) {
             Some(&i) if old.shapes[i] == *s && !moved.contains(&s.id) => {}
-            _ => out.extend(Linework::shape_tiles(s)),
+            _ => out.extend(canvas_tiles(s, size)),
         }
     }
-    let (tw, th) = (
-        w.div_ceil(TILE as u32) as i32,
-        h.div_ceil(TILE as u32) as i32,
-    );
-    out.retain(|&(x, y)| (0..tw).contains(&x) && (0..th).contains(&y));
     out
 }
 
@@ -427,6 +450,13 @@ pub(super) fn pen_stroke(
         .any(|p| !(p.x.is_finite() && p.y.is_finite() && p.pressure.is_finite()))
     {
         return Err(invalid("stroke points must be finite numbers".into()));
+    }
+    // the limit `check_nodes` sets for nodes given directly: the curve
+    // fitted below follows these points
+    if points.iter().any(|p| p.x.abs() >= 1e7 || p.y.abs() >= 1e7) {
+        return Err(invalid(
+            "stroke points must lie within ±10000000 pixels".into(),
+        ));
     }
     let old = pen_layer(doc, layer)?;
     let samples: Vec<StrokeSample> = points

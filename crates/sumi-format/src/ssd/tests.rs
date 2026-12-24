@@ -249,3 +249,32 @@ fn handles_duplicate_and_out_of_range_key_slots() {
         [(0x24e, "File_Open".into())]
     );
 }
+
+/// Damaged tool and shortcut text, and damaged directory records, inside
+/// pages whose checksums are right.
+#[test]
+fn damaged_members_in_an_intact_container() {
+    use crate::fault;
+    fault::sweep("ssd members", 1500, |rng, what| {
+        let any = fault::Layout {
+            fields: (0..80).collect(),
+            big_endian: false,
+        };
+        let (tool_faults, tool) = fault::damage(rng, PENCIL, &any);
+        let (key_faults, keys) = fault::damage(rng, KEYS, &any);
+        *what = format!("tool: {tool_faults}; keys: {key_faults}");
+        let mut img = Image::new();
+        let mut records = vec![
+            img.record("a", false, &tool),
+            img.record("b", false, PENCIL),
+        ];
+        if rng.below(3) == 0 {
+            // number fields only: a name may not outgrow its 32 bytes
+            let at = 0x26 + rng.below(16);
+            records[0][at] = rng.next() as u8;
+        }
+        let normal = img.dir("nrmtools", &records);
+        let keys = img.record("keycfg", false, &keys);
+        let _ = parse(Cursor::new(img.finish(&[normal, keys])));
+    });
+}

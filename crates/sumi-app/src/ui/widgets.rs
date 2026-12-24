@@ -113,6 +113,22 @@ pub fn combo(
     enabled: bool,
     m: &Metrics,
 ) -> Option<usize> {
+    combo_lazy(ui, rect, id, text, || (items, selected), enabled, m).map(|(row, _)| row)
+}
+
+/// The label is independent of the open list. Build the rows and resolve
+/// the current index together, only when the popup actually needs them.
+/// Return the same list with the chosen index so an asset's kind and name
+/// are looked up against exactly the rows the user saw.
+pub(crate) fn combo_lazy<I: AsRef<[DropItem]>>(
+    ui: &mut Ui,
+    rect: Rect,
+    id: Id,
+    text: &str,
+    list: impl FnOnce() -> (I, Option<usize>),
+    enabled: bool,
+    m: &Metrics,
+) -> Option<(usize, I)> {
     let ctx = ui.ctx().clone();
     let open_id = id.with("open");
     let open: bool = ctx.data(|d| d.get_temp(open_id)).unwrap_or(false);
@@ -176,11 +192,38 @@ pub fn combo(
     if !open {
         return None;
     }
-    let chosen = drop_list(&ctx, id, rect, items, selected, m);
+    let (items, selected) = list();
+    let chosen = drop_list(&ctx, id, rect, items.as_ref(), selected, m);
     if chosen.is_some() {
         ctx.data_mut(|d| d.insert_temp(open_id, false));
     }
-    chosen
+    chosen.map(|row| (row, items))
+}
+
+#[test]
+fn closed_combo_never_builds_the_popup() {
+    let ctx = Context::default();
+    let id = Id::unique("lazy-combo-test");
+    let mut builds = 0;
+    for open in [false, false, true, false] {
+        ctx.data_mut(|d| d.insert_temp(id.with("open"), open));
+        ctx.run_ui(Default::default(), |ui| {
+            let _ = combo_lazy(
+                ui,
+                r(0., 0., 110., 20.),
+                id,
+                "a",
+                || {
+                    builds += 1;
+                    ([DropItem::Text("a".into())], Some(0))
+                },
+                true,
+                &Metrics::default(),
+            );
+        })
+        .drop_without_applying_deltas();
+    }
+    assert_eq!(builds, 1);
 }
 
 /// The open drop-down list under `anchor`; closes on a click outside.

@@ -435,14 +435,17 @@ impl GpuDisplay {
                     .any(|a| a.get_info().device_type == wanted)
         });
         self.direct = shared.is_some();
-        let device = shared.map(|s| (s.device.clone(), s.queue.clone(), s.adapter.get_info()));
+        // On this thread: a start still running for an older mode must not
+        // replace the error handler of this one.
+        let device = shared
+            .map(|s| Compositor::watch(s.device.clone(), s.queue.clone(), s.adapter.get_info()));
         let preference = match self.mode {
             Rendering::LowPower => PowerPreference::LowPower,
             Rendering::HighPerformance => PowerPreference::HighPerformance,
             _ => PowerPreference::None,
         };
         match spawn("sumi GPU startup", move || match device {
-            Some((device, queue, info)) => Compositor::from_device(device, queue, info),
+            Some(watched) => watched.build(),
             None => Compositor::new(preference),
         }) {
             Ok(handle) => self.startup = Some(handle),

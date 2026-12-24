@@ -1,7 +1,7 @@
 //! The drag in progress on the canvas, from button press to release.
 //!
 //! A press starts at most one of these, so they share one field
-//! (`App::drag`) instead of one `Option` each. Selections, free transforms
+//! (`DocState::drag`) instead of one `Option` each. Selections, free transforms
 //! and gradients are not here: they stay open after the button is let go
 //! (an unfinished polygon lasso, a transform box waiting for Enter, a
 //! gradient line whose ends can still move), so each keeps its own field
@@ -31,7 +31,7 @@ pub(super) enum Drag {
     Pick,
 }
 
-/// Typed access to [`App::drag`](super::App). It is a trait on the field,
+/// Typed access to `DocState::drag`. It is a trait on the field,
 /// not methods on `App`, so a caller borrows only the drag and can still
 /// use the other fields while it holds one.
 pub(super) trait DragSlot {

@@ -196,24 +196,54 @@ type Segments = Vec<[(i32, i32); 2]>;
 pub struct Ants {
     segments: Arc<Segments>,
     pending: Option<Receiver<Segments>>,
+    // A reference view must not evict the main canvas every frame. Keep
+    // only one of each so large selections cannot accumulate per window.
+    visible: [Option<VisibleOutline>; 2],
+    #[cfg(test)]
+    projections: usize,
+}
+
+struct VisibleOutline {
+    area: Rect,
+    view: View,
+    offset: Vec2,
+    lines: Vec<(Pos2, Pos2)>,
 }
 
 /// Above this many visible segments the ants are drawn without dashes.
 const MAX_DASHED: usize = 40_000;
 
 impl Ants {
+    // Keep the projection paired with the installed outline, including
+    // while the next one is pending. Never key by a freed Arc's address.
+    fn install(&mut self, segments: Segments) {
+        self.segments = Arc::new(segments);
+        self.visible = [None, None];
+        self.pending = None;
+    }
+
     /// The selection changed: start computing its outline.
     pub fn invalidate(&mut self, selection: Arc<Mask>) {
         if selection.tiles.is_empty() {
-            self.segments = Arc::default();
-            self.pending = None;
+            self.install(Vec::new());
             return;
         }
         let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(selection.outline());
-        });
-        self.pending = Some(rx);
+        let shape = selection.clone();
+        let started = std::thread::Builder::new()
+            .name("selection outline".into())
+            .spawn(move || {
+                let _ = tx.send(shape.outline());
+            });
+        match started {
+            Ok(_) => self.pending = Some(rx),
+            // No thread to be had: a short stall is better than an outline
+            // that does not match the selection.
+            Err(_) => {
+                self.pending = None;
+                self.segments = Arc::new(selection.outline());
+            }
+        }
     }
 
     /// Pick up a finished outline; true while one is still being computed.
@@ -223,8 +253,7 @@ impl Ants {
         };
         match rx.try_recv() {
             Ok(segs) => {
-                self.segments = Arc::new(segs);
-                self.pending = None;
+                self.install(segs);
                 false
             }
             Err(TryRecvError::Empty) => true,
@@ -243,12 +272,7 @@ impl Ants {
         self.segments.len()
     }
 
-    /// Draw the outline, moved by `offset` canvas pixels (a move in
-    /// progress); the dashes crawl with `time`.
-    pub fn paint(&self, painter: &egui::Painter, area: Rect, view: &View, offset: Vec2, time: f64) {
-        if self.segments.is_empty() {
-            return;
-        }
+    fn project(segments: &Segments, area: Rect, view: &View, offset: Vec2) -> Vec<(Pos2, Pos2)> {
         let clip = area.expand(2.0);
         let to_screen = |p: (i32, i32)| {
             let s = view.to_screen(area, pos2(p.0 as f32, p.1 as f32) + offset);
@@ -260,7 +284,7 @@ impl Ants {
             }
         };
         let mut visible: Vec<(Pos2, Pos2)> = Vec::new();
-        for seg in self.segments.iter() {
+        for seg in segments {
             // (zoomed far out a piece may shrink to a dot; it is kept)
             let (a, b) = (to_screen(seg[0]), to_screen(seg[1]));
             if !Rect::from_two_pos(a, b).intersects(clip) {
@@ -276,13 +300,57 @@ impl Ants {
             });
             visible.dedup();
         }
+        visible
+    }
+
+    fn visible_lines(
+        &mut self,
+        reference: bool,
+        area: Rect,
+        view: &View,
+        offset: Vec2,
+    ) -> &[(Pos2, Pos2)] {
+        let slot = &mut self.visible[usize::from(reference)];
+        if slot
+            .as_ref()
+            .is_none_or(|old| old.area != area || old.view != *view || old.offset != offset)
+        {
+            #[cfg(test)]
+            {
+                self.projections += 1;
+            }
+            *slot = Some(VisibleOutline {
+                area,
+                view: *view,
+                offset,
+                lines: Self::project(&self.segments, area, view, offset),
+            });
+        }
+        &slot.as_ref().unwrap().lines
+    }
+
+    /// Draw the outline, moved by `offset` canvas pixels (a move in
+    /// progress); the dashes crawl with `time`.
+    pub fn paint(
+        &mut self,
+        painter: &egui::Painter,
+        area: Rect,
+        view: &View,
+        offset: Vec2,
+        time: f64,
+    ) {
+        if self.segments.is_empty() {
+            return;
+        }
+        let reference = painter.ctx().viewport_id() != egui::ViewportId::ROOT;
+        let visible = self.visible_lines(reference, area, view, offset);
         let white = Stroke::new(1.0, Color32::WHITE);
         let black = Stroke::new(1.0, Color32::BLACK);
         let mut shapes = Vec::with_capacity(visible.len() * 3);
         let dashed = visible.len() <= MAX_DASHED;
         let period = 8.0f32;
         let phase = (time * 12.0) as f32 % period;
-        for &(a, b) in &visible {
+        for &(a, b) in visible {
             if a == b {
                 shapes.push(Shape::rect_filled(
                     Rect::from_center_size(a, egui::vec2(1.0, 1.0)),
@@ -320,4 +388,55 @@ impl Ants {
         }
         painter.extend(shapes);
     }
+}
+
+#[test]
+fn ants_project_once_per_view_until_geometry_or_selection_changes() {
+    let mut ants = Ants::default();
+    ants.install(vec![
+        [(4, 0), (8, 0)],
+        [(0, 0), (4, 0)],
+        [(0, 0), (4, 0)],
+        [(4000, 0), (4001, 0)],
+    ]);
+    let area = Rect::from_min_size(Pos2::ZERO, Vec2::splat(100.));
+    let mut view = View {
+        zoom: 0.25,
+        ..Default::default()
+    };
+    let mut offset = Vec2::ZERO;
+    for _ in 0..12 {
+        assert_eq!(
+            ants.visible_lines(false, area, &view, offset),
+            &[
+                (pos2(0.5, 0.5), pos2(1.5, 0.5)),
+                (pos2(1.5, 0.5), pos2(2.5, 0.5)),
+            ]
+        );
+        assert_eq!(
+            ants.visible_lines(true, area, &View::default(), offset)
+                .len(),
+            3
+        );
+    }
+    assert_eq!(ants.projections, 2);
+    view.zoom = 1.;
+    assert_eq!(ants.visible_lines(false, area, &view, offset).len(), 3);
+    view.angle = 0.5;
+    ants.visible_lines(false, area, &view, offset);
+    view.mirror = true;
+    ants.visible_lines(false, area, &view, offset);
+    view.offset.x = 5.;
+    ants.visible_lines(false, area, &view, offset);
+    offset.y = 8.;
+    ants.visible_lines(false, area, &view, offset);
+    ants.visible_lines(false, area.expand(1.), &view, offset);
+    assert_eq!(ants.projections, 8);
+    ants.install(vec![[(0, 0), (1, 0)]]);
+    assert_eq!(
+        ants.visible_lines(true, area, &View::default(), Vec2::ZERO)
+            .len(),
+        1
+    );
+    assert_eq!(ants.projections, 9);
 }

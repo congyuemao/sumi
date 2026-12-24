@@ -14,6 +14,12 @@ use crate::preview::ms_since;
 use crate::response::{ToolResult, ok_json, tool_error};
 use crate::selection::select_command;
 
+/// Whether the tool did what it was asked; a refused stroke is not one the
+/// agent still has to look at.
+fn succeeded(result: &ToolResult) -> bool {
+    result.as_ref().is_ok_and(|r| r.is_error != Some(true))
+}
+
 fn asset_kind(kind: &str) -> Result<sumi_core::texture::Kind, String> {
     use sumi_core::texture::Kind;
     match kind {
@@ -184,7 +190,7 @@ impl SumiServer {
     }
 
     #[tool(
-        description = "Merge layers, like the Layer menu. mode \"down\": `layer` onto the raster layer right below it in the same folder (the result keeps the lower layer's id and properties and looks as the two did; `layer` is removed). \"transfer_down\": the same, but `layer` stays, emptied. \"visible\": all visible top-level layers and folders into one new layer where the lowest of them was (hidden ones stay); returns its id. \"flatten\": everything into one layer, hidden layers are deleted; returns its id. Layers that sumi cannot draw (linework, shape, text, rulers) are never merged away: such requests are refused."
+        description = "Merge layers, like the Layer menu. mode \"down\": `layer` onto the raster layer right below it in the same folder (the result keeps the lower layer's id and properties, so its opacity, blend mode and mask now also apply to the paint of `layer`, which is removed; set the lower layer to opacity 1 first to keep the look). \"transfer_down\": the same, but `layer` stays, emptied. \"visible\": all visible top-level layers and folders into one new layer where the lowest of them was (hidden ones stay); returns its id. \"flatten\": everything into one layer, hidden layers are deleted; returns its id. Layers that sumi cannot draw (linework, shape, text, rulers) are never merged away: such requests are refused."
     )]
     fn merge_layers(&self, Parameters(a): Parameters<MergeArgs>) -> ToolResult {
         let cmd = match (a.mode, a.layer) {
@@ -462,7 +468,8 @@ impl SumiServer {
             },
             &a.look,
         );
-        self.note_strokes(1, result)
+        let drawn = u32::from(succeeded(&result));
+        self.note_strokes(drawn, result)
     }
 
     #[tool(
@@ -616,12 +623,7 @@ impl SumiServer {
         }
         let mut presets = self.user_presets.lock().unwrap_or_else(|e| e.into_inner());
         let Some(brush) = a.brush else {
-            let before = presets.list.len();
-            presets.list.retain(|p| p.0 != name);
-            if presets.list.len() == before {
-                return tool_error(format!("no saved preset {name:?}"));
-            }
-            return match presets.store() {
+            return match presets.change(&name, None) {
                 Ok(()) => ok_json(json!({ "deleted": name })),
                 Err(e) => tool_error(e),
             };
@@ -633,11 +635,7 @@ impl SumiServer {
         if let Err(e) = brush.validate() {
             return tool_error(e);
         }
-        presets.list.retain(|p| p.0 != name);
-        presets
-            .list
-            .push((name.clone(), a.usage.unwrap_or_default(), brush.clone()));
-        match presets.store() {
+        match presets.change(&name, Some((a.usage.unwrap_or_default(), brush.clone()))) {
             Ok(()) => ok_json(json!({
                 "saved": name,
                 "brush": crate::presets::complete_brush(&brush),
@@ -803,7 +801,8 @@ impl SumiServer {
             },
             &a.look,
         );
-        self.note_strokes(1, result)
+        let drawn = u32::from(succeeded(&result));
+        self.note_strokes(drawn, result)
     }
 
     #[tool(
@@ -821,7 +820,8 @@ impl SumiServer {
             },
             &a.look,
         );
-        self.note_strokes(1, result)
+        let drawn = u32::from(succeeded(&result));
+        self.note_strokes(drawn, result)
     }
 
     #[tool(
@@ -1044,6 +1044,9 @@ impl SumiServer {
         description = "Apply several commands in one call. Optional brushes maps names to brush objects; stroke brush {\"base\":\"name\", ...overrides} looks there first, then in saved presets. Nested objects replace as a whole. Keep one call to one part of the picture (one eye, the jaw line, one lock of hair) and look between calls (preview \"auto\" returns a picture of the result in the same reply; small areas enlarge by a whole-number factor (2x, 3x, up to 8x) using nearest neighbour only while the result fits preview_size, with the factor in preview.scale) - do not batch a whole picture. The whole call is ONE undo batch by default (undo \"each\" makes every command its own batch); it stops at the first error and reports how many succeeded, keeping them or, with on_error \"rollback\", undoing them again. op = add_layer {name, above, parent}, add_folder {name, above, parent, pass_through}, delete_layer, set_layer {..., pass_through, locks, selection_source}, move_layer {layer, parent, index}, group_layers {layers, name}, ungroup {folder}, merge_folder {folder}, duplicate_layer {layer}, merge_down {layer, keep_upper}, merge_visible, flatten, stroke {layer, brush, points, target} (points accept optional tip_angle in clockwise canvas degrees from +X), fill {layer, color, opacity, target}, bucket_fill {layer, x, y, color, source, tolerance, gap, expand, omissions, opacity}, clear {layer, target} (target \"pixels\" or \"mask\"); masks: add_mask {layer, init}, delete_mask, apply_mask, invert_mask {layer}, set_mask_enabled {layer, enabled}; selection: select_rect {x0, y0, x1, y1, combine}, select_ellipse {x0, y0, x1, y1, combine, antialias}, select_polygon {points, combine, antialias}, select_wand {x, y, source: {\"layer\": id} or \"flattened\", tolerance, gap, expand, omissions, combine}, select_all, deselect, invert_selection, grow_selection {pixels, grow}, select_from_layer_opacity {layer, combine}; moving pixels: move_pixels {layer, dx, dy}, transform_layer {layer, matrix or scale_x, scale_y, rotate_degrees, translate_x, translate_y, center; mode}, warp_layer {layer, corners, perspective, source_rect, mode}, grid_warp_layer {layer, grid: {src, cols, rows, points, kind, blend}, mode}, flip_layer {layer, horizontal}, rotate_layer_90 {layer, clockwise}; canvas: flip_canvas {horizontal}, rotate_canvas_90 {clockwise}, resize_canvas {width, height, anchor}, extend_canvas {left, top, right, bottom}, resample_canvas {width, height, mode}, trim_canvas, set_canvas_print {print: {dpi, unit, dpi_unit}, size?}."
     )]
     fn apply_commands(&self, Parameters(a): Parameters<ApplyCommandsArgs>) -> ToolResult {
+        if let Err(e) = a.look.check(None) {
+            return tool_error(e);
+        }
         let commands = {
             let presets = self.user_presets.lock().unwrap_or_else(|e| e.into_inner());
             match crate::brushes::resolve_commands(
@@ -1072,8 +1075,7 @@ impl SumiServer {
         let t = Instant::now();
         // A dry run owns only a document copy, never the live undo history.
         let mut trial = a.dry_run.then(|| Editor::new(ed.document().clone()));
-        if self.attached
-            && let Some(trial) = &mut trial
+        if let Some(trial) = &mut trial
             && let Some(mut execution) = ed.take_execution()
         {
             execution.display_document(ed.document().clone());
@@ -1165,8 +1167,9 @@ impl SumiServer {
                     outcomes.len()
                 ));
             }
-            // an error reply carries no picture: look with get_canvas
-            return tool_error(body);
+            // an error reply carries no picture: look with get_canvas. The
+            // strokes before the failure stay on the canvas and count.
+            return self.note_strokes(if a.dry_run { 0 } else { strokes }, tool_error(body));
         }
         let result = self.reply(ed, body, &a.look, bounds);
         if a.dry_run {
@@ -1205,7 +1208,7 @@ impl SumiServer {
     }
 
     #[tool(
-        description = "Save the canvas with all its layers: a path ending in .sai2 writes a PaintTool SAI 2 (.sai2) file; .psd / .psb writes Photoshop (8 bits per channel; folders keep masks, clipping, locks and pass-through; blend modes Photoshop lacks are stored as the nearest Photoshop mode with the Transparency Shapes Layer option off, and sumi reads them back; pen, shape and text layers are written as pixels and layer effects are dropped, both listed in \"notes\"; .psd is limited to 30000 px per side). For .sai2, verify=true (default false) reads the saved file back without changing the editor. Reports layer count, names, IDs, properties, mismatched IDs and pixel differences per layer and composite (premultiplied RGBA 0..32768 and straight RGBA 0..255)."
+        description = "Save the canvas with all its layers: a path ending in .sai2 writes a PaintTool SAI 2 (.sai2) file; .psd / .psb writes Photoshop (8 bits per channel; folders keep masks, clipping, locks and pass-through; blend modes Photoshop lacks are stored as the nearest Photoshop mode with the Transparency Shapes Layer option off, and sumi reads them back; pen, shape and text layers are written as pixels and layer effects are dropped, both listed in \"notes\"; .psd is limited to 30000 px per side). For .sai2, verify=true (default false) reads the saved file back without changing the editor. Reports layer count, names, IDs, properties, mismatched IDs and pixel differences per layer and composite (premultiplied RGBA 0..32768 and straight RGBA 0..255). Pixels are compared inside the canvas only; .sai2 files do not keep paint outside it, and verification.outside_canvas.layers names the layers that lose some (identical is then false)."
     )]
     fn save_file(&self, Parameters(a): Parameters<SaveFileArgs>) -> ToolResult {
         self.save_file_impl(a)

@@ -9,12 +9,13 @@
 //! back. What undo and redo do does not change, only where the data waits.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak, mpsc};
 
 use super::Revert;
 use crate::error::{Error, Result};
 use crate::layer::{FileExtra, Foreign, Layer, LayerId, LayerMask, LayerProps, RawBlock};
+use crate::parallelism::Background;
 use crate::selection::{Mask, Tiles};
 use crate::tile::{Px16, TILE, Tile, TileKey};
 
@@ -22,7 +23,18 @@ use crate::tile::{Px16, TILE, Tile, TileKey};
 pub trait SpillStore: Send {
     /// Keep `bytes`; returns a handle for [`Self::get`].
     fn put(&mut self, bytes: Vec<u8>) -> std::io::Result<u64>;
-    /// The bytes stored under `id`.
+    /// How to make a record smaller before [`Self::put_packed`], if the store
+    /// does. It is called without holding the store, because it can take long
+    /// and undoing a step that is already stored needs the store.
+    #[allow(clippy::type_complexity)] // spelled out where it is implemented
+    fn packer(&self) -> Option<fn(Vec<u8>) -> std::io::Result<Vec<u8>>> {
+        None
+    }
+    /// Like [`Self::put`], for bytes made by [`Self::packer`].
+    fn put_packed(&mut self, bytes: Vec<u8>) -> std::io::Result<u64> {
+        self.put(bytes)
+    }
+    /// The bytes stored under `id`, as they were before packing.
     fn get(&mut self, id: u64) -> std::io::Result<Vec<u8>>;
     /// The record under `id` is no longer needed (its step left the
     /// history, or was read back into memory): its space may be reused.
@@ -53,8 +65,33 @@ type Store = Arc<Mutex<Box<dyn SpillStore>>>;
 
 enum Location {
     Resident(Arc<Revert>),
-    Stored(u64),
+    Stored {
+        id: u64,
+        /// [`checksum`] of the bytes given to the store.
+        check: u64,
+    },
     Taken,
+}
+
+/// Detects a record that does not come back as it was written (a failing
+/// disk, another program writing into the file). Nothing else would: neither
+/// deflate nor the record layout has a check of its own, so a changed byte
+/// would be undone into the picture as wrong pixels. FNV-1a over whole words,
+/// with a final mix; it only has to notice accidents, and it must not slow
+/// down records of hundreds of megabytes.
+fn checksum(bytes: &[u8]) -> u64 {
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let (words, rest) = bytes.as_chunks::<8>();
+    let mut h = 0xcbf2_9ce4_8422_2325 ^ bytes.len() as u64;
+    for w in words {
+        h = (h ^ u64::from_le_bytes(*w)).wrapping_mul(PRIME);
+        // Multiplying only moves changes upwards; bring the top back down.
+        h ^= h >> 32;
+    }
+    for &b in rest {
+        h = (h ^ u64::from(b)).wrapping_mul(PRIME);
+    }
+    h ^ (h >> 29)
 }
 
 /// Where one record is. When the last handle goes, a stored record is
@@ -67,7 +104,7 @@ struct Slot {
 impl Drop for Slot {
     fn drop(&mut self) {
         let location = self.location.get_mut().unwrap_or_else(|e| e.into_inner());
-        if let Location::Stored(id) = *location {
+        if let Location::Stored { id, .. } = *location {
             let _ = self.jobs.send(Job::Discard(id));
         }
     }
@@ -79,6 +116,8 @@ impl Drop for Slot {
 pub(super) struct Record {
     slot: Arc<Slot>,
     store: Store,
+    /// The writer, which may be holding the store when it is needed here.
+    writer: Background,
 }
 
 impl Record {
@@ -106,15 +145,23 @@ impl Record {
         if let Some(value) = self.take_resident() {
             return Ok(value);
         }
-        let Location::Stored(id) = *self.location() else {
+        let Location::Stored { id, check } = *self.location() else {
             return Err(Error::Invalid("undo record already consumed".into()));
         };
+        // The writer runs below normal priority. If it holds the store while
+        // another program keeps every core busy, it would not get on with it,
+        // and undo would stand still with it.
+        let hurry = self.writer.hurry();
         let bytes = self
             .store
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(id)
             .map_err(|e| Error::Invalid(format!("reading spilled history: {e}")))?;
+        drop(hurry);
+        if checksum(&bytes) != check {
+            return Err(cut());
+        }
         decode_spill(&bytes)
     }
 }
@@ -130,12 +177,18 @@ enum Job {
 pub(super) struct Queue {
     send: mpsc::Sender<Job>,
     thread: Option<std::thread::JoinHandle<()>>,
+    /// To raise the thread's low priority while somebody waits for it.
+    background: Background,
     store: Store,
     pub error: Arc<OnceLock<String>>,
     pending: Arc<AtomicUsize>,
     /// The weight of the records waiting to be written: still in memory,
     /// though the budget no longer counts them.
     pending_bytes: Arc<AtomicUsize>,
+    /// Set when the queue is dropped: records not written yet stay in memory
+    /// with their steps, or go with them. Writing them would only delay
+    /// closing the document, for a file that is deleted next.
+    closing: Arc<AtomicBool>,
 }
 
 impl Queue {
@@ -144,19 +197,24 @@ impl Queue {
         let error = Arc::new(OnceLock::new());
         let pending = Arc::new(AtomicUsize::new(0));
         let pending_bytes = Arc::new(AtomicUsize::new(0));
+        let closing = Arc::new(AtomicBool::new(false));
         let (send, receive) = mpsc::channel();
+        let skip = closing.clone();
         let writer = store.clone();
         let failed = error.clone();
         let count = pending.clone();
         let bytes = pending_bytes.clone();
+        let background = Background::default();
+        let itself = background.clone();
         let thread = std::thread::Builder::new()
             .name("undo spill".into())
             .spawn(move || {
-                crate::parallelism::enter_background();
+                itself.enter();
                 while let Ok(job) = receive.recv() {
                     match job {
                         Job::Write(slot, weight) => {
                             if failed.get().is_none()
+                                && !skip.load(Ordering::Acquire)
                                 && let Some(slot) = slot.upgrade()
                             {
                                 let result =
@@ -172,7 +230,16 @@ impl Queue {
                             count.fetch_sub(1, Ordering::Release);
                         }
                         Job::Discard(id) => {
-                            writer.lock().unwrap_or_else(|e| e.into_inner()).discard(id);
+                            // A panic here must not end this thread: the
+                            // writes queued behind would stay "pending" for
+                            // ever, and with them `Editor::spill_busy`.
+                            let result =
+                                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    writer.lock().unwrap_or_else(|e| e.into_inner()).discard(id);
+                                }));
+                            if result.is_err() {
+                                let _ = failed.set("undo writer panicked".into());
+                            }
                         }
                         Job::Flush(reply) => {
                             let _ = reply.send(());
@@ -184,10 +251,12 @@ impl Queue {
         Ok(Self {
             send,
             thread: Some(thread),
+            background,
             store,
             error,
             pending,
             pending_bytes,
+            closing,
         })
     }
 
@@ -210,6 +279,7 @@ impl Queue {
         Record {
             slot,
             store: self.store.clone(),
+            writer: self.background.clone(),
         }
     }
 
@@ -224,6 +294,7 @@ impl Queue {
 
     pub(super) fn wait(&self) {
         if self.busy() {
+            let _hurry = self.background.hurry();
             let (send, receive) = mpsc::channel();
             if self.send.send(Job::Flush(send)).is_ok() {
                 let _ = receive.recv();
@@ -242,22 +313,34 @@ fn write_record(location: &Mutex<Location>, store: &Store) -> std::result::Resul
     if matches!(*location.lock().unwrap(), Location::Taken) {
         return Ok(());
     }
-    let id = store
-        .lock()
-        .unwrap()
-        .put(bytes)
-        .map_err(|e| e.to_string())?;
+    let check = checksum(&bytes);
+    let packer = store.lock().unwrap().packer();
+    let id = match packer {
+        Some(pack) => {
+            let packed = pack(bytes).map_err(|e| e.to_string())?;
+            store.lock().unwrap().put_packed(packed)
+        }
+        None => store.lock().unwrap().put(bytes),
+    }
+    .map_err(|e| e.to_string())?;
     let mut location = location.lock().unwrap();
     if matches!(*location, Location::Resident(_)) {
-        *location = Location::Stored(id);
+        *location = Location::Stored { id, check };
+        return Ok(());
     }
+    drop(location);
+    // The step was undone while its bytes were being written. Nobody knows
+    // `id`, so this is the only place that can give the space back.
+    store.lock().unwrap_or_else(|e| e.into_inner()).discard(id);
     Ok(())
 }
 
 impl Drop for Queue {
     fn drop(&mut self) {
+        self.closing.store(true, Ordering::Release);
         let _ = self.send.send(Job::Stop);
         if let Some(thread) = self.thread.take() {
+            let _hurry = self.background.hurry();
             let _ = thread.join();
         }
     }
@@ -300,19 +383,40 @@ pub(super) fn weight(r: &Revert) -> usize {
         }
         Revert::Print { .. } => 6,
         Revert::Spilled { .. } | Revert::CanvasBackground(_) | Revert::EffectColor(_) => 0,
-        Revert::MaskEnabled { .. }
-        | Revert::RemoveLayer { .. }
-        | Revert::Props { .. }
-        | Revert::Move { .. } => 0,
+        Revert::Props { props, .. } => props_weight(props),
+        Revert::MaskEnabled { .. } | Revert::RemoveLayer { .. } | Revert::Move { .. } => 0,
     }
 }
 
-fn mask_weight(m: &LayerMask) -> usize {
-    m.hide.tiles.len() * MASK_BYTES + m.blocks.iter().map(|b| b.data.len()).sum::<usize>()
+/// Layer properties are a few dozen bytes plus the name, which has no length
+/// limit. A record of ordinary size stays at zero, so that it never goes to
+/// the store on its own: writing it would cost more than keeping it.
+fn props_weight(props: &LayerProps) -> usize {
+    const ORDINARY: usize = 4096;
+    if props.name.len() > ORDINARY {
+        props.name.len()
+    } else {
+        0
+    }
 }
 
+fn blocks_weight(blocks: &[RawBlock]) -> usize {
+    blocks.iter().map(|b| b.data.len()).sum()
+}
+
+fn mask_weight(m: &LayerMask) -> usize {
+    m.hide.tiles.len() * MASK_BYTES + blocks_weight(&m.blocks)
+}
+
+/// Everything of a layer that can be large. A record of weight zero is never
+/// moved to the store, so a part missing here stays in memory for good.
 fn layer_weight(l: &Layer) -> usize {
-    text_weight(&l.text)
+    props_weight(&l.props)
+        + linework_weight(&l.linework)
+        + l.foreign.as_ref().map_or(0, |f| blocks_weight(&f.blocks))
+        + blocks_weight(&l.file_extra.nested)
+        + blocks_weight(&l.file_extra.blocks)
+        + text_weight(&l.text)
         + grid_weight(&l.grid)
         + pers_weight(&l.pers)
         + symm_weight(&l.symm)
@@ -749,11 +853,22 @@ fn encode_spill(r: &Revert) -> Result<Vec<u8>> {
 
 // ---- decoding ----
 
+/// Reads records back. The bytes are not trusted: besides the store, they
+/// come from [`super::Command::InsertLayerData`], which a client or a damaged
+/// journal can fill with anything. So a count never sizes an allocation by
+/// itself ([`R::room`]) and nesting is bounded ([`R::nested`]): running out
+/// of memory or stack ends the program, with the picture in it.
 struct R<'a> {
     b: &'a [u8],
     o: usize,
     shared: Option<Vec<Tile>>,
+    /// Groups and folders being read around the current position.
+    depth: usize,
 }
+
+/// Deeper than any record the editor makes: a folder tree has at most
+/// `MAX_DEPTH` levels, and groups nest only a few levels around it.
+const MAX_NESTING: usize = 2 * crate::document::MAX_DEPTH + 64;
 
 fn cut() -> Error {
     Error::Invalid("a spilled undo record is damaged".into())
@@ -761,9 +876,24 @@ fn cut() -> Error {
 
 impl R<'_> {
     fn take(&mut self, n: usize) -> Result<&[u8]> {
-        let s = self.b.get(self.o..self.o + n).ok_or_else(cut)?;
-        self.o += n;
+        let end = self.o.checked_add(n).ok_or_else(cut)?;
+        let s = self.b.get(self.o..end).ok_or_else(cut)?;
+        self.o = end;
         Ok(s)
+    }
+    /// How many items to reserve space for when the record says `n` follow,
+    /// each at least `min` bytes long: no more than there are bytes for.
+    fn room(&self, n: u32, min: usize) -> usize {
+        (n as usize).min((self.b.len() - self.o) / min)
+    }
+    fn nested<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        if self.depth >= MAX_NESTING {
+            return Err(cut());
+        }
+        self.depth += 1;
+        let value = read(self);
+        self.depth -= 1;
+        value
     }
     fn u8(&mut self) -> Result<u8> {
         Ok(self.take(1)?[0])
@@ -879,8 +1009,15 @@ impl R<'_> {
             None
         })
     }
+    /// Users of a key multiply it by the tile size, so one whose pixels have
+    /// no `i32` coordinates cannot come from a document.
     fn key(&mut self) -> Result<TileKey> {
-        Ok((self.i32()?, self.i32()?))
+        const LAST: i32 = i32::MAX / TILE as i32;
+        let key = (self.i32()?, self.i32()?);
+        if [key.0, key.1].iter().any(|n| !(-LAST..=LAST).contains(n)) {
+            return Err(cut());
+        }
+        Ok(key)
     }
     fn tile(&mut self) -> Result<Tile> {
         if self.shared.is_some() {
@@ -999,7 +1136,11 @@ impl R<'_> {
         l.mask = self.layer_mask()?;
         l.children = if self.bool()? {
             let n = self.u32()?;
-            Some((0..n).map(|_| self.layer(layout)).collect::<Result<_>>()?)
+            Some(
+                (0..n)
+                    .map(|_| self.nested(|r| r.layer(layout)))
+                    .collect::<Result<_>>()?,
+            )
         } else {
             None
         };
@@ -1038,7 +1179,7 @@ impl R<'_> {
             0 => {
                 let layer = self.u32()?;
                 let n = self.u32()?;
-                let mut tiles = Vec::with_capacity(n as usize);
+                let mut tiles = Vec::with_capacity(self.room(n, 9));
                 for _ in 0..n {
                     let k = self.key()?;
                     let t = if self.bool()? {
@@ -1053,7 +1194,7 @@ impl R<'_> {
             1 => {
                 let layer = self.u32()?;
                 let n = self.u32()?;
-                let mut tiles = Vec::with_capacity(n as usize);
+                let mut tiles = Vec::with_capacity(self.room(n, 9));
                 for _ in 0..n {
                     let k = self.key()?;
                     let t = if self.bool()? {
@@ -1104,19 +1245,23 @@ impl R<'_> {
             },
             9 => {
                 let n = self.u32()?;
-                Revert::Group((0..n).map(|_| self.revert()).collect::<Result<_>>()?)
+                Revert::Group(
+                    (0..n)
+                        .map(|_| self.nested(Self::revert))
+                        .collect::<Result<_>>()?,
+                )
             }
             10 => {
                 let width = self.u32()?;
                 let height = self.u32()?;
                 let n = self.u32()?;
-                let mut layers = Vec::with_capacity(n as usize);
+                let mut layers = Vec::with_capacity(self.room(n, 8));
                 for _ in 0..n {
                     let id = self.u32()?;
                     layers.push((id, self.tiles()?));
                 }
                 let n = self.u32()?;
-                let mut masks = Vec::with_capacity(n as usize);
+                let mut masks = Vec::with_capacity(self.room(n, 8));
                 for _ in 0..n {
                     let id = self.u32()?;
                     masks.push((id, Arc::new(self.mask()?)));
@@ -1232,6 +1377,7 @@ fn decode_record(bytes: &[u8], shared: Option<Vec<Tile>>) -> Result<Revert> {
         b: bytes,
         o: 0,
         shared,
+        depth: 0,
     };
     let v = r.revert()?;
     if r.o != bytes.len() {

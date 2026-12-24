@@ -6,11 +6,12 @@ Draws a small test picture, checks the replies, writes the canvas preview.
 import base64
 import json
 import math
-import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # left out by python -I
+from mcp_stdio import Server  # noqa: E402
 
 # Keep diagnostic output printable on Windows pipes using a legacy code page.
 sys.stdout.reconfigure(errors="backslashreplace")
@@ -18,50 +19,16 @@ exe, out_png = str(Path(sys.argv[1]).resolve()), sys.argv[2]
 scratch = Path(__file__).resolve().parents[1] / "target"
 scratch.mkdir(exist_ok=True)
 temp = tempfile.TemporaryDirectory(prefix="smoke-", dir=scratch)
-env = os.environ.copy()
-env.setdefault("SUMI_HISTORY_DIR", str(Path(temp.name) / "history"))
-proc = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
-next_id = 0
-
-
-def send(method, params=None, notify=False):
-    global next_id
-    msg = {"jsonrpc": "2.0", "method": method}
-    if params is not None:
-        msg["params"] = params
-    if not notify:
-        next_id += 1
-        msg["id"] = next_id
-    proc.stdin.write((json.dumps(msg) + "\n").encode())
-    proc.stdin.flush()
-    if notify:
-        return None
-    while True:
-        line = proc.stdout.readline()
-        if not line:
-            raise SystemExit("server closed stdout; stderr: " + proc.stderr.read().decode(errors="replace"))
-        reply = json.loads(line)
-        if reply.get("id") == next_id:
-            if "error" in reply:
-                raise SystemExit(f"{method} failed: {reply['error']}")
-            return reply["result"]
+server = Server(exe, temp.name, client="smoke", timeout=120)
 
 
 def tool(tool_name, /, **args):
-    res = send("tools/call", {"name": tool_name, "arguments": args})
-    if res.get("isError"):
-        raise SystemExit(f"tool {tool_name} error: {res['content']}")
-    return res
+    return server.tool(tool_name, **args)
 
 
-init = send("initialize", {
-    "protocolVersion": "2025-06-18",
-    "capabilities": {},
-    "clientInfo": {"name": "smoke", "version": "0"},
-})
-send("notifications/initialized", notify=True)
+init = server.info
 print("server:", init["serverInfo"]["name"], init["serverInfo"]["version"], "protocol", init["protocolVersion"])
-tools = [t["name"] for t in send("tools/list")["tools"]]
+tools = [t["name"] for t in server.request("tools/list")["tools"]]
 print("tools:", ", ".join(tools))
 
 tool("new_document", width=640, height=400, background="#f4efe6")
@@ -100,6 +67,5 @@ res = tool("get_canvas", max_size=640)
 img = next(c for c in res["content"] if c["type"] == "image")
 open(out_png, "wb").write(base64.b64decode(img["data"]))
 print("canvas written:", out_png)
-proc.stdin.close()
-proc.wait(timeout=10)
+server.close(timeout=10)
 temp.cleanup()

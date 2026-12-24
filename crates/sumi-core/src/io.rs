@@ -1,4 +1,4 @@
-//! PNG export and import.
+//! Image decoding, RGBA tile conversion, previews and PNG export.
 
 use std::path::Path;
 
@@ -10,6 +10,98 @@ use crate::selection::Mask;
 /// Independent of the dimensions supported by sparse documents.
 pub const MAX_IMAGE_PIXELS: usize = 16_384 * 16_384;
 pub const MAX_SETTINGS_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Convert straight RGBA8 directly into new premultiplied tiles. Paste
+/// and bitmap import share the exact channel arithmetic, clipping and
+/// treatment of hidden RGB. Do all validation before allocating a layer.
+pub fn rgba8_tiles(
+    doc: &Document,
+    (x, y): (i32, i32),
+    (width, height): (u32, u32),
+    rgba: &[u8],
+) -> Result<crate::selection::Tiles> {
+    use crate::error::Error::Invalid;
+    use crate::tile::{TILE, Tile, quantize, tile_key};
+    let (w, h) = (width as usize, height as usize);
+    if w == 0
+        || h == 0
+        || width > 4 * crate::document::MAX_SIDE
+        || height > 4 * crate::document::MAX_SIDE
+    {
+        return Err(Invalid(format!(
+            "image size {width}x{height} is not allowed"
+        )));
+    }
+    if rgba.len() != w * h * 4 {
+        return Err(Invalid(format!(
+            "rgba has {} bytes; a {width}x{height} image needs {}",
+            rgba.len(),
+            w * h * 4
+        )));
+    }
+    let (x0, y0) = (x.max(0), y.max(0));
+    let x1 = x.saturating_add(width as i32).min(doc.width as i32);
+    let y1 = y.saturating_add(height as i32).min(doc.height as i32);
+    if x0 >= x1 || y0 >= y1 {
+        return Ok(Default::default());
+    }
+    let pixels = rgba.as_chunks::<4>().0;
+    let (first, last) = (tile_key(x0, y0), tile_key(x1 - 1, y1 - 1));
+    let cols = (last.0 - first.0 + 1) as usize;
+    let count = cols * (last.1 - first.1 + 1) as usize;
+    let convert = |i: usize| {
+        let key = (first.0 + (i % cols) as i32, first.1 + (i / cols) as i32);
+        let t = TILE as i32;
+        let (tx, ty) = (key.0 * t, key.1 * t);
+        let left = x0.max(tx);
+        let len = (x1.min(tx + t) - left) as usize;
+        let mut tile = None;
+        for cy in y0.max(ty)..y1.min(ty + t) {
+            let at = (cy - y) as usize * w + (left - x) as usize;
+            let src = &pixels[at..at + len];
+            if src.iter().all(|p| p[3] == 0) {
+                continue;
+            }
+            // A nonzero alpha byte survives quantization, so no final
+            // emptiness scan or allocation for transparent tiles is needed.
+            let dst = tile.get_or_insert_with(Tile::transparent).raw_mut();
+            let start = (cy - ty) as usize * TILE + (left - tx) as usize;
+            for (p, &[r, g, b, a]) in dst[start..start + len].iter_mut().zip(src) {
+                let a = f32::from(a) / 255.;
+                let c = |v: u8| f32::from(v) / 255. * a;
+                *p = quantize([c(r), c(g), c(b), a]);
+            }
+        }
+        tile.map(|t| (key, t))
+    };
+    let config = crate::parallelism::snapshot();
+    let workers = config.workers().min(count);
+    if workers <= 1 || (x1 - x0) as usize * ((y1 - y0) as usize) < TILE * TILE {
+        return Ok((0..count).filter_map(convert).collect());
+    }
+    // Each worker owns whole tiles. Interleave adjacent tiles so borders
+    // and transparent margins aren't all assigned to the same worker.
+    Ok(config.scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|start| {
+                scope.spawn(move || {
+                    (start..count)
+                        .step_by(workers)
+                        .filter_map(convert)
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let mut tiles = crate::selection::Tiles::new();
+        for handle in handles {
+            match handle.join() {
+                Ok(part) => tiles.extend(part),
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+        tiles
+    }))
+}
 
 /// Bound both the initial file and growth during the read.
 pub fn read_small_file(path: &Path) -> std::io::Result<Vec<u8>> {
@@ -50,8 +142,6 @@ pub fn encode_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// Decode PNG bytes to straight RGBA8: (width, height, pixels). Gray,
-/// gray+alpha, RGB, palette and 16-bit images are converted.
 /// Decode a PNG or JPEG (told apart by their signatures) to straight
 /// RGBA8: `(width, height, pixels)`.
 pub fn decode_image(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
@@ -98,6 +188,8 @@ fn jpeg_with_limit(bytes: &[u8], max_bytes: usize) -> Result<(u32, u32, Vec<u8>)
     Ok((w as u32, h as u32, rgba))
 }
 
+/// Decode PNG bytes to straight RGBA8: (width, height, pixels). Gray,
+/// gray+alpha, RGB, palette and 16-bit images are converted.
 pub fn decode_png(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     png_with_limit(bytes, MAX_IMAGE_PIXELS * 4)
 }
@@ -174,16 +266,32 @@ pub fn write_png(doc: &Document, path: &Path) -> Result<()> {
             Err(e) => return Err(e.into()),
         }
     };
-    let result = write_png_stream(doc, file).and_then(|()| Ok(std::fs::rename(&tmp, path)?));
-    if result.is_err() {
-        let _ = std::fs::remove_file(tmp);
-    }
-    result
+    let tmp = TempFile(tmp);
+    // Into the closure, so that the file is closed before it is renamed or
+    // deleted (Windows refuses both for an open file).
+    let write_and_close = move || -> Result<()> {
+        write_png_stream(doc, &file)?;
+        // The rename can reach the disk before the data does; without this a
+        // power cut can replace the old picture by an empty file.
+        Ok(file.sync_all()?)
+    };
+    write_and_close()?;
+    Ok(std::fs::rename(&tmp.0, path)?)
 }
 
-fn write_png_stream(doc: &Document, file: std::fs::File) -> Result<()> {
+/// Deletes the temporary file on every way out, also when a panic unwinds.
+/// After the rename the name is gone and there is nothing left to delete.
+struct TempFile(std::path::PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn write_png_stream(doc: &Document, out: impl std::io::Write) -> Result<()> {
     use std::io::{BufWriter, Write};
-    let mut file = BufWriter::new(file);
+    let mut file = BufWriter::new(out);
     let mut enc = png::Encoder::new(&mut file, doc.width, doc.height);
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
@@ -255,7 +363,7 @@ pub fn preview_region_with_preview(
     max_side: u32,
     preview: Option<&crate::StrokePreview<'_>>,
 ) -> Result<(Vec<u8>, u32, u32)> {
-    let part = preview_region_patch(doc, region, max_side, preview, region)?;
+    let part = preview_region_patch(doc, region, max_side, preview, None, region)?;
     Ok((part.rgba, part.width, part.height))
 }
 
@@ -271,11 +379,14 @@ pub struct PreviewPatch {
 /// Recompute only the output bins affected by `damage` (canvas coordinates,
 /// inside `region`). Keep the full view's sampling grid: independently
 /// resizing a crop would round its edges differently at fractional zoom.
+/// A live preview can share the canvas cache for this document and layer.
+/// Settled images always use the exact composite.
 pub fn preview_region_patch(
     doc: &Document,
     region: [u32; 4],
     max_side: u32,
     preview: Option<&crate::StrokePreview<'_>>,
+    cache: Option<&crate::StrokeCache>,
     damage: [u32; 4],
 ) -> Result<PreviewPatch> {
     let [left, top, right, bottom] = region;
@@ -308,7 +419,8 @@ pub fn preview_region_patch(
     let rgba = if (pw, ph) == (w, h) && preview.is_none() {
         doc.render_region_rgba8(damage)
     } else {
-        box_preview(doc, region, (pw, ph), bins, preview, |_, _| {})
+        let cache = cache.filter(|c| preview.is_some_and(|p| p.layer == c.layer()));
+        box_preview(doc, region, (pw, ph), bins, preview, cache, |_, _| {})
     };
     Ok(PreviewPatch {
         rgba,
@@ -350,6 +462,7 @@ pub fn thumbnail_rgb_with_tiles(
         (w, h),
         BoxBins::Thumbnail(cell),
         None,
+        None,
         on_batch,
     );
     Ok((w, h, rgb))
@@ -368,6 +481,7 @@ fn box_preview(
     size: (u32, u32),
     bins: BoxBins,
     preview: Option<&crate::StrokePreview<'_>>,
+    cache: Option<&crate::StrokeCache>,
     on_batch: impl FnMut(&[crate::tile::TileKey], &[Vec<u8>]),
 ) -> Vec<u8> {
     let [left, top, right, bottom] = region;
@@ -380,10 +494,16 @@ fn box_preview(
         BoxBins::Thumbnail(cell) => (cell.min(w), cell.min(h)),
     };
     if u64::from(dx) * u64::from(dy) <= i32::MAX as u64 / (255 * 255) {
-        accumulate_preview::<i32>(doc, region, size, bins, preview, on_batch)
+        accumulate_preview::<i32>(doc, region, size, bins, preview, cache, on_batch)
     } else {
-        accumulate_preview::<i64>(doc, region, size, bins, preview, on_batch)
+        accumulate_preview::<i64>(doc, region, size, bins, preview, cache, on_batch)
     }
+}
+
+// Count dispatches on the calling thread, before par_tiles splits the work.
+#[cfg(test)]
+thread_local! {
+    static UNCACHED_TILES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn accumulate_preview<T: Copy + From<i32> + Into<i64> + std::ops::AddAssign>(
@@ -392,6 +512,7 @@ fn accumulate_preview<T: Copy + From<i32> + Into<i64> + std::ops::AddAssign>(
     (pw, ph): (u32, u32),
     bins: BoxBins,
     preview: Option<&crate::StrokePreview<'_>>,
+    cache: Option<&crate::StrokeCache>,
     mut on_batch: impl FnMut(&[crate::tile::TileKey], &[Vec<u8>]),
 ) -> Vec<u8> {
     let (w, h) = (right - left, bottom - top);
@@ -446,7 +567,13 @@ fn accumulate_preview<T: Copy + From<i32> + Into<i64> + std::ops::AddAssign>(
     // 64 tiles a batch on all cores (16 MiB of RGBA8); the sums are
     // integers, so the order does not change the result
     for (key, pixels) in keys.chunks(64).flat_map(|batch| {
-        let tiles = doc.render_tiles_rgba8(batch, preview);
+        let tiles = if let Some(cache) = cache {
+            doc.render_tiles_rgba8_cached(batch, preview, cache)
+        } else {
+            #[cfg(test)]
+            UNCACHED_TILES.set(UNCACHED_TILES.get() + batch.len());
+            doc.render_tiles_rgba8(batch, preview)
+        };
         on_batch(batch, &tiles);
         batch.iter().copied().zip(tiles)
     }) {
@@ -733,7 +860,7 @@ mod tests {
                 [778, 516, 780, 519],
             ] {
                 let part =
-                    preview_region_patch(&doc, bounds, side, Some(&pending), damage).unwrap();
+                    preview_region_patch(&doc, bounds, side, Some(&pending), None, damage).unwrap();
                 let [x, y] = part.origin;
                 assert!(
                     x + part.width as usize <= w as usize && y + part.height as usize <= h as usize
@@ -745,8 +872,79 @@ mod tests {
                 }
             }
         }
-        assert!(preview_region_patch(&doc, bounds, 80, None, [0, 0, 10, 10]).is_err());
-        assert!(preview_region_patch(&doc, bounds, 80, None, [9, 31, 9, 31]).is_err());
+        assert!(preview_region_patch(&doc, bounds, 80, None, None, [0, 0, 10, 10]).is_err());
+        assert!(preview_region_patch(&doc, bounds, 80, None, None, [9, 31, 9, 31]).is_err());
+    }
+
+    fn layered_preview() -> Document {
+        let mut doc = Document::new(451, 379, None).unwrap();
+        for i in 0..4 {
+            // The live layer must have a unique ID: cache lookup uses its
+            // path, whereas an uncached preview matches by ID on each layer.
+            let mut layer = crate::layer::Layer::new(doc.alloc_id(), "overlay");
+            if i == 2 {
+                layer.props.blend = crate::BlendMode::Multiply;
+            }
+            for k in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                layer
+                    .tiles
+                    .insert(k, crate::tile::Tile::filled([0.1, 0.2, 0.3, 0.4]));
+            }
+            doc.layers.push(layer);
+        }
+        doc
+    }
+
+    #[test]
+    fn cached_preview_matches_straight_alpha_and_settles_exactly() {
+        let doc = layered_preview();
+        let tiles = [((1, 0), crate::tile::Tile::filled([0.6, 0.1, 0., 0.65]))].into();
+        let pending = crate::StrokePreview {
+            layer: doc.layers[1].id,
+            tiles: &tiles,
+            mask: &Default::default(),
+        };
+        let cache = doc.stroke_cache(pending.layer).unwrap();
+        let bounds = [3, 13, 451, 379];
+        for side in [1, 137, 500] {
+            for damage in [bounds, [255, 91, 437, 267]] {
+                let patch = |p, c| preview_region_patch(&doc, bounds, side, p, c, damage).unwrap();
+                let plain = patch(Some(&pending), None);
+                let live = patch(Some(&pending), Some(&cache));
+                assert_eq!(plain.origin, live.origin);
+                assert_eq!(plain.rgba.len(), live.rgba.len());
+                assert!(
+                    plain
+                        .rgba
+                        .iter()
+                        .zip(live.rgba)
+                        .all(|(a, b)| a.abs_diff(b) <= 1)
+                );
+                assert_eq!(patch(None, Some(&cache)).rgba, patch(None, None).rgba);
+            }
+        }
+    }
+
+    #[test]
+    fn cached_preview_avoids_uncached_tiles_per_frame() {
+        let doc = layered_preview();
+        let tiles = [((1, 0), crate::tile::Tile::filled([0., 0.5, 0., 0.5]))].into();
+        let pending = crate::StrokePreview {
+            layer: doc.layers[1].id,
+            tiles: &tiles,
+            mask: &Default::default(),
+        };
+        let cache = doc.stroke_cache(pending.layer).unwrap();
+        let bounds = [0, 0, 451, 379];
+        let frame = |cache| {
+            UNCACHED_TILES.set(0);
+            for side in [89, 237] {
+                preview_region_patch(&doc, bounds, side, Some(&pending), cache, bounds).unwrap();
+            }
+            UNCACHED_TILES.get()
+        };
+        assert_eq!(frame(None), 8);
+        assert_eq!(frame(Some(&cache)), 0);
     }
 
     #[test]
@@ -769,6 +967,7 @@ mod tests {
                     (w, h),
                     BoxBins::Proportional([0, 0, w, h]),
                     None,
+                    None,
                     |_, _| {}
                 )
             );
@@ -782,6 +981,7 @@ mod tests {
                     [0, 0, doc.width, doc.height],
                     (w, h),
                     BoxBins::Thumbnail(1 << level),
+                    None,
                     None,
                     |_, _| {}
                 )
@@ -861,6 +1061,57 @@ mod tests {
     }
 
     #[test]
+    fn rgba8_tiles_match_the_clipped_float_buffer() {
+        let doc = Document::new(531, 521, None).unwrap();
+        let (w, h) = (515i32, 517i32);
+        let rgba: Vec<_> = (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = (i % w, i / w);
+                [
+                    i as u8,
+                    (x + y) as u8,
+                    219,
+                    if x < 300 && y < 300 { 0 } else { (x ^ y) as u8 },
+                ]
+            })
+            .collect();
+        for (x, y) in [
+            (-13, -17),
+            (0, 0),
+            (255, 251),
+            (530, 520),
+            (i32::MIN, 1),
+            (2, i32::MAX),
+        ] {
+            let mut expected = crate::selection::Tiles::new();
+            let (l, t) = (x.max(0), y.max(0));
+            let (r, b) = (x.saturating_add(w).min(531), y.saturating_add(h).min(521));
+            if l < r && t < b {
+                let mut data = Vec::new();
+                for cy in t..b {
+                    for cx in l..r {
+                        let i = ((cy - y) * w + (cx - x)) as usize * 4;
+                        let a = f32::from(rgba[i + 3]) / 255.;
+                        let c = |j: usize| f32::from(rgba[i + j]) / 255. * a;
+                        data.push([c(0), c(1), c(2), a]);
+                    }
+                }
+                crate::selection::write_pixels(
+                    &mut expected,
+                    l,
+                    t,
+                    (r - l) as usize,
+                    (b - t) as usize,
+                    &data,
+                );
+                expected.retain(|_, t| !t.is_empty());
+            }
+            let got = rgba8_tiles(&doc, (x, y), (w as u32, h as u32), &rgba).unwrap();
+            assert!(expected == got, "{x},{y}");
+        }
+    }
+
+    #[test]
     fn png_stream_preserves_pixels_across_band_boundaries() {
         let mut doc = Document::new(17, 515, None).unwrap();
         for y in [0, 255, 256, 511, 512, 514] {
@@ -873,6 +1124,41 @@ mod tests {
         std::fs::remove_file(path).unwrap();
         assert_eq!((w, h), (17, 515));
         assert_eq!(pixels, doc.render_rgba8());
+    }
+
+    /// Accepts `room` bytes and then fails like a full disk.
+    struct FullDisk {
+        room: usize,
+    }
+
+    impl std::io::Write for FullDisk {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            if self.room == 0 && !buf.is_empty() {
+                return Err(std::io::Error::other("injected: disk full"));
+            }
+            let n = buf.len().min(self.room);
+            self.room -= n;
+            Ok(n)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn png_stream_reports_a_full_disk_at_every_byte() {
+        let mut doc = Document::new(40, 300, None).unwrap();
+        for y in 0..300 {
+            doc.layers[0].set_pixel(y % 40, y, [0.5, 0., 0., 0.5]);
+        }
+        let mut whole = Vec::new();
+        write_png_stream(&doc, &mut whole).unwrap();
+        for room in 0..whole.len() {
+            let err = write_png_stream(&doc, FullDisk { room }).unwrap_err();
+            assert!(err.to_string().contains("disk full"), "{room}: {err}");
+        }
+        write_png_stream(&doc, FullDisk { room: whole.len() }).unwrap();
     }
 
     #[test]

@@ -12,13 +12,14 @@ Format: https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md
 (manifest version 0.3). A bundle is a zip with manifest.json at its root.
 """
 import json
-import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 import tempfile
 import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # left out by python -I
+from mcp_stdio import Server  # noqa: E402
 
 MANIFEST_VERSION = "0.3"
 REPO = "https://github.com/congyuemao/sumi"
@@ -34,44 +35,11 @@ FILES = {
 def list_tools(exe: Path, version: str) -> list[dict]:
     """Start the server in standalone mode and ask it for its tools."""
     with tempfile.TemporaryDirectory(prefix="mcpb-") as temp:
-        env = os.environ.copy()
-        env.pop("SUMI_MCP_ATTACH", None)
-        # Keep the journal out of the user's real recovery folder.
-        env["SUMI_HISTORY_DIR"] = str(Path(temp) / "history")
-        proc = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, env=env)
-        try:
-            def send(msg_id, method, params=None):
-                msg = {"jsonrpc": "2.0", "method": method}
-                if params is not None:
-                    msg["params"] = params
-                if msg_id is not None:
-                    msg["id"] = msg_id
-                proc.stdin.write((json.dumps(msg) + "\n").encode())
-                proc.stdin.flush()
-                if msg_id is None:
-                    return None
-                while True:
-                    line = proc.stdout.readline()
-                    if not line:
-                        raise SystemExit("sumi-mcp closed stdout: "
-                                         + proc.stderr.read().decode(errors="replace"))
-                    reply = json.loads(line)
-                    if reply.get("id") == msg_id:
-                        if "error" in reply:
-                            raise SystemExit(f"{method} failed: {reply['error']}")
-                        return reply["result"]
-
-            init = send(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                          "clientInfo": {"name": "make_mcpb", "version": "0"}})
-            if init["serverInfo"]["version"] != version:
-                raise SystemExit(f"sumi-mcp reports version {init['serverInfo']['version']}, "
-                                 f"the package is {version}")
-            send(None, "notifications/initialized")
-            tools = send(2, "tools/list")["tools"]
-        finally:
-            proc.stdin.close()
-            proc.wait(timeout=20)
+        with Server(exe, temp, client="make_mcpb", timeout=60) as server:
+            reported = server.info["serverInfo"]["version"]
+            if reported != version:
+                raise SystemExit(f"sumi-mcp reports version {reported}, the package is {version}")
+            tools = server.request("tools/list")["tools"]
     return tools
 
 

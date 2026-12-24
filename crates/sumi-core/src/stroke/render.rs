@@ -68,8 +68,11 @@ pub fn render_target(
         }
         Target::Pixels => {}
     }
-    for &p in points {
+    for (i, &p) in points.iter().enumerate() {
         builder.push(layer, p)?;
+        if i == 0 {
+            builder.check_stroke(points)?;
+        }
     }
     builder.finish(layer);
     Ok(match target {

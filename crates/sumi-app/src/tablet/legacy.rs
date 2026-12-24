@@ -355,11 +355,25 @@ impl Controller {
                     DispatchMessageW(&message);
                 }
             }
-            if self.pending.len() > 4096 {
-                return Err(TabletError::Message(|| tr("WinTab Ver.1 输入队列溢出")));
-            }
+            self.limit_pending();
         }
         Ok(())
+    }
+
+    /// Keep the list bounded while the window does not ask for it (about 20
+    /// seconds of pen input in 4096 packets: the window is busy saving, or
+    /// stuck). The newest samples stay. The gap is reported the way the
+    /// driver reports its own full queue: `Tablet::poll` then ends the stroke
+    /// that was open instead of drawing a line across it. This used to be an
+    /// error, and an error switches to Windows Ink until the setting is
+    /// changed.
+    fn limit_pending(&mut self) {
+        const MOST: usize = 4096;
+        const KEEP: usize = 1024;
+        if self.pending.len() > MOST {
+            self.pending.drain(..self.pending.len() - KEEP);
+            self.pending[0].status |= TPS_QUEUE_ERR;
+        }
     }
 
     fn forward(
@@ -524,5 +538,41 @@ mod tests {
         assert_eq!(button_state(0.0, 4, &map), (4, 0));
         assert_eq!(button_state(0.5, 6, &map), (7, 2));
         assert_eq!(button_state(0.0, 1, &map), (0, 0));
+    }
+
+    /// UC-14: a long stall of the window must not cost the user the tablet.
+    #[test]
+    fn a_window_that_does_not_read_loses_old_packets_not_the_tablet() {
+        let mut controller = Controller::new(Coordinates::default());
+        for i in 0..5000u32 {
+            controller.pending.push(Packet {
+                pressure: 600,
+                buttons: 1,
+                client_pos: Some(eframe::egui::pos2(i as f32, 0.0)),
+                ..Default::default()
+            });
+            controller.limit_pending();
+        }
+        let packets = controller.pending;
+        assert!(packets.len() <= 4096);
+        assert_eq!(packets.last().unwrap().client_pos.unwrap().x, 4999.0);
+        let breaks: Vec<_> = packets
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.status & TPS_QUEUE_ERR != 0)
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(breaks, [0]);
+        // the stroke before the gap ends, a new one begins after it
+        let mut tablet = crate::tablet::Tablet::default();
+        tablet.fake(packets);
+        assert_eq!(
+            tablet.polled_phases()[..3],
+            [
+                crate::tablet::PenPhase::Leave,
+                crate::tablet::PenPhase::Down,
+                crate::tablet::PenPhase::Move
+            ]
+        );
     }
 }

@@ -10,6 +10,26 @@ fn canvas_tip_angle(view: View, screen: f32) -> f32 {
     (if view.mirror { 180.0 - angle } else { angle }) % 360.0
 }
 
+/// The farthest a stroke point may lie from the canvas origin, in canvas
+/// pixels. The largest canvas is 100000 pixels wide. A mouse on a 4K screen
+/// gets this far only at the smallest zoom, where the stroke outside the
+/// canvas is not visible.
+const FARTHEST: f32 = 300_000.0;
+
+/// A pen position that can be drawn to; `None` for one that is no number.
+/// The path between two samples is walked dab by dab with `f32` sums: a
+/// driver's nonsense coordinate millions of pixels away would take minutes,
+/// and past about 2^20 pixels a small brush's step no longer changes the sum
+/// at all, so the walk would never end.
+fn drawable(c: Pos2) -> Option<Pos2> {
+    (c.x.is_finite() && c.y.is_finite()).then(|| {
+        c.clamp(
+            Pos2::new(-FARTHEST, -FARTHEST),
+            Pos2::new(FARTHEST, FARTHEST),
+        )
+    })
+}
+
 /// Hover history belongs to one surface, tool and input device. Keep the
 /// ring across pen lifts, including after a normally completed taper.
 #[derive(Clone, Copy, PartialEq)]
@@ -96,7 +116,12 @@ impl App {
     }
 
     pub(super) fn canvas_point(&self, area: Rect, at: Pos2, pressure: f32) -> StrokePoint {
-        let c = self.view.to_canvas(area, at);
+        let c = drawable(self.view.to_canvas(area, at)).unwrap_or_else(|| {
+            // Keep the pen where it was: the smoothing averages its samples,
+            // and one that is no number would spoil the rest of the stroke.
+            let last = self.doc.drag.stroke().and_then(|s| s.last_raw);
+            last.map_or(Pos2::ZERO, |p| Pos2::new(p.x, p.y))
+        });
         let screen = self.pen_packet.and_then(|p| p.tip_angle).unwrap_or(0.0);
         StrokePoint {
             x: c.x,
@@ -404,6 +429,40 @@ impl App {
 #[cfg(test)]
 mod angle_tests {
     use super::*;
+
+    /// A stroke to where a broken driver says the pen is must end. (Before
+    /// `drawable` the walk to 1e9 did not: run it on a thread and see.) A
+    /// point still too far away for the brush is refused, and
+    /// `ActiveStroke::add` then leaves it out of the stroke.
+    #[test]
+    fn nonsense_pen_positions_can_be_drawn_to() {
+        assert_eq!(drawable(pos2(f32::NAN, 1.0)), None);
+        assert_eq!(drawable(pos2(1.0, f32::INFINITY)), None);
+        assert_eq!(drawable(pos2(-7.5, 90_000.25)), Some(pos2(-7.5, 90_000.25)));
+        let doc = Document::new(64, 64, None).unwrap();
+        let mut brush = ToolKind::Pencil.preset();
+        brush.size = 1.0;
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut builder = StrokeBuilder::new(brush, 64, 64).unwrap();
+            for at in [pos2(5.0, 5.0), pos2(1e9, -1e30), pos2(-1e12, 6.0)] {
+                let at = drawable(at).unwrap();
+                let _ = builder.push(
+                    &doc.layers[0],
+                    StrokePoint {
+                        x: at.x,
+                        y: at.y,
+                        pressure: 1.0,
+                        tip_angle: None,
+                    },
+                );
+            }
+            let _ = tx.send(builder.tiles().len());
+        });
+        let tiles = rx.recv_timeout(Duration::from_secs(60)).expect("it ends");
+        assert_eq!(tiles, 1);
+    }
+
     use egui::{pos2, vec2};
 
     #[test]

@@ -10,8 +10,9 @@ mod write;
 
 pub(super) use read::{Channel, LayerEntry, LayerTable, SampleRow, layer_table};
 pub use read::{decode, decode_composite};
+pub(super) use read::{decode_for_document, decoded_budget};
 pub use write::encode;
-pub(super) use write::encode_to;
+pub(super) use write::{PutRow, Row, encode_to, packbits};
 
 #[cfg(test)]
 use read::{
@@ -19,7 +20,7 @@ use read::{
     unpackbits,
 };
 #[cfg(test)]
-use write::{block, packbits, put_len};
+use write::{block, put_len};
 
 use sumi_core::{BlendMode, Locks};
 

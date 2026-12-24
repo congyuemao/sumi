@@ -183,6 +183,15 @@ fn reference_morph(
     // one pass: each result row by `f(x, y)`
     let pass = |f: &(dyn Fn(isize, isize) -> f32 + Sync)| -> Vec<f32> {
         let mut out = vec![0.0; bw * bh];
+        // Small maps on this thread, as in `morph`. The comparison makes ten
+        // thousand passes; with threads for each, a busy machine needed a
+        // quarter of an hour for them.
+        if out.len() < 65536 {
+            for (i, o) in out.iter_mut().enumerate() {
+                *o = f((i % bw) as isize, (i / bw) as isize);
+            }
+            return out;
+        }
         config.scope(|scope| {
             for (k, chunk) in out.chunks_mut(rows * bw).enumerate() {
                 scope.spawn(move || {
@@ -263,6 +272,71 @@ pub(crate) fn assert_mask_bits(actual: &Mask, expected: &Mask) {
     }
 }
 
+impl Mask {
+    fn reference_outline(&self) -> Vec<[(i32, i32); 2]> {
+        let inside = |x: i32, y: i32| self.get(x, y) >= 0.5;
+        let Some((x0, y0, x1, y1)) = self.bounds() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        // horizontal borders: between rows y − 1 and y
+        for y in y0..=y1 {
+            let mut run: Option<i32> = None;
+            for x in x0..=x1 {
+                let edge = x < x1 && inside(x, y - 1) != inside(x, y);
+                match (edge, run) {
+                    (true, None) => run = Some(x),
+                    (false, Some(s)) => {
+                        out.push([(s, y), (x, y)]);
+                        run = None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // vertical: between columns x − 1 and x
+        for x in x0..=x1 {
+            let mut run: Option<i32> = None;
+            for y in y0..=y1 {
+                let edge = y < y1 && inside(x - 1, y) != inside(x, y);
+                match (edge, run) {
+                    (true, None) => run = Some(y),
+                    (false, Some(s)) => {
+                        out.push([(x, s), (x, y)]);
+                        run = None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        out
+    }
+}
+
+#[test]
+fn outline_matches_pixel_scan_in_order_across_tiles() {
+    let mut rng = Rng::new(0x9347aa1);
+    let mut m = rect(-280., -7., 520., 258.);
+    let check = |m: &Mask| assert_eq!(m.outline(), m.reference_outline());
+    let mut seam = rect(243., 253., 256., 256.);
+    seam.tile_mut((1, 0));
+    seam.tile_mut((0, 1));
+    check(&seam);
+    check(&m);
+    m.tiles.remove(&(0, 0));
+    m.tiles.remove(&(1, 1));
+    check(&m);
+    let mut m = Mask::new();
+    for (x, y) in [(-273, -263), (-18, -7), (241, 250), (508, -1)] {
+        for j in y..y + 32 {
+            for i in x..x + 32 {
+                m.set(i, j, [0.0, 0.499, 0.5, 0.75, 1.0][rng.next(5) as usize]);
+            }
+        }
+    }
+    check(&m);
+}
+
 #[test]
 fn perf_grow_shrink_matches_original() {
     let mut rng = Rng::new(0xc8fed91);
@@ -304,6 +378,58 @@ fn perf_grow_shrink_matches_original() {
                 .zip(expected)
                 .all(|(a, b)| a.to_bits() == b.to_bits())
         );
+    }
+}
+
+#[test]
+fn wand_runs_and_fronts_match_pixel_search() {
+    let mut rng = Rng::new(0xc012388);
+    for (w, h) in [(1, 1), (1, 17), (23, 1), (20, 25), (259, 11)] {
+        for case in 0..50 {
+            let n = w * h;
+            let open: Vec<_> = (0..n).map(|_| rng.next(10) < case % 11).collect();
+            let seed = rng.next(n as u32) as usize;
+            let mut expected = vec![false; n];
+            let mut stack = vec![seed];
+            while let Some(i) = stack.pop() {
+                if !open[i] || expected[i] {
+                    continue;
+                }
+                expected[i] = true;
+                if i % w > 0 {
+                    stack.push(i - 1);
+                }
+                if i % w + 1 < w {
+                    stack.push(i + 1);
+                }
+                if i >= w {
+                    stack.push(i - w);
+                }
+                if i + w < n {
+                    stack.push(i + w);
+                }
+            }
+            assert_eq!(wand_component(w, seed, &open), expected);
+            let pass: Vec<_> = (0..n).map(|_| rng.next(4) != 0).collect();
+            let steps = case % 6;
+            let mut got = expected.clone();
+            grow_wand(&mut got, w, steps, |i| pass[i]);
+            for _ in 0..steps {
+                let prev = expected.clone();
+                for (i, &set) in prev.iter().enumerate() {
+                    if !set {
+                        continue;
+                    }
+                    let (x, y) = (i % w, i / w);
+                    for row in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                        for col in x.saturating_sub(1)..=(x + 1).min(w - 1) {
+                            expected[row * w + col] |= pass[row * w + col];
+                        }
+                    }
+                }
+            }
+            assert_eq!(got, expected);
+        }
     }
 }
 

@@ -10,6 +10,12 @@
 //! layer tree and properties; pixel data refers to blobs by number), u32
 //! blob count, u64 length of each blob, then the blobs (each deflated).
 //! Blobs are compressed in parallel.
+//!
+//! After 1.1.2 the file ends with `CRC1` and the CRC-32 of everything before
+//! it. Earlier versions ignore what follows the last blob, so they still read
+//! such files, and files without the check are still read here. Deflate has
+//! no check of its own: without this, a damaged sector could come back as a
+//! wrong picture instead of an error.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -32,11 +38,21 @@ use sumi_core::{
 
 use crate::{Error, Result, bad};
 
+/// How much of the journal a checkpoint contains.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct JournalEnd {
+    pub entries: usize,
+    /// The same in bytes. Counting lines goes wrong when damage before that
+    /// point took line ends away. Not in checkpoints up to 1.1.2.
+    pub bytes: Option<u64>,
+}
+
 const MAGIC: &[u8; 8] = b"SUMISNP1";
+const CHECK: &[u8; 4] = b"CRC1";
 const MAX_BLOBS: usize = 1 << 22;
 const MAX_DEPTH: usize = 64;
 const MAX_META: usize = 256 * 1024 * 1024;
-const MAX_RAW_BLOB: usize = 64 * 1024 * 1024;
+
 /// Decoded bytes any snapshot may hold, plus [`DECODED_PER_FILE_BYTE`] per
 /// byte of the file. Deflate cannot expand data more than about 1032:1, so a
 /// snapshot sumi wrote never reaches this, however large the painting;
@@ -158,6 +174,9 @@ struct LayerNode {
 struct DocNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     journal_entries: Option<usize>,
+    /// Where in the journal the line after those entries starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    journal_bytes: Option<u64>,
     // Optional old sumi application state. Never emit it in a new snapshot.
     #[serde(default, skip_serializing)]
     ruler: Option<serde_json::Value>,
@@ -301,9 +320,52 @@ pub(crate) struct Encoded {
 }
 
 impl Encoded {
+    /// Whether [`decode`] will accept this snapshot of `doc`. History calls
+    /// it before it relies on one: a snapshot that cannot be read back must
+    /// be a write error the user hears of now, not a surprise after a crash.
+    /// Checks everything the reader checks except the pixel data, which has
+    /// no way to be refused.
+    pub(crate) fn check_readable(&self, doc: &Document) -> Result<()> {
+        if self.meta.len() > MAX_META {
+            return Err(bad("snapshot: metadata exceeds 256 MiB"));
+        }
+        if self.order.len() > MAX_BLOBS {
+            return Err(bad("snapshot: too many blobs (maximum 4194304)"));
+        }
+        // Also catches numbers JSON cannot hold (NaN is written as null).
+        let node: DocNode =
+            serde_json::from_slice(&self.meta).map_err(|e| bad(format!("snapshot: {e}")))?;
+        validate_layers(&node.layers, 1, &mut 0)?;
+        Document::new(node.width, node.height, node.background)
+            .map_err(|e| Error::Unsupported(e.to_string()))?;
+        for l in doc.walk() {
+            if let Some(t) = &l.text
+                && sumi_core::text::parse(&sumi_core::text::to_bytes(t)).is_none()
+            {
+                return Err(bad("snapshot: invalid text layer"));
+            }
+            if let Some(r) = &l.pers
+                && sumi_core::persruler::PerspectiveRuler::parse(&r.to_bytes()).is_none()
+            {
+                return Err(bad("snapshot: invalid perspective ruler"));
+            }
+            if let Some(r) = &l.symm
+                && sumi_core::symmruler::SymmetryRuler::parse(&r.to_bytes()).is_none()
+            {
+                return Err(bad("snapshot: invalid symmetry ruler"));
+            }
+            if let Some(w) = &l.linework {
+                Linework::from_file(&w.to_file(), w.kind)
+                    .map_err(|e| bad(format!("snapshot: pen layer: {e}")))?;
+            }
+        }
+        Ok(())
+    }
+
     /// The snapshot's bytes in file order: magic, metadata length and
-    /// metadata, blob count, blob lengths, then the blobs.
+    /// metadata, blob count, blob lengths, the blobs, then the check.
     pub(crate) fn write_to(&self, out: &mut impl Write) -> std::io::Result<()> {
+        let mut crc = flate2::Crc::new();
         let mut head = Vec::with_capacity(16 + self.meta.len() + 8 * self.order.len());
         head.extend(MAGIC);
         head.extend((self.meta.len() as u32).to_le_bytes());
@@ -312,14 +374,17 @@ impl Encoded {
         for &i in &self.order {
             head.extend((self.packed[i].len() as u64).to_le_bytes());
         }
+        crc.update(&head);
         out.write_all(&head)?;
         for &i in &self.order {
+            crc.update(&self.packed[i]);
             out.write_all(&self.packed[i])?;
         }
-        Ok(())
+        out.write_all(CHECK)?;
+        out.write_all(&crc.sum().to_le_bytes())
     }
 
-    pub(crate) fn new(doc: &Document, journal_entries: Option<usize>) -> Result<Encoded> {
+    pub(crate) fn new(doc: &Document, journal: Option<JournalEnd>) -> Result<Encoded> {
         let mut w = Writer {
             sources: Vec::new(),
         };
@@ -340,7 +405,8 @@ impl Encoded {
             })
             .collect();
         let node = DocNode {
-            journal_entries,
+            journal_entries: journal.map(|j| j.entries),
+            journal_bytes: journal.and_then(|j| j.bytes),
             ruler: None,
             symmetry: None,
             width: doc.width,
@@ -403,8 +469,12 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
+    /// A blob of any size: a block kept from a `.sai2` file can be as large
+    /// as that file. The budget for the whole snapshot still stops a forged
+    /// one. (A limit of its own here once made sumi write snapshots it then
+    /// refused to read; see also [`Encoded::check_readable`].)
     fn raw(&self, i: usize) -> Result<Vec<u8>> {
-        self.limited_raw(i, MAX_RAW_BLOB)
+        self.limited_raw(i, usize::MAX - 1)
     }
 
     fn limited_raw(&self, i: usize, expected: usize) -> Result<Vec<u8>> {
@@ -596,11 +666,50 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
 }
 
 /// Replay skips obsolete app guides to preserve recorded layer allocations.
-pub(crate) fn decode_for_replay(bytes: &[u8]) -> Result<(Document, Option<usize>)> {
+pub(crate) fn decode_for_replay(bytes: &[u8]) -> Result<(Document, Option<JournalEnd>)> {
     decode_document(bytes, true)
 }
 
-fn decode_document(bytes: &[u8], replay: bool) -> Result<(Document, Option<usize>)> {
+/// Refuse a snapshot file whose check does not match. Whoever reads one from
+/// disk calls this first; [`decode`] does not, as it also takes snapshots
+/// changed on purpose (tests make old layouts that way). The check is looked for at the end of
+/// the file and not after the last blob, because a damaged length table would
+/// put that somewhere else. A file without one is from 1.1.2 or earlier.
+pub(crate) fn verify_check(bytes: &[u8]) -> Result<()> {
+    if let Some((body, tail)) = bytes.split_last_chunk::<8>()
+        && tail[..4] == CHECK[..]
+    {
+        let mut crc = flate2::Crc::new();
+        crc.update(body);
+        if crc.sum().to_le_bytes() != tail[4..] {
+            return Err(bad("snapshot: the file is damaged"));
+        }
+    }
+    Ok(())
+}
+
+/// Whether the file is complete and unchanged as far as that shows without
+/// decoding it.
+pub(crate) fn looks_whole(bytes: &[u8]) -> bool {
+    bytes.starts_with(MAGIC) && verify_check(bytes).is_ok()
+}
+
+/// The number of journal entries in a checkpoint file, read from its first
+/// bytes (`journal_entries` is the first field of the metadata). `None` for
+/// other snapshots, and for old checkpoints, which kept it in a file beside
+/// them. Listing sessions asks this of each one, so it must stay cheap.
+pub(crate) fn journal_entries(file: impl Read) -> Option<usize> {
+    let mut head = Vec::new();
+    file.take(64).read_to_end(&mut head).ok()?;
+    let digits = head
+        .strip_prefix(MAGIC)?
+        .get(4..)?
+        .strip_prefix(b"{\"journal_entries\":")?;
+    let end = digits.iter().position(|b| !b.is_ascii_digit())?;
+    std::str::from_utf8(&digits[..end]).ok()?.parse().ok()
+}
+
+fn decode_document(bytes: &[u8], replay: bool) -> Result<(Document, Option<JournalEnd>)> {
     let take = |o: usize, n: usize| {
         let end = o
             .checked_add(n)
@@ -733,7 +842,11 @@ fn decode_document(bytes: &[u8], replay: bool) -> Result<(Document, Option<usize
             eprintln!("sumi: ignored an invalid old symmetry ruler, or one in a full canvas");
         }
     }
-    Ok((doc, node.journal_entries))
+    let journal = node.journal_entries.map(|entries| JournalEnd {
+        entries,
+        bytes: node.journal_bytes,
+    });
+    Ok((doc, journal))
 }
 
 /// Sumi compatibility: the old application stored finite canvas VPs directly.

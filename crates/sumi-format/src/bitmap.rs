@@ -53,23 +53,19 @@ impl BitmapFormat {
             }
         }
         drop(data);
+        // Conversion uses the same core workers and straight-alpha
+        // rounding as PasteImage. A decoder worker must not unwind past
+        // the file reader, even when the input came from outside sumi.
+        let tiles = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            sumi_core::io::rgba8_tiles(&doc, (0, 0), (w, h), &rgba)
+        }))
+        .map_err(|_| invalid())?
+        .map_err(|e| Error::Unsupported(e.to_string()))?;
         let layer = &mut doc.layers[0];
         if let Some(name) = path.file_stem() {
             layer.props.name = name.to_string_lossy().into_owned();
         }
-        for (y, row) in rgba.chunks_exact(w as usize * 4).enumerate() {
-            for (x, &[r, g, b, a]) in row.as_chunks::<4>().0.iter().enumerate() {
-                if a != 0 {
-                    let alpha = f32::from(a) / 255.;
-                    let channel = |v| f32::from(v) / 255. * alpha;
-                    layer.set_pixel(
-                        x as i32,
-                        y as i32,
-                        [channel(r), channel(g), channel(b), alpha],
-                    );
-                }
-            }
-        }
+        layer.tiles = tiles;
         Ok(crate::Loaded {
             doc,
             warnings: Vec::new(),
@@ -95,7 +91,7 @@ impl BitmapFormat {
         crate::write_atomic(path, |file| self.write(doc, alpha, file))
     }
 
-    fn write(self, doc: &Document, alpha: bool, mut out: impl Write) -> io::Result<()> {
+    pub(crate) fn write(self, doc: &Document, alpha: bool, mut out: impl Write) -> io::Result<()> {
         let (w, h) = (doc.width, doc.height);
         let channels = if alpha { 4 } else { 3 };
         let stride = match self {
@@ -429,6 +425,40 @@ mod tests {
         assert_eq!(decode_tga(&tga).unwrap().2, [4, 5, 6, 255, 1, 2, 3, 255]);
         tga[2] = 10;
         assert!(decode_tga(&tga).is_err());
+    }
+
+    #[test]
+    fn loaded_bitmap_tiles_match_setting_each_pixel() {
+        let mut doc = Document::new(533, 261, None).unwrap();
+        for y in 0..261 {
+            for x in 256..533 {
+                let a = ((x + y) % 256) as f32 / 255.;
+                doc.layers[0].set_pixel(x, y, [0.5 * a, 0.3 * a, a, a]);
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("sumi-bitmap-load-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        for fmt in [BitmapFormat::Bmp, BitmapFormat::Tga] {
+            let path = dir.join(format!("image.{}", fmt.extension()));
+            fmt.export(&doc, &path, Some(true)).unwrap();
+            let (w, h, rgba) = fmt.decode(&std::fs::read(&path).unwrap()).unwrap();
+            let mut old = Document::new(w, h, None).unwrap();
+            for (i, &[r, g, b, a]) in rgba.as_chunks::<4>().0.iter().enumerate() {
+                if a != 0 {
+                    let a = f32::from(a) / 255.;
+                    let c = |v: u8| f32::from(v) / 255. * a;
+                    old.layers[0].set_pixel(
+                        (i as u32 % w) as i32,
+                        (i as u32 / w) as i32,
+                        [c(r), c(g), c(b), a],
+                    );
+                }
+            }
+            let new = fmt.load(&path).unwrap().doc;
+            assert!(new.layers[0].tiles == old.layers[0].tiles);
+            assert_eq!(new.layers[0].tiles.len(), 4);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

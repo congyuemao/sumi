@@ -124,6 +124,364 @@ impl FilterDialog {
     }
 }
 
+/// Blur preferences are live, even on Cancel. Borrow them separately so the
+/// controls cannot reach the document, preview cache or outstanding job.
+struct BlurPreferences<'a> {
+    scale: &'a mut usize,
+    radius: &'a mut f32,
+    sample_outside: &'a mut bool,
+    has_selection: bool,
+}
+
+#[derive(Clone, Copy)]
+struct BlurScale {
+    step: f32,
+    ticks: f32,
+}
+
+impl BlurScale {
+    const ALL: [Self; 3] = [
+        Self {
+            step: 0.1,
+            ticks: 400.0,
+        },
+        Self {
+            step: 0.5,
+            ticks: 400.0,
+        },
+        Self {
+            step: 5.0,
+            ticks: 200.0,
+        },
+    ];
+
+    fn fraction(self, radius: f32) -> f32 {
+        (radius / self.step - 1.0) / (self.ticks - 1.0)
+    }
+
+    fn radius(self, fraction: f32) -> f32 {
+        (1.0 + fraction * (self.ticks - 1.0)).round() * self.step
+    }
+
+    /// The nearest radius this scale can show, for a change of scale. (The
+    /// rounding is sumi's own choice; no reference value was measured.)
+    fn snap(self, radius: f32) -> f32 {
+        (radius / self.step).round().clamp(1.0, self.ticks) * self.step
+    }
+}
+
+fn show_filter(
+    ctx: &egui::Context,
+    m: &t::Metrics,
+    d: &mut FilterDialog,
+    scale_id: Id,
+    blur: BlurPreferences<'_>,
+) -> Option<Answer> {
+    let s = m.scale;
+    let q = |v: f32| (v * s).round();
+    let (title, size) = match d.kind {
+        FilterKind::HueSaturation => (tr("色相/饱和度"), vec2(452.0, 197.0)),
+        FilterKind::BrightnessContrast => (tr("亮度/对比度"), vec2(464.0, 175.0)),
+        FilterKind::GaussianBlur => (tr("高斯模糊"), vec2(496.0, 141.0)),
+        FilterKind::Outline => (tr("描边"), vec2(346.0, 187.0)),
+    };
+    // the slider labels' column (and the blur's check box) grow with a
+    // longer language; the window grows by as much
+    let slider_labels: &[&str; 3] = if d.kind == FilterKind::HueSaturation {
+        &[tr("色相："), tr("饱和度："), tr("明度：")]
+    } else {
+        &[tr("亮度："), tr("对比度："), tr("颜色浓度：")]
+    };
+    let e = match d.kind {
+        FilterKind::HueSaturation => dlg::left_labels(ctx, slider_labels, 53.0, m),
+        FilterKind::BrightnessContrast => dlg::left_labels(ctx, slider_labels, 64.0, m),
+        FilterKind::GaussianBlur => {
+            dlg::label_room(ctx, &[tr("半径：")], 36.0, m)
+                + dlg::label_room(ctx, &[tr("采样选区外")], 206.0, m)
+        }
+        FilterKind::Outline => {
+            dlg::label_room(ctx, &[tr("宽度："), tr("位置：")], 36.0, m)
+                + dlg::label_room(
+                    ctx,
+                    &[tr("应用到画布边界线"), tr("调整滑块时更新预览")],
+                    262.0 - dlg::letter(ctx, m),
+                    m,
+                )
+        }
+    };
+    let size = size + vec2(e, 0.0);
+    // Snapshot the popup before drawing it. Its closing click can otherwise
+    // hit a footer button underneath in this same frame.
+    let scale_list_open = d.kind == FilterKind::GaussianBlur
+        && ctx.data(|data| {
+            data.get_temp::<bool>(scale_id.with("open"))
+                .unwrap_or(false)
+        });
+    dlg::show(ctx, "sumi-filter", title, size, false, m, |ui, c| {
+        match d.kind {
+            FilterKind::Outline => outline_controls(
+                ui,
+                c,
+                m,
+                &mut d.vals[0],
+                &mut d.outline_position,
+                &mut d.canvas_border,
+            ),
+            FilterKind::GaussianBlur => blur_controls(
+                ui,
+                c,
+                m,
+                scale_id,
+                &mut d.vals[0],
+                &mut d.sample_outside,
+                blur,
+            ),
+            FilterKind::HueSaturation | FilterKind::BrightnessContrast => {
+                color_controls(ui, c, m, d, slider_labels, e)
+            }
+        }
+        let fy = c.max.y - q(34.0) + 1.0 + q(6.0) + q(3.0);
+        let (resp, _) = widgets::check_box(
+            ui,
+            pos2(c.min.x + q(13.0), fy),
+            tr("预览"),
+            d.show_preview,
+            true,
+            Id::unique("flt-preview"),
+            m,
+        );
+        if resp.clicked() {
+            d.show_preview = !d.show_preview;
+        }
+        dlg::ok_cancel(ui, c, m).filter(|_| !scale_list_open)
+    })
+}
+
+// Outline and blur place the same thin track after a localized label.
+// The label shift shortens the track, keeping its right endpoint fixed.
+fn labeled_track(
+    ui: &egui::Ui,
+    c: egui::Rect,
+    m: &t::Metrics,
+    dx: f32,
+    width: f32,
+    label: &str,
+) -> egui::Rect {
+    let q = |v: f32| (v * m.scale).round();
+    let track = r(
+        c.min.x + q(54.0) + dx,
+        c.min.y + q(25.0),
+        q(width) - dx,
+        2.0,
+    );
+    paint::text_at(
+        ui.painter(),
+        c.min.x + q(13.0),
+        track.min.y + 1.0,
+        label,
+        m.font,
+        t::TEXT,
+    );
+    track
+}
+
+fn outline_controls(
+    ui: &mut egui::Ui,
+    c: egui::Rect,
+    m: &t::Metrics,
+    width: &mut f32,
+    position: &mut Position,
+    border: &mut bool,
+) {
+    let q = |v: f32| (v * m.scale).round();
+    let dx = dlg::label_shift(ui, &[tr("宽度："), tr("位置：")], m);
+    let track = labeled_track(ui, c, m, dx, 250.0, tr("宽度："));
+    let v = *width;
+    let frac = (v - 1.0) / 99.0;
+    if let Some(f) = dlg::filter_slider(
+        ui,
+        track,
+        Id::unique("flt-outline-w"),
+        tr("(1～100)"),
+        &format!("{}", v as u32),
+        frac,
+        m,
+    ) {
+        *width = (1.0 + f * 99.0).round();
+    }
+    let y = c.min.y + q(49.0);
+    paint::text_at(
+        ui.painter(),
+        c.min.x + q(13.0),
+        y + q(8.0),
+        tr("位置："),
+        m.font,
+        t::TEXT,
+    );
+    let mut x = c.min.x + q(50.0) + dx;
+    for (label, pos) in [
+        ("内侧", Position::Inside),  // i18n: key
+        ("居中", Position::Center),  // i18n: key
+        ("外侧", Position::Outside), // i18n: key
+    ] {
+        let (clicked, w) = dlg::radio(
+            ui,
+            pos2(x, y),
+            tr(label),
+            *position == pos,
+            true,
+            Id::unique(("flt-outline-pos", label)),
+            m,
+        );
+        if clicked {
+            *position = pos;
+        }
+        x += w + q(9.0);
+    }
+    let (resp, _) = widgets::check_box(
+        ui,
+        pos2(c.min.x + q(50.0) + dx, c.min.y + q(73.0)),
+        tr("应用到画布边界线"),
+        *border,
+        true,
+        Id::unique("flt-outline-edge"),
+        m,
+    );
+    if resp.clicked() {
+        *border = !*border;
+    }
+    // the preview always follows the slider (throttled by cost)
+    widgets::check_box(
+        ui,
+        pos2(c.min.x + q(50.0) + dx, c.min.y + q(95.0)),
+        tr("调整滑块时更新预览"),
+        true,
+        false,
+        Id::unique("flt-outline-live"),
+        m,
+    );
+}
+
+fn blur_controls(
+    ui: &mut egui::Ui,
+    c: egui::Rect,
+    m: &t::Metrics,
+    scale_id: Id,
+    radius: &mut f32,
+    outside: &mut bool,
+    prefs: BlurPreferences<'_>,
+) {
+    let q = |v: f32| (v * m.scale).round();
+    let dx = dlg::label_shift(ui, &[tr("半径：")], m);
+    let track = labeled_track(ui, c, m, dx, 401.0, tr("半径："));
+    let v = *radius;
+    // As in SAI 2: integer ticks, a caption for each scale.
+    let captions = [
+        tr("x0.1 (0.1～40.0)"),
+        tr("x0.5 (0.5～200.0)"),
+        tr("x5.0 (5.0～1000.0)"),
+    ];
+    // Apply the old scale first. Changing scale then snaps the current
+    // radius to a tick of the newly selected scale.
+    let scale = BlurScale::ALL[*prefs.scale];
+    let frac = scale.fraction(v);
+    if let Some(f) = dlg::filter_slider(
+        ui,
+        track,
+        Id::unique("flt-radius"),
+        "",
+        &format!("{v:.1}"),
+        frac,
+        m,
+    ) {
+        *radius = scale.radius(f);
+        *prefs.radius = *radius;
+    }
+    if let Some(i) = widgets::combo(
+        ui,
+        r(c.min.x + q(54.0) + dx, c.min.y + q(44.0), q(182.0), q(21.0)),
+        scale_id,
+        captions[*prefs.scale],
+        &captions.map(|s| widgets::DropItem::Text(s.into())),
+        Some(*prefs.scale),
+        true,
+        m,
+    ) {
+        *prefs.scale = i;
+        *prefs.radius = BlurScale::ALL[i].snap(*radius);
+        *radius = *prefs.radius;
+    }
+    let enabled = prefs.has_selection;
+    let (resp, _) = widgets::check_box(
+        ui,
+        pos2(c.min.x + q(256.0) + dx, c.min.y + q(49.0)),
+        tr("采样选区外"),
+        *outside,
+        enabled,
+        Id::unique("flt-sample-outside"),
+        m,
+    );
+    if resp.clicked() && enabled {
+        *outside = !*outside;
+        *prefs.sample_outside = *outside;
+    }
+}
+
+fn color_controls(
+    ui: &mut egui::Ui,
+    c: egui::Rect,
+    m: &t::Metrics,
+    d: &mut FilterDialog,
+    labels: &[&str; 3],
+    e: f32,
+) {
+    let q = |v: f32| (v * m.scale).round();
+    let kind = d.kind;
+    let (colon, x0, x1, ranges): (f32, f32, f32, [f32; 3]) = if kind == FilterKind::HueSaturation {
+        (53.0 + e, 65.0 + e, 426.0 + e, [180.0, 100.0, 100.0])
+    } else {
+        (64.0 + e, 77.0 + e, 437.0 + e, [100.0; 3])
+    };
+    for (i, label) in labels.iter().enumerate() {
+        let y = c.min.y + q([25.0, 55.0, 84.0][i]);
+        let track = r(c.min.x + q(x0), y, q(x1 - x0), 2.0);
+        dlg::label_right(ui, c.min.x + q(colon), y + 1.0, label, m);
+        let range = ranges[i];
+        let v = d.vals[i];
+        let frac = (v + range) / (2.0 * range);
+        let text = format!("{:+}", v as i32);
+        let range_text = trf(
+            "({min}～{max})",
+            &[("min", &(-range as i32)), ("max", &(range as i32))],
+        );
+        if let Some(f) = dlg::filter_slider(
+            ui,
+            track,
+            Id::unique(("flt-slider", i)),
+            &range_text,
+            &text,
+            frac,
+            m,
+        ) {
+            d.vals[i] = (f * 2.0 * range - range).round();
+        }
+    }
+    if kind == FilterKind::HueSaturation {
+        let (resp, _) = widgets::check_box(
+            ui,
+            pos2(c.min.x + q(61.0 + e), c.min.y + q(105.0)),
+            trc("色相饱和度", "着色"),
+            d.colorize,
+            true,
+            Id::unique("flt-colorize"),
+            m,
+        );
+        if resp.clicked() {
+            d.colorize = !d.colorize;
+        }
+    }
+}
+
 impl App {
     /// Open a filter dialog for the active layer (when the filter can work
     /// on it).
@@ -187,263 +545,16 @@ impl App {
             self.restore_filter(&mut d);
             return;
         }
-        let m = self.metrics;
-        let s = m.scale;
-        let q = |v: f32| (v * s).round();
-        let (title, size) = match d.kind {
-            FilterKind::HueSaturation => (tr("色相/饱和度"), vec2(452.0, 197.0)),
-            FilterKind::BrightnessContrast => (tr("亮度/对比度"), vec2(464.0, 175.0)),
-            FilterKind::GaussianBlur => (tr("高斯模糊"), vec2(496.0, 141.0)),
-            FilterKind::Outline => (tr("描边"), vec2(346.0, 187.0)),
-        };
-        // the slider labels' column (and the blur's check box) grow with a
-        // longer language; the window grows by as much
-        let slider_labels: &[&str; 3] = if d.kind == FilterKind::HueSaturation {
-            &[tr("色相："), tr("饱和度："), tr("明度：")]
-        } else {
-            &[tr("亮度："), tr("对比度："), tr("颜色浓度：")]
-        };
-        let e = match d.kind {
-            FilterKind::HueSaturation => dlg::left_labels(ctx, slider_labels, 53.0, &m),
-            FilterKind::BrightnessContrast => dlg::left_labels(ctx, slider_labels, 64.0, &m),
-            FilterKind::GaussianBlur => {
-                dlg::label_room(ctx, &[tr("半径：")], 36.0, &m)
-                    + dlg::label_room(ctx, &[tr("采样选区外")], 206.0, &m)
-            }
-            FilterKind::Outline => {
-                dlg::label_room(ctx, &[tr("宽度："), tr("位置：")], 36.0, &m)
-                    + dlg::label_room(
-                        ctx,
-                        &[tr("应用到画布边界线"), tr("调整滑块时更新预览")],
-                        262.0 - dlg::letter(ctx, &m),
-                        &m,
-                    )
-            }
-        };
-        let size = size + vec2(e, 0.0);
         let scale_id = Id::unique("flt-scale");
-        let scale_list_open = d.kind == FilterKind::GaussianBlur
-            && ctx.data(|data| {
-                data.get_temp::<bool>(scale_id.with("open"))
-                    .unwrap_or(false)
-            });
-        let answer = dlg::show(ctx, "sumi-filter", title, size, false, &m, |ui, c| {
-            match d.kind {
-                FilterKind::Outline => {
-                    let dx = dlg::label_shift(ui, &[tr("宽度："), tr("位置：")], &m);
-                    let track = r(
-                        c.min.x + q(54.0) + dx,
-                        c.min.y + q(25.0),
-                        q(250.0) - dx,
-                        2.0,
-                    );
-                    paint::text_at(
-                        ui.painter(),
-                        c.min.x + q(13.0),
-                        track.min.y + 1.0,
-                        tr("宽度："),
-                        m.font,
-                        t::TEXT,
-                    );
-                    let v = d.vals[0];
-                    let frac = (v - 1.0) / 99.0;
-                    if let Some(f) = dlg::filter_slider(
-                        ui,
-                        track,
-                        Id::unique("flt-outline-w"),
-                        tr("(1～100)"),
-                        &format!("{}", v as u32),
-                        frac,
-                        &m,
-                    ) {
-                        d.vals[0] = (1.0 + f * 99.0).round();
-                    }
-                    let y = c.min.y + q(49.0);
-                    paint::text_at(
-                        ui.painter(),
-                        c.min.x + q(13.0),
-                        y + q(8.0),
-                        tr("位置："),
-                        m.font,
-                        t::TEXT,
-                    );
-                    let mut x = c.min.x + q(50.0) + dx;
-                    for (label, pos) in [
-                        ("内侧", Position::Inside),  // i18n: key
-                        ("居中", Position::Center),  // i18n: key
-                        ("外侧", Position::Outside), // i18n: key
-                    ] {
-                        let (clicked, w) = dlg::radio(
-                            ui,
-                            pos2(x, y),
-                            tr(label),
-                            d.outline_position == pos,
-                            true,
-                            Id::unique(("flt-outline-pos", label)),
-                            &m,
-                        );
-                        if clicked {
-                            d.outline_position = pos;
-                        }
-                        x += w + q(9.0);
-                    }
-                    let (resp, _) = widgets::check_box(
-                        ui,
-                        pos2(c.min.x + q(50.0) + dx, c.min.y + q(73.0)),
-                        tr("应用到画布边界线"),
-                        d.canvas_border,
-                        true,
-                        Id::unique("flt-outline-edge"),
-                        &m,
-                    );
-                    if resp.clicked() {
-                        d.canvas_border = !d.canvas_border;
-                    }
-                    // the preview always follows the slider (throttled by cost)
-                    widgets::check_box(
-                        ui,
-                        pos2(c.min.x + q(50.0) + dx, c.min.y + q(95.0)),
-                        tr("调整滑块时更新预览"),
-                        true,
-                        false,
-                        Id::unique("flt-outline-live"),
-                        &m,
-                    );
-                }
-                FilterKind::GaussianBlur => {
-                    let dx = dlg::label_shift(ui, &[tr("半径：")], &m);
-                    let track = r(
-                        c.min.x + q(54.0) + dx,
-                        c.min.y + q(25.0),
-                        q(401.0) - dx,
-                        2.0,
-                    );
-                    paint::text_at(
-                        ui.painter(),
-                        c.min.x + q(13.0),
-                        track.min.y + 1.0,
-                        tr("半径："),
-                        m.font,
-                        t::TEXT,
-                    );
-                    let v = d.vals[0];
-                    // As in SAI 2: integer ticks, a caption for each scale.
-                    let captions = [
-                        tr("x0.1 (0.1～40.0)"),
-                        tr("x0.5 (0.5～200.0)"),
-                        tr("x5.0 (5.0～1000.0)"),
-                    ];
-                    let scales = [(0.1, 400.0), (0.5, 400.0), (5.0, 200.0)];
-                    let (step, ticks) = scales[self.blur_scale];
-                    let frac = (v / step - 1.0) / (ticks - 1.0);
-                    if let Some(f) = dlg::filter_slider(
-                        ui,
-                        track,
-                        Id::unique("flt-radius"),
-                        "",
-                        &format!("{v:.1}"),
-                        frac,
-                        &m,
-                    ) {
-                        d.vals[0] = (1.0 + f * (ticks - 1.0)).round() * step;
-                        self.blur_radius = d.vals[0];
-                    }
-                    if let Some(i) = widgets::combo(
-                        ui,
-                        r(c.min.x + q(54.0) + dx, c.min.y + q(44.0), q(182.0), q(21.0)),
-                        scale_id,
-                        captions[self.blur_scale],
-                        &captions.map(|s| widgets::DropItem::Text(s.into())),
-                        Some(self.blur_scale),
-                        true,
-                        &m,
-                    ) {
-                        self.blur_scale = i;
-                        let (step, ticks) = scales[i];
-                        // SAI's exact rounding on a scale change is unconfirmed.
-                        // Sumi snaps to the nearest available tick.
-                        self.blur_radius = (d.vals[0] / step).round().clamp(1.0, ticks) * step;
-                        d.vals[0] = self.blur_radius;
-                    }
-                    let enabled = self.has_selection();
-                    let (resp, _) = widgets::check_box(
-                        ui,
-                        pos2(c.min.x + q(256.0) + dx, c.min.y + q(49.0)),
-                        tr("采样选区外"),
-                        d.sample_outside,
-                        enabled,
-                        Id::unique("flt-sample-outside"),
-                        &m,
-                    );
-                    if resp.clicked() && enabled {
-                        d.sample_outside = !d.sample_outside;
-                        self.blur_sample_outside = d.sample_outside;
-                    }
-                }
-                kind => {
-                    let labels = slider_labels;
-                    let (colon, x0, x1, ranges): (f32, f32, f32, [f32; 3]) =
-                        if kind == FilterKind::HueSaturation {
-                            (53.0 + e, 65.0 + e, 426.0 + e, [180.0, 100.0, 100.0])
-                        } else {
-                            (64.0 + e, 77.0 + e, 437.0 + e, [100.0; 3])
-                        };
-                    for (i, label) in labels.iter().enumerate() {
-                        let y = c.min.y + q([25.0, 55.0, 84.0][i]);
-                        let track = r(c.min.x + q(x0), y, q(x1 - x0), 2.0);
-                        dlg::label_right(ui, c.min.x + q(colon), y + 1.0, label, &m);
-                        let range = ranges[i];
-                        let v = d.vals[i];
-                        let frac = (v + range) / (2.0 * range);
-                        let text = format!("{:+}", v as i32);
-                        let range_text = trf(
-                            "({min}～{max})",
-                            &[("min", &(-range as i32)), ("max", &(range as i32))],
-                        );
-                        if let Some(f) = dlg::filter_slider(
-                            ui,
-                            track,
-                            Id::unique(("flt-slider", i)),
-                            &range_text,
-                            &text,
-                            frac,
-                            &m,
-                        ) {
-                            d.vals[i] = (f * 2.0 * range - range).round();
-                        }
-                    }
-                    if kind == FilterKind::HueSaturation {
-                        let (resp, _) = widgets::check_box(
-                            ui,
-                            pos2(c.min.x + q(61.0 + e), c.min.y + q(105.0)),
-                            trc("色相饱和度", "着色"),
-                            d.colorize,
-                            true,
-                            Id::unique("flt-colorize"),
-                            &m,
-                        );
-                        if resp.clicked() {
-                            d.colorize = !d.colorize;
-                        }
-                    }
-                }
-            }
-            let fy = c.max.y - q(34.0) + 1.0 + q(6.0) + q(3.0);
-            let (resp, _) = widgets::check_box(
-                ui,
-                pos2(c.min.x + q(13.0), fy),
-                tr("预览"),
-                d.show_preview,
-                true,
-                Id::unique("flt-preview"),
-                &m,
-            );
-            if resp.clicked() {
-                d.show_preview = !d.show_preview;
-            }
-            // A pick in the overlaid list must not activate a footer button underneath.
-            dlg::ok_cancel(ui, c, &m).filter(|_| !scale_list_open)
-        });
+        let blur = BlurPreferences {
+            has_selection: d.kind == FilterKind::GaussianBlur && self.has_selection(),
+            scale: &mut self.blur_scale,
+            radius: &mut self.blur_radius,
+            sample_outside: &mut self.blur_sample_outside,
+        };
+        let answer = show_filter(ctx, &self.metrics, &mut d, scale_id, blur);
+        // Resolve the answer before updating the preview. A closing frame
+        // restores the original tiles and never requests another preview.
         match answer {
             Some(a) => {
                 ctx.data_mut(|data| data.remove::<bool>(scale_id.with("open")));
@@ -654,4 +765,23 @@ fn render_filter(
         preview,
         textures,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BlurScale;
+
+    #[test]
+    fn blur_scales_snap_to_their_own_tick_ranges() {
+        for (scale, maximum) in BlurScale::ALL.into_iter().zip([40.0, 200.0, 1000.0]) {
+            assert_eq!(scale.radius(0.0), scale.step);
+            assert_eq!(scale.radius(1.0), maximum);
+            assert_eq!(scale.snap(0.0), scale.step);
+            assert_eq!(scale.snap(1500.0), maximum);
+            for i in 1..=scale.ticks as usize {
+                let radius = i as f32 * scale.step;
+                assert_eq!(scale.radius(scale.fraction(radius)), radius);
+            }
+        }
+    }
 }

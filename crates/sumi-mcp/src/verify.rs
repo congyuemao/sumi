@@ -238,6 +238,29 @@ fn entries(doc: &Document) -> Vec<Entry<'_>> {
     out
 }
 
+/// Layers with paint outside the canvas. `.sai2` files hold canvas pixels
+/// only, so it is lost when the file is opened again, although undo or a move
+/// back would still bring it into view here.
+fn outside_canvas(doc: &Document) -> Vec<LayerId> {
+    let (cols, rows) = doc.tile_grid();
+    doc.walk()
+        .into_iter()
+        .filter(|l| {
+            l.tiles.iter().any(|(&key @ (x, y), tile)| {
+                let on = (0..cols).contains(&x) && (0..rows).contains(&y);
+                let (w, h) = if on { doc.tile_extent(key) } else { (0, 0) };
+                (w, h) != (TILE, TILE)
+                    && tile
+                        .raw()
+                        .iter()
+                        .enumerate()
+                        .any(|(i, p)| p[3] > 0 && (i % TILE >= w || i / TILE >= h))
+            })
+        })
+        .map(|l| l.id)
+        .collect()
+}
+
 pub(super) fn compare(before: &Document, saved: &Document) -> Value {
     let original = entries(before);
     let reopened = entries(saved);
@@ -299,11 +322,18 @@ pub(super) fn compare(before: &Document, saved: &Document) -> Value {
         && before.canvas_background() == saved.canvas_background()
         && before.resolution == saved.resolution
         && before.effect_color == saved.effect_color;
+    let outside = outside_canvas(before);
     let metadata_match =
         canvas_match && ids_match && names_match && properties_match && order_match;
     json!({
-        "identical": metadata_match && mismatched.is_empty() && flat.as_ref().is_some_and(|v| !v.changed()),
+        "identical": outside.is_empty() && metadata_match && mismatched.is_empty() && flat.as_ref().is_some_and(|v| !v.changed()),
         "within_1_native_level": metadata_match && native_within_one && flat.as_ref().is_some_and(|v| v.native_15.max_channel_delta <= 1),
+        // every pixel comparison here looks at the canvas area only
+        "compared": "pixels inside the canvas",
+        "outside_canvas": {
+            "layers": outside,
+            "note": "paint of these layers outside the canvas is not kept in .sai2 files",
+        },
         "canvas_match": canvas_match, "size_match": same_size,
         "layer_count": {"memory": original.len(), "file": reopened.len()},
         "count_match": original.len() == reopened.len(), "ids_match": ids_match,

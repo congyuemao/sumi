@@ -194,8 +194,10 @@ pub enum Command {
     /// Returns the copy's id.
     DuplicateLayer { layer: LayerId },
     /// Merge a layer onto the layer right below it in the same folder (a
-    /// raster layer): the result looks as the two did, keeps the lower
-    /// layer's id and properties, and the upper layer is removed. With
+    /// raster layer). The result keeps the lower layer's id and properties,
+    /// and the upper layer is removed. It looks as the two did when the
+    /// lower layer is at full opacity, in Normal mode and without a mask;
+    /// otherwise those properties now apply to the merged paint as well. With
     /// `keep_upper` (SAI's Transfer Down) the upper layer stays, emptied.
     MergeDown {
         layer: LayerId,

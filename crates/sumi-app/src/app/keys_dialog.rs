@@ -355,265 +355,7 @@ impl App {
         let Some(mut d) = self.keys_dlg.take() else {
             return;
         };
-        let m = self.metrics;
-        let s = m.scale;
-        let q = |v: f32| (v * s).round();
-        // keys pressed while a row is chosen go to that row
-        {
-            let press = ctx.input(|i| i.events.iter().find_map(dlg::fresh_key_press));
-            if let (Some(row), Some((key, mods))) = (d.chosen, press) {
-                ctx.input_mut(|i| i.consume_key(mods, key));
-                if key == Key::Escape {
-                    d.chosen = None;
-                    d.pending = None;
-                    d.append = false;
-                    d.note = tr("已取消").into();
-                } else if key == Key::Enter && d.pending.is_some() {
-                    // Enter answers the warning like 替换.
-                    d.confirm_pending();
-                } else {
-                    d.press_for_row(row, Chord::new(key, mods));
-                }
-            } else if let Some((key, mods)) = press
-                && !matches!(key, Key::Escape | Key::Enter)
-            {
-                ctx.input_mut(|i| i.consume_key(mods, key));
-                let chord = Chord::new(key, mods);
-                d.note = trf(
-                    "已选择 {key}，单击动作可更改绑定",
-                    &[("key", &chord.label())],
-                );
-                d.selected_key = Some(chord);
-                d.reveal_key(self.collapse_unassigned);
-            }
-        }
-        let conflicts = d.conflicts();
-        let mut in_conflict = vec![false; d.rows.len()];
-        for (_, rows) in &conflicts {
-            for &i in rows {
-                in_conflict[i] = true;
-            }
-        }
-        if d.only_conflicts && conflicts.is_empty() {
-            d.only_conflicts = false;
-        }
-        // SAI's 560 px, wider when a longer language needs it for the
-        // buttons, the two switches with 替换, or the note (with a letter's
-        // room to the border); never wider than the screen
-        let tw = |t: &str| paint::text_width(ctx, t, m.font) / m.scale;
-        let bw = [
-            tr("追加按键"),
-            tr("清除"),
-            tr("恢复默认"),
-            tr("全部恢复默认"),
-        ]
-        .iter()
-        .map(|t| tw(t) + 14.0)
-        .fold(92.0, f32::max);
-        let second_x = (10.0 + 16.0 + tw(tr("选择按键时折叠未分配的层级")) + 16.0).max(230.0);
-        let note = if conflicts.is_empty() {
-            d.note.clone()
-        } else {
-            trf(
-                "{note}（{count} 个按键冲突）",
-                &[("note", &d.note), ("count", &conflicts.len())],
-            )
-        };
-        let width = [
-            4.0 * bw + 48.0,
-            second_x + 16.0 + tw(tr("只显示冲突")) + 14.0 + bw + 16.0,
-            tw(&note) + 30.0,
-        ]
-        .into_iter()
-        .fold(560.0, f32::max)
-        .min(ctx.content_rect().width() / m.scale - 16.0)
-        .ceil();
-        let answer = dlg::show(
-            ctx,
-            "sumi-keys",
-            tr("快捷键设置"),
-            vec2(width, 520.0),
-            true,
-            &m,
-            |ui, c| {
-                let row_h = q(20.0);
-                // a note too long for a narrow window wraps (see `controls`);
-                // the key list gives up the room for its extra lines
-                let letter = paint::text_width(ui.ctx(), "n", m.font);
-                let one = paint::wrapped_size(ui.ctx(), "Ag", m.font, f32::INFINITY, 1).y;
-                let note_h = paint::wrapped_size(
-                    ui.ctx(),
-                    &note,
-                    m.font,
-                    c.width() - q(10.0) - letter,
-                    paint::WRAP_LINES,
-                )
-                .y;
-                let extra = (note_h - one).max(0.0).ceil();
-                let list = r(
-                    c.min.x + q(8.0),
-                    c.min.y + q(8.0),
-                    c.width() - q(16.0),
-                    c.height() - q(34.0) - q(84.0) - extra,
-                );
-                paint::sai_box(ui.painter(), list, &paint::SUNKEN);
-                let sb = r(
-                    list.max.x - 2.0 - m.scroll_w,
-                    list.min.y + 2.0,
-                    m.scroll_w,
-                    list.height() - 4.0,
-                );
-                let mut visible = Vec::new();
-                for (name, rows) in &d.sections {
-                    let rows: Vec<usize> = rows
-                        .iter()
-                        .copied()
-                        .filter(|&i| !d.only_conflicts || in_conflict[i])
-                        .collect();
-                    if rows.is_empty() {
-                        continue;
-                    }
-                    visible.push((*name, None));
-                    if !d.collapsed.contains(name) {
-                        visible.extend(rows.into_iter().map(|i| (*name, Some(i))));
-                    }
-                }
-                let total = visible.len() as f32 * row_h;
-                let page = list.height() - 4.0;
-                let max = (total - page).max(0.0);
-                if ui.rect_contains_pointer(list) {
-                    d.scroll -= ui.input(|i| i.smooth_scroll_delta.y);
-                }
-                if let Some(v) = widgets::scroll_bar(
-                    ui,
-                    sb,
-                    Id::unique("sumi-keys-sb"),
-                    true,
-                    total,
-                    page,
-                    d.scroll,
-                ) {
-                    d.scroll = v;
-                }
-                d.scroll = d.scroll.clamp(0.0, max);
-                let inner = egui::Rect::from_min_max(
-                    pos2(list.min.x + 2.0, list.min.y + 2.0),
-                    pos2(sb.min.x - 1.0, list.max.y - 2.0),
-                );
-                let p = ui.painter().with_clip_rect(inner);
-                let key_x = inner.min.x + inner.width() * 0.62;
-                let defaults = Keymap::defaults();
-                for (slot, (name, index)) in visible.into_iter().enumerate() {
-                    let y = inner.min.y + slot as f32 * row_h - d.scroll;
-                    if y + row_h < inner.min.y || y > inner.max.y {
-                        continue;
-                    }
-                    let row = r(inner.min.x, y, inner.width(), row_h);
-                    let Some(i) = index else {
-                        let collapsed = d.collapsed.contains(name);
-                        let marker = if collapsed { "▸" } else { "▾" };
-                        p.rect_filled(row, 0., Color32::from_gray(226));
-                        paint::text_at(
-                            &p,
-                            row.min.x + q(5.),
-                            row.center().y,
-                            &format!("{marker} {}", tr(name)),
-                            m.font,
-                            t::TEXT,
-                        );
-                        if ui
-                            .interact(
-                                row.intersect(inner),
-                                Id::unique(("keys-section", name)),
-                                Sense::click(),
-                            )
-                            .clicked()
-                        {
-                            if collapsed {
-                                d.collapsed.remove(name);
-                            } else {
-                                d.collapsed.insert(name);
-                                d.cancel_hidden_choice();
-                            }
-                        }
-                        continue;
-                    };
-                    let (id, label) = &d.rows[i];
-                    let resp = ui.interact(
-                        row.intersect(inner),
-                        Id::unique(("sumi-keys-row", i)),
-                        Sense::click(),
-                    );
-                    if resp.clicked() {
-                        d.chosen = Some(i);
-                        d.pending = None;
-                        d.append = false;
-                        d.note = trf("按下“{name}”的新快捷键（Esc 取消）", &[("name", &label)]);
-                    }
-                    if d.chosen == Some(i) {
-                        paint::sai_box(&p, row.shrink2(vec2(0.0, 0.5)), &paint::SELECTED);
-                    } else if i % 2 == 1 {
-                        p.rect_filled(row, 0.0, Color32::from_gray(0xf4));
-                    }
-                    paint::text_at(
-                        &p,
-                        row.min.x + q(6.0),
-                        row.center().y,
-                        label,
-                        m.font,
-                        t::TEXT,
-                    );
-                    let keys = d.map.get(id);
-                    let pending = d.pending.as_ref().filter(|p| p.row == i);
-                    let text = if let Some(p) = pending {
-                        trf("{key}（冲突）", &[("key", &p.chord.label())])
-                    } else if d.chosen == Some(i) {
-                        if d.append {
-                            tr("（请按要追加的键）").to_string()
-                        } else {
-                            tr("（请按键）").to_string()
-                        }
-                    } else if in_conflict[i] {
-                        format!("⚠ {}", chord_list(keys))
-                    } else {
-                        chord_list(keys)
-                    };
-                    let changed = d.map.get(id) != defaults.get(id);
-                    paint::text_at(
-                        &p,
-                        key_x,
-                        row.center().y,
-                        &text,
-                        m.font,
-                        if pending.is_some() || (in_conflict[i] && d.chosen != Some(i)) {
-                            CONFLICT_RED
-                        } else if changed {
-                            Color32::from_rgb(0x40, 0x20, 0xc0)
-                        } else {
-                            t::TEXT
-                        },
-                    );
-                }
-                px(
-                    ui.painter(),
-                    key_x - q(6.0),
-                    inner.min.y,
-                    1.0,
-                    inner.height(),
-                    t::SEPARATOR,
-                );
-                controls(
-                    &mut d,
-                    ui,
-                    c,
-                    list.max.y,
-                    &m,
-                    &mut self.collapse_unassigned,
-                    conflicts.len(),
-                );
-                dlg::ok_cancel(ui, c, &m)
-            },
-        );
+        let answer = d.show(ctx, &self.metrics, &mut self.collapse_unassigned);
         match answer {
             Some(Answer::Ok) => {
                 self.keymap = d.map;
@@ -629,6 +371,347 @@ impl App {
             None => self.keys_dlg = Some(d),
         }
     }
+}
+
+fn button_labels() -> [&'static str; 4] {
+    [
+        tr("追加按键"),
+        tr("清除"),
+        tr("恢复默认"),
+        tr("全部恢复默认"),
+    ]
+}
+
+impl KeysDialog {
+    // Capture the first fresh key before dlg::show can turn Enter or Esc
+    // into a dialog answer. With no chosen row those two keys pass through.
+    fn capture_key(&mut self, ctx: &egui::Context, collapse: bool) {
+        let press = ctx.input(|i| i.events.iter().find_map(dlg::fresh_key_press));
+        if let (Some(row), Some((key, mods))) = (self.chosen, press) {
+            ctx.input_mut(|i| i.consume_key(mods, key));
+            if key == Key::Escape {
+                self.chosen = None;
+                self.pending = None;
+                self.append = false;
+                self.note = tr("已取消").into();
+            } else if key == Key::Enter && self.pending.is_some() {
+                // Enter answers the warning like 替换.
+                self.confirm_pending();
+            } else {
+                self.press_for_row(row, Chord::new(key, mods));
+            }
+        } else if let Some((key, mods)) = press
+            && !matches!(key, Key::Escape | Key::Enter)
+        {
+            ctx.input_mut(|i| i.consume_key(mods, key));
+            let chord = Chord::new(key, mods);
+            self.note = trf(
+                "已选择 {key}，单击动作可更改绑定",
+                &[("key", &chord.label())],
+            );
+            self.selected_key = Some(chord);
+            self.reveal_key(collapse);
+        }
+    }
+
+    fn status_note(&self, conflicts: usize) -> String {
+        if conflicts == 0 {
+            self.note.clone()
+        } else {
+            trf(
+                "{note}（{count} 个按键冲突）",
+                &[("note", &self.note), ("count", &conflicts)],
+            )
+        }
+    }
+
+    fn show(&mut self, ctx: &egui::Context, m: &t::Metrics, collapse: &mut bool) -> Option<Answer> {
+        self.capture_key(ctx, *collapse);
+        // Freeze conflict membership before any rows or buttons can change
+        // assignments. The footer uses the same count but the latest note.
+        let conflicts = self.conflicts();
+        let mut in_conflict = vec![false; self.rows.len()];
+        for (_, rows) in &conflicts {
+            for &i in rows {
+                in_conflict[i] = true;
+            }
+        }
+        if self.only_conflicts && conflicts.is_empty() {
+            self.only_conflicts = false;
+        }
+        let note = self.status_note(conflicts.len());
+        let width = dialog_width(ctx, m, &note);
+        dlg::show(
+            ctx,
+            "sumi-keys",
+            tr("快捷键设置"),
+            vec2(width, 520.0),
+            true,
+            m,
+            |ui, c| {
+                let list = list_frame(ui, c, m, &note);
+                self.key_list(ui, list, m, &in_conflict);
+                controls(self, ui, c, list.max.y, m, collapse, conflicts.len());
+                dlg::ok_cancel(ui, c, m)
+            },
+        )
+    }
+
+    fn visible_rows(&self, in_conflict: &[bool]) -> Vec<(&'static str, Option<usize>)> {
+        let mut visible = Vec::new();
+        for (name, rows) in &self.sections {
+            let rows: Vec<usize> = rows
+                .iter()
+                .copied()
+                .filter(|&i| !self.only_conflicts || in_conflict[i])
+                .collect();
+            if rows.is_empty() {
+                continue;
+            }
+            visible.push((*name, None));
+            if !self.collapsed.contains(name) {
+                visible.extend(rows.into_iter().map(|i| (*name, Some(i))));
+            }
+        }
+        visible
+    }
+
+    fn key_list(
+        &mut self,
+        ui: &mut egui::Ui,
+        list: egui::Rect,
+        m: &t::Metrics,
+        in_conflict: &[bool],
+    ) {
+        let q = |v: f32| (v * m.scale).round();
+        let row_h = q(20.0);
+        let sb = r(
+            list.max.x - 2.0 - m.scroll_w,
+            list.min.y + 2.0,
+            m.scroll_w,
+            list.height() - 4.0,
+        );
+        // A collapse updates the draft immediately but cannot shift the
+        // remaining hit targets until the next frame.
+        let visible = self.visible_rows(in_conflict);
+        let total = visible.len() as f32 * row_h;
+        let page = list.height() - 4.0;
+        let max = (total - page).max(0.0);
+        if ui.rect_contains_pointer(list) {
+            self.scroll -= ui.input(|i| i.smooth_scroll_delta.y);
+        }
+        if let Some(v) = widgets::scroll_bar(
+            ui,
+            sb,
+            Id::unique("sumi-keys-sb"),
+            true,
+            total,
+            page,
+            self.scroll,
+        ) {
+            self.scroll = v;
+        }
+        self.scroll = self.scroll.clamp(0.0, max);
+        let inner = egui::Rect::from_min_max(
+            pos2(list.min.x + 2.0, list.min.y + 2.0),
+            pos2(sb.min.x - 1.0, list.max.y - 2.0),
+        );
+        let p = ui.painter().with_clip_rect(inner);
+        let key_x = inner.min.x + inner.width() * 0.62;
+        let defaults = Keymap::defaults();
+        let style = KeyRow {
+            painter: &p,
+            inner,
+            key_x,
+            m,
+            defaults: &defaults,
+        };
+        for (slot, (name, index)) in visible.into_iter().enumerate() {
+            let y = inner.min.y + slot as f32 * row_h - self.scroll;
+            if y + row_h < inner.min.y || y > inner.max.y {
+                continue;
+            }
+            let row = r(inner.min.x, y, inner.width(), row_h);
+            if let Some(i) = index {
+                self.binding_row(ui, row, i, in_conflict[i], &style);
+            } else {
+                self.section_row(ui, row, inner, name, &p, m);
+            }
+        }
+        px(
+            ui.painter(),
+            key_x - q(6.0),
+            inner.min.y,
+            1.0,
+            inner.height(),
+            t::SEPARATOR,
+        );
+    }
+
+    fn section_row(
+        &mut self,
+        ui: &egui::Ui,
+        row: egui::Rect,
+        inner: egui::Rect,
+        name: &'static str,
+        p: &egui::Painter,
+        m: &t::Metrics,
+    ) {
+        let q = |v: f32| (v * m.scale).round();
+        let collapsed = self.collapsed.contains(name);
+        let marker = if collapsed { "▸" } else { "▾" };
+        p.rect_filled(row, 0., Color32::from_gray(226));
+        paint::text_at(
+            p,
+            row.min.x + q(5.),
+            row.center().y,
+            &format!("{marker} {}", tr(name)),
+            m.font,
+            t::TEXT,
+        );
+        if ui
+            .interact(
+                row.intersect(inner),
+                Id::unique(("keys-section", name)),
+                Sense::click(),
+            )
+            .clicked()
+        {
+            if collapsed {
+                self.collapsed.remove(name);
+            } else {
+                self.collapsed.insert(name);
+                self.cancel_hidden_choice();
+            }
+        }
+    }
+
+    fn binding_row(
+        &mut self,
+        ui: &egui::Ui,
+        row: egui::Rect,
+        i: usize,
+        conflict: bool,
+        style: &KeyRow<'_>,
+    ) {
+        let KeyRow {
+            painter: p,
+            inner,
+            key_x,
+            m,
+            defaults,
+        } = *style;
+        let q = |v: f32| (v * m.scale).round();
+        let (id, label) = &self.rows[i];
+        let resp = ui.interact(
+            row.intersect(inner),
+            Id::unique(("sumi-keys-row", i)),
+            Sense::click(),
+        );
+        if resp.clicked() {
+            self.chosen = Some(i);
+            self.pending = None;
+            self.append = false;
+            self.note = trf("按下“{name}”的新快捷键（Esc 取消）", &[("name", &label)]);
+        }
+        if self.chosen == Some(i) {
+            paint::sai_box(p, row.shrink2(vec2(0.0, 0.5)), &paint::SELECTED);
+        } else if i % 2 == 1 {
+            p.rect_filled(row, 0.0, Color32::from_gray(0xf4));
+        }
+        paint::text_at(
+            p,
+            row.min.x + q(6.0),
+            row.center().y,
+            label,
+            m.font,
+            t::TEXT,
+        );
+        let keys = self.map.get(id);
+        let pending = self.pending.as_ref().filter(|p| p.row == i);
+        let text = if let Some(p) = pending {
+            trf("{key}（冲突）", &[("key", &p.chord.label())])
+        } else if self.chosen == Some(i) {
+            if self.append {
+                tr("（请按要追加的键）").to_string()
+            } else {
+                tr("（请按键）").to_string()
+            }
+        } else if conflict {
+            format!("⚠ {}", chord_list(keys))
+        } else {
+            chord_list(keys)
+        };
+        let changed = self.map.get(id) != defaults.get(id);
+        paint::text_at(
+            p,
+            key_x,
+            row.center().y,
+            &text,
+            m.font,
+            if pending.is_some() || (conflict && self.chosen != Some(i)) {
+                CONFLICT_RED
+            } else if changed {
+                Color32::from_rgb(0x40, 0x20, 0xc0)
+            } else {
+                t::TEXT
+            },
+        );
+    }
+}
+
+struct KeyRow<'a> {
+    painter: &'a egui::Painter,
+    inner: egui::Rect,
+    key_x: f32,
+    m: &'a t::Metrics,
+    defaults: &'a Keymap,
+}
+
+fn dialog_width(ctx: &egui::Context, m: &t::Metrics, note: &str) -> f32 {
+    // SAI's 560 px, wider when a longer language needs it for the
+    // buttons, the two switches with 替换, or the note (with a letter's
+    // room to the border); never wider than the screen
+    let tw = |t: &str| paint::text_width(ctx, t, m.font) / m.scale;
+    let bw = button_labels()
+        .iter()
+        .map(|t| tw(t) + 14.0)
+        .fold(92.0, f32::max);
+    let second_x = (10.0 + 16.0 + tw(tr("选择按键时折叠未分配的层级")) + 16.0).max(230.0);
+    [
+        4.0 * bw + 48.0,
+        second_x + 16.0 + tw(tr("只显示冲突")) + 14.0 + bw + 16.0,
+        tw(note) + 30.0,
+    ]
+    .into_iter()
+    .fold(560.0, f32::max)
+    .min(ctx.content_rect().width() / m.scale - 16.0)
+    .ceil()
+}
+
+fn list_frame(ui: &egui::Ui, c: egui::Rect, m: &t::Metrics, note: &str) -> egui::Rect {
+    let q = |v: f32| (v * m.scale).round();
+    // a note too long for a narrow window wraps (see `controls`);
+    // the key list gives up the room for its extra lines
+    let letter = paint::text_width(ui.ctx(), "n", m.font);
+    let one = paint::wrapped_size(ui.ctx(), "Ag", m.font, f32::INFINITY, 1).y;
+    let note_h = paint::wrapped_size(
+        ui.ctx(),
+        note,
+        m.font,
+        c.width() - q(10.0) - letter,
+        paint::WRAP_LINES,
+    )
+    .y;
+    let extra = (note_h - one).max(0.0).ceil();
+    let list = r(
+        c.min.x + q(8.0),
+        c.min.y + q(8.0),
+        c.width() - q(16.0),
+        c.height() - q(34.0) - q(84.0) - extra,
+    );
+    paint::sai_box(ui.painter(), list, &paint::SUNKEN);
+    list
 }
 
 /// The row buttons, the switches and the note under the key list. Kept out
@@ -651,19 +734,95 @@ fn controls(
     // still fit the dialog: at most a quarter of it each)
     let bw = paint::label_column(
         ui.ctx(),
-        &[
-            tr("追加按键"),
-            tr("清除"),
-            tr("恢复默认"),
-            tr("全部恢复默认"),
-        ],
+        &button_labels(),
         m.font,
         q(92.0),
         q(14.0),
         ((c.width() - q(40.0)) / 4.0).floor(),
     );
     let bh = q(21.0);
-    let bx = |k: f32| c.min.x + q(8.0) + k * (bw + q(8.0));
+    row_buttons(d, ui, m, c.min.x, by, bw, bh);
+    let sy = by + bh + q(6.0);
+    let (collapse_box, collapse_w) = widgets::check_box(
+        ui,
+        pos2(c.min.x + q(10.), sy),
+        tr("选择按键时折叠未分配的层级"),
+        *collapse,
+        true,
+        Id::unique("keys-collapse-unassigned"),
+        m,
+    );
+    if collapse_box.clicked() {
+        *collapse = !*collapse;
+        d.reveal_key(*collapse);
+    }
+    // at 230 px as measured, or after a longer first label
+    let second_x = (c.min.x + q(230.)).max(c.min.x + q(10.) + collapse_w + q(16.));
+    // a long label stops before 替换 (fitted there) instead of running into it
+    let replace_x = c.max.x - q(8.0) - bw;
+    let toggled = ui
+        .scope(|ui| {
+            let room = ui.clip_rect();
+            ui.set_clip_rect(egui::Rect::from_min_max(
+                room.min,
+                pos2(room.max.x.min(replace_x - q(6.0)), room.max.y),
+            ));
+            widgets::check_box(
+                ui,
+                pos2(second_x, sy),
+                tr("只显示冲突"),
+                d.only_conflicts,
+                conflicts > 0,
+                Id::unique("keys-only-conflicts"),
+                m,
+            )
+            .0
+            .clicked()
+        })
+        .inner;
+    if toggled {
+        d.toggle_only_conflicts();
+    }
+    if dlg::text_button(
+        ui,
+        r(c.max.x - q(8.0) - bw, sy - q(3.0), bw, bh),
+        tr("替换"),
+        d.pending.is_some(),
+        Id::unique("sumi-keys-replace"),
+        m,
+    ) {
+        d.confirm_pending();
+    }
+    let note = d.status_note(conflicts);
+    // a letter's room from the right border when the window is narrow
+    let letter = paint::text_width(ui.ctx(), "n", m.font);
+    paint::text_wrap(
+        ui.painter(),
+        c.min.x + q(10.0),
+        sy + bh + q(10.0),
+        c.width() - q(10.0) - letter,
+        &note,
+        m.font,
+        if d.pending.is_some() {
+            CONFLICT_RED
+        } else {
+            Color32::from_rgb(0x70, 0x90, 0x90)
+        },
+        paint::WRAP_LINES,
+    );
+}
+
+fn row_buttons(
+    d: &mut KeysDialog,
+    ui: &mut egui::Ui,
+    m: &t::Metrics,
+    left: f32,
+    by: f32,
+    bw: f32,
+    bh: f32,
+) {
+    let q = |v: f32| (v * m.scale).round();
+    let bx = |k: f32| left + q(8.0) + k * (bw + q(8.0));
     let on = d.chosen.is_some();
     if dlg::text_button(
         ui,
@@ -724,81 +883,6 @@ fn controls(
         d.append = false;
         d.note = tr("全部恢复为 SAI 的默认快捷键").into();
     }
-    let sy = by + bh + q(6.0);
-    let (collapse_box, collapse_w) = widgets::check_box(
-        ui,
-        pos2(c.min.x + q(10.), sy),
-        tr("选择按键时折叠未分配的层级"),
-        *collapse,
-        true,
-        Id::unique("keys-collapse-unassigned"),
-        m,
-    );
-    if collapse_box.clicked() {
-        *collapse = !*collapse;
-        d.reveal_key(*collapse);
-    }
-    // at 230 px as measured, or after a longer first label
-    let second_x = (c.min.x + q(230.)).max(c.min.x + q(10.) + collapse_w + q(16.));
-    // a long label stops before 替换 (fitted there) instead of running into it
-    let replace_x = c.max.x - q(8.0) - bw;
-    let toggled = ui
-        .scope(|ui| {
-            let room = ui.clip_rect();
-            ui.set_clip_rect(egui::Rect::from_min_max(
-                room.min,
-                pos2(room.max.x.min(replace_x - q(6.0)), room.max.y),
-            ));
-            widgets::check_box(
-                ui,
-                pos2(second_x, sy),
-                tr("只显示冲突"),
-                d.only_conflicts,
-                conflicts > 0,
-                Id::unique("keys-only-conflicts"),
-                m,
-            )
-            .0
-            .clicked()
-        })
-        .inner;
-    if toggled {
-        d.toggle_only_conflicts();
-    }
-    if dlg::text_button(
-        ui,
-        r(c.max.x - q(8.0) - bw, sy - q(3.0), bw, bh),
-        tr("替换"),
-        d.pending.is_some(),
-        Id::unique("sumi-keys-replace"),
-        m,
-    ) {
-        d.confirm_pending();
-    }
-    let note = if conflicts == 0 {
-        d.note.clone()
-    } else {
-        trf(
-            "{note}（{count} 个按键冲突）",
-            &[("note", &d.note), ("count", &conflicts)],
-        )
-    };
-    // a letter's room from the right border when the window is narrow
-    let letter = paint::text_width(ui.ctx(), "n", m.font);
-    paint::text_wrap(
-        ui.painter(),
-        c.min.x + q(10.0),
-        sy + bh + q(10.0),
-        c.width() - q(10.0) - letter,
-        &note,
-        m.font,
-        if d.pending.is_some() {
-            CONFLICT_RED
-        } else {
-            Color32::from_rgb(0x70, 0x90, 0x90)
-        },
-        paint::WRAP_LINES,
-    );
 }
 
 #[cfg(test)]
@@ -823,6 +907,19 @@ mod tests {
             pending: None,
             only_conflicts: false,
         }
+    }
+
+    #[test]
+    fn conflict_filter_skips_empty_sections_and_keeps_original_indices() {
+        let mut d = dialog(Keymap::defaults(), &[("a", None), ("b", None), ("c", None)]);
+        d.sections = vec![("first", vec![0]), ("other", vec![1, 2])];
+        d.only_conflicts = true;
+        assert_eq!(
+            d.visible_rows(&[false, false, true]),
+            [("other", None), ("other", Some(2))]
+        );
+        d.collapsed.insert("other");
+        assert_eq!(d.visible_rows(&[false, false, true]), [("other", None)]);
     }
 
     #[test]

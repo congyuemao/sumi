@@ -177,6 +177,7 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
                 "opened tab retains stroke",
             );
         }));
+        mcp_exchange_file_checks(s);
         mcp_window_checks(s);
         mcp_partial_redraw_checks(s);
         mcp_live_checks(s);
@@ -207,6 +208,55 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
             }
         }));
     }
+}
+
+/// A-07: a Photoshop file an AI client wrote or opened is not the document's
+/// own file. 保存 would write native bytes into it, and an export would make
+/// unsaved work look saved.
+#[cfg(windows)]
+fn mcp_exchange_file_checks(s: &mut Vec<Step>) {
+    fn psd() -> PathBuf {
+        PathBuf::from(std::env::var_os("SUMI_SELFTEST").unwrap()).join("mcp-exchange.psd")
+    }
+    s.push(Step::Context(|app, ctx| {
+        app.new_document(40, 40, false);
+        app.apply(sumi_core::command::Command::AddLayer {
+            name: None,
+            above: None,
+            parent: None,
+        });
+        launch_mcp_calls(app, vec![("save_file", serde_json::json!({"path": psd()}))]);
+        ctx.request_repaint();
+    }));
+    s.push(Step::McpWait);
+    s.push(Step::Context(|app, ctx| {
+        check(
+            "MCP Photoshop export leaves the work unsaved",
+            psd().is_file() && app.doc.file.is_none() && app.modified(),
+            format!("{:?}", app.doc.file),
+        );
+        launch_mcp_calls(app, vec![("open_file", serde_json::json!({"path": psd()}))]);
+        ctx.request_repaint();
+    }));
+    s.push(Step::McpWait);
+    s.push(Step::Context(|app, _| {
+        check(
+            "MCP opened Photoshop file is only a source",
+            app.doc.file.is_none()
+                && !app.modified()
+                && app.doc.doc_title.as_deref() == Some("mcp-exchange"),
+            format!("{:?} {:?}", app.doc.file, app.doc.doc_title),
+        );
+        let before = std::fs::read(psd()).unwrap_or_default();
+        check(
+            "native save refuses a Photoshop name",
+            !app.save_to(psd()) && std::fs::read(psd()).is_ok_and(|now| now == before),
+            &app.status,
+        );
+        for _ in 0..2 {
+            app.run_pending(crate::app::Pending::CloseDoc);
+        }
+    }));
 }
 
 /// Set once the selftest saw both clients connected; the clients wait for it.
@@ -574,7 +624,11 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
                     let pipe = sumi_mcp::attach::connect(namespace.as_deref())
                         .map_err(|e| e.to_string())?;
                     let client = ().serve(pipe).await.map_err(|e| e.to_string())?;
-                    let commands: Vec<_> = (0..300)
+                    // Many more than can be painted before the script has
+                    // pressed Escape: 300 took two seconds on a fast day, and
+                    // then there was nothing left to stop.
+                    const STROKES: u64 = 3000;
+                    let commands: Vec<_> = (0..STROKES)
                         .map(|i| {
                             serde_json::json!({
                                 "op":"stroke", "layer":layer,
@@ -598,7 +652,7 @@ pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
                         serde_json::from_str(&result.content[0].as_text().unwrap().text)
                             .map_err(|e| e.to_string())?;
                     let applied = body["applied"].as_u64().unwrap_or(0);
-                    if !(3..300).contains(&applied)
+                    if !(3..STROKES).contains(&applied)
                         || body["rolled_back"] != false
                         || !body["stopped"]
                             .as_str()

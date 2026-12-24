@@ -6,19 +6,17 @@ use serde_json::json;
 use sumi_core::{Command, io};
 
 use crate::args::{GetCanvasArgs, GetMaskArgs, GetSelectionArgs, PlaceImageArgs};
-use crate::files::absolute;
+use crate::files::read_image;
 use crate::response::{ToolResult, ok_json, tool_error};
 use crate::{SumiServer, view};
 
 impl SumiServer {
     pub(super) fn place_image_impl(&self, a: PlaceImageArgs) -> ToolResult {
         let bytes = match (&a.path, &a.png_base64) {
-            (Some(p), None) => {
-                match absolute(p).and_then(|p| std::fs::read(&p).map_err(|e| e.to_string())) {
-                    Ok(b) => b,
-                    Err(e) => return tool_error(format!("cannot read {p}: {e}")),
-                }
-            }
+            (Some(p), None) => match read_image(p) {
+                Ok(b) => b,
+                Err(e) => return tool_error(format!("cannot read {p}: {e}")),
+            },
             (None, Some(b)) => match base64::engine::general_purpose::STANDARD.decode(b) {
                 Ok(b) => b,
                 Err(e) => return tool_error(format!("png_base64 is not valid base64: {e}")),
@@ -110,7 +108,6 @@ impl SumiServer {
 
     pub(super) fn get_canvas_impl(&self, a: GetCanvasArgs) -> ToolResult {
         let max = a.max_size.unwrap_or(768).clamp(16, 2048);
-        self.saw_canvas();
         let ed = self.lock();
         let doc = ed.document();
         if a.region.is_some() || a.grid.is_some() || a.layers.is_some() {
@@ -133,6 +130,7 @@ impl SumiServer {
             {
                 Ok(v) => {
                     let data = base64::engine::general_purpose::STANDARD.encode(&v.png);
+                    self.saw_canvas();
                     Ok(CallToolResult::success(vec![
                         ContentBlock::text(
                             json!({
@@ -140,8 +138,10 @@ impl SumiServer {
                                 "region": v.region,
                                 "image": [v.size.0, v.size.1],
                                 "scale": v.scale,
+            "scale_x": v.scales[0],
+            "scale_y": v.scales[1],
                                 "grid": v.grid,
-                                "to_canvas": "canvas_x = region[0] + image_x / scale, canvas_y = region[1] + image_y / scale",
+                                "to_canvas": "canvas_x = region[0] + image_x / scale_x, canvas_y = region[1] + image_y / scale_y",
                             })
                             .to_string(),
                         ),
@@ -153,10 +153,13 @@ impl SumiServer {
         }
         match io::preview_png(doc, max) {
             Ok((png, w, h)) => {
+                self.saw_canvas();
                 let data = base64::engine::general_purpose::STANDARD.encode(png);
                 Ok(CallToolResult::success(vec![
                     ContentBlock::text(
-                        json!({ "canvas": [doc.width, doc.height], "image": [w, h], "scale": f64::from(w) / f64::from(doc.width) })
+                        json!({ "canvas": [doc.width, doc.height], "image": [w, h], "scale": view::long_scale((w, h), (doc.width, doc.height)),
+ "scale_x": f64::from(w) / f64::from(doc.width),
+ "scale_y": f64::from(h) / f64::from(doc.height) })
                             .to_string(),
                     ),
                     ContentBlock::image(data, "image/png"),

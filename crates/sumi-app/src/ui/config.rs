@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::theme::UiScale;
 use crate::i18n::{tr, trf};
+use crate::settings_file::{self, Repair, remap_index};
 
 #[path = "swatch.rs"]
 mod swatch;
@@ -474,93 +475,34 @@ impl Default for UiConfig {
 pub const RECENT_MAX: usize = 10;
 pub const MAX_REFERENCE_IMAGES: usize = 16;
 
-/// Decode independent list entries separately when an older or damaged entry
-/// prevents normal deserialization. Return original indices for catalog references.
-fn repair_list<T: serde::de::DeserializeOwned>(
-    json: &mut serde_json::Value,
-    field: &str,
-    log: bool,
-) -> Vec<usize> {
-    let mut removed = Vec::new();
-    if let Some(items) = json
-        .get_mut(field)
-        .and_then(serde_json::Value::as_array_mut)
-    {
-        let mut index = 0;
-        items.retain(|item| {
-            let ok = match T::deserialize(item) {
-                Ok(_) => true,
-                Err(error) => {
-                    if log {
-                        eprintln!("ui.json {field}[{index}]: {error}");
-                    }
-                    removed.push(index);
-                    false
-                }
-            };
-            index += 1;
-            ok
-        });
-    }
-    removed
+/// The largest window side taken from the file, in points: more than any
+/// desktop, and below the size of a texture the graphics card cannot make.
+const MAX_WINDOW_SIDE: f32 = 8192.0;
+/// The farthest window position taken from the file: desktops of several
+/// screens stay well inside it.
+const MAX_WINDOW_OFFSET: f32 = 100_000.0;
+
+/// Whether a window can be made at this place and size.
+fn window_fits(position: [f32; 2], size: [f32; 2]) -> bool {
+    position
+        .iter()
+        .all(|v| v.is_finite() && v.abs() <= MAX_WINDOW_OFFSET)
+        && size.iter().all(|v| (0.0..=MAX_WINDOW_SIDE).contains(v))
 }
 
 /// Repair children before deserializing the folder that contains them.
-fn repair_bookmarks(object: &mut serde_json::Value, field: &str, log: bool) -> bool {
-    let mut discarded = false;
+fn repair_bookmarks(repair: &mut Repair, object: &mut serde_json::Value, field: &str) {
     if let Some(items) = object
         .get_mut(field)
         .and_then(serde_json::Value::as_array_mut)
     {
         for item in items {
             if let Some(folder) = item.get_mut("Folder") {
-                discarded |= repair_bookmarks(folder, "children", log);
+                repair_bookmarks(repair, folder, "children");
             }
         }
     }
-    !repair_list::<FileBookmark>(object, field, log).is_empty() || discarded
-}
-
-fn repair_slots<T: serde::de::DeserializeOwned>(
-    object: &mut serde_json::Value,
-    field: &str,
-    fallback: serde_json::Value,
-    log: bool,
-) -> Vec<usize> {
-    let mut removed = Vec::new();
-    if let Some(items) = object
-        .get_mut(field)
-        .and_then(serde_json::Value::as_array_mut)
-    {
-        for (i, item) in items.iter_mut().enumerate() {
-            if let Err(error) = T::deserialize(&*item) {
-                if log {
-                    eprintln!("ui.json {field}[{i}]: {error}");
-                }
-                item.clone_from(&fallback);
-                removed.push(i);
-            }
-        }
-    }
-    removed
-}
-
-fn remap_index(value: &mut serde_json::Value, removed: &[usize], base: usize) {
-    if let Some(index) = value.as_u64().and_then(|n| usize::try_from(n).ok())
-        && let Some(old) = index.checked_sub(base)
-    {
-        let next = match removed.binary_search(&old) {
-            Ok(_) => 0,
-            Err(before) => index - before,
-        };
-        *value = next.into();
-    }
-}
-
-fn broken_path(path: &Path) -> PathBuf {
-    let mut backup = path.as_os_str().to_owned();
-    backup.push(".broken");
-    backup.into()
+    repair.list::<FileBookmark>(object, field);
 }
 
 impl UiConfig {
@@ -575,12 +517,16 @@ impl UiConfig {
         self.ver1_stroke_taper = true;
     }
 
-    fn decode(bytes: &[u8], log: bool) -> serde_json::Result<Self> {
-        Self::decode_with_bookmark_status(bytes, log).map(|(cfg, _)| cfg)
+    /// The settings in `bytes`, for the tests of single entries.
+    #[cfg(test)]
+    fn decode(bytes: &[u8]) -> serde_json::Result<Self> {
+        Self::decode_with(bytes, &mut Repair::new(None))
     }
 
-    fn decode_with_bookmark_status(bytes: &[u8], log: bool) -> serde_json::Result<(Self, bool)> {
-        let (mut cfg, discarded_bookmarks) = Self::decode_entries(bytes, log)?;
+    /// The settings in `bytes`; `repair` learns what had to be left out.
+    /// Fails only for text that is not a JSON object at all.
+    fn decode_with(bytes: &[u8], repair: &mut Repair) -> serde_json::Result<Self> {
+        let mut cfg = Self::decode_entries(settings_file::json_text(bytes), repair)?;
         if cfg.scratch_books.len() <= MAX_SCRATCH_BOOKS {
             let mut seen = std::collections::HashSet::new();
             let mut active = cfg.active_scratch_book;
@@ -588,9 +534,10 @@ impl UiConfig {
             cfg.scratch_books.retain_mut(|book| {
                 let keep = !book.name.trim().is_empty() && seen.insert(book.id);
                 if !keep {
-                    if log {
-                        eprintln!("ui.json scratch_books[{original}]: 空名称或重复编号"); // i18n: keep
-                    }
+                    repair.note(
+                        format_args!("scratch_books[{original}]"),
+                        &"空名称或重复编号", // i18n: keep
+                    );
                     if original == cfg.active_scratch_book {
                         active = 0;
                     } else if original < cfg.active_scratch_book {
@@ -612,41 +559,53 @@ impl UiConfig {
             if set.group > cfg.swatch_groups.len() {
                 set.group = 0;
             }
+            let name_of_set = &set.name;
             set.names.retain(|i, name| {
                 let valid = set.cells.get(*i).is_some_and(Option::is_some)
                     && name.encode_utf16().count() <= 50;
-                if !valid && log {
-                    eprintln!(
-                        "ui.json swatch_sets {:?} names[{i}]: 无效槽位或名称", // i18n: keep
-                        set.name
+                if !valid {
+                    repair.note(
+                        format_args!("swatch_sets {name_of_set:?} names[{i}]"),
+                        &"无效槽位或名称", // i18n: keep
                     );
                 }
                 valid
             });
         }
-        Ok((cfg, discarded_bookmarks))
+        cfg.canvas_presets.retain(|preset| {
+            let valid = preset.valid();
+            if !valid {
+                repair.note(
+                    format_args!("canvas_presets {:?}", preset.name),
+                    &"无效尺寸预设", // i18n: keep
+                );
+            }
+            valid
+        });
+        cfg.bring_into_range();
+        Ok(cfg)
     }
 
-    fn decode_entries(bytes: &[u8], log: bool) -> serde_json::Result<(Self, bool)> {
+    fn decode_entries(bytes: &[u8], repair: &mut Repair) -> serde_json::Result<Self> {
         if let Ok(cfg) = serde_json::from_slice(bytes) {
-            return Ok((cfg, false));
+            return Ok(cfg);
         }
         // serde_json reports some wrong-typed entries (e.g. `false` where an
         // enum is expected) as syntax errors. Any well-formed JSON object
         // goes through the per-entry repair below; only malformed JSON fails.
         let mut json: serde_json::Value = serde_json::from_slice(bytes)?;
         if !json.is_object() {
-            return serde_json::from_value(json).map(|cfg| (cfg, false));
+            return serde_json::from_value(json);
         }
-        repair_list::<CanvasPreset>(&mut json, "canvas_presets", log);
-        let discarded_bookmarks = repair_bookmarks(&mut json, "file_bookmarks", log);
+        repair.list::<CanvasPreset>(&mut json, "canvas_presets");
+        repair_bookmarks(repair, &mut json, "file_bookmarks");
         if let Some(sets) = json
             .get_mut("swatch_sets")
             .and_then(serde_json::Value::as_array_mut)
         {
             for set in sets {
                 let discarded =
-                    repair_slots::<Option<[u8; 3]>>(set, "cells", serde_json::Value::Null, log);
+                    repair.slots::<Option<[u8; 3]>>(set, "cells", &serde_json::Value::Null);
                 if let Some(names) = set
                     .get_mut("names")
                     .and_then(serde_json::Value::as_object_mut)
@@ -661,11 +620,11 @@ impl UiConfig {
             ("scratch_groups", "scratch_books", "active_scratch_book"),
             ("swatch_groups", "swatch_sets", "active_swatch_set"),
         ] {
-            let removed = repair_list::<String>(&mut json, groups, log);
+            let removed = repair.list::<String>(&mut json, groups);
             let discarded = if entries == "scratch_books" {
-                repair_list::<ScratchBook>(&mut json, entries, log)
+                repair.list::<ScratchBook>(&mut json, entries)
             } else {
-                repair_list::<SwatchSet>(&mut json, entries, log)
+                repair.list::<SwatchSet>(&mut json, entries)
             };
             if let Some(rows) = json
                 .get_mut(entries)
@@ -685,21 +644,105 @@ impl UiConfig {
             }
         }
         for key in ["recent", "sai_assets"] {
-            repair_list::<PathBuf>(&mut json, key, log);
+            repair.list::<PathBuf>(&mut json, key);
         }
-        repair_list::<ReferenceImageConfig>(&mut json, "reference_images", log);
-        repair_list::<[u8; 3]>(&mut json, "color_history", log);
-        repair_list::<[[u8; 3]; 2]>(&mut json, "mid_bars", log);
+        repair.list::<ReferenceImageConfig>(&mut json, "reference_images");
+        repair.list::<[u8; 3]>(&mut json, "color_history");
+        repair.list::<[[u8; 3]; 2]>(&mut json, "mid_bars");
         // These arrays are indexed by panel or palette position. Preserve holes.
-        repair_slots::<Option<[u8; 3]>>(&mut json, "swatches", serde_json::Value::Null, log);
-        repair_slots::<bool>(&mut json, "detached", false.into(), log);
-        repair_slots::<[f32; 4]>(
+        repair.slots::<Option<[u8; 3]>>(&mut json, "swatches", &serde_json::Value::Null);
+        repair.slots::<bool>(&mut json, "detached", &false.into());
+        repair.slots::<[f32; 4]>(
             &mut json,
             "float_rects",
-            serde_json::json!([0.0, 0.0, 0.0, 0.0]),
-            log,
+            &serde_json::json!([0.0, 0.0, 0.0, 0.0]),
         );
-        serde_json::from_value(json).map(|cfg| (cfg, discarded_bookmarks))
+        // Whatever is still wrong costs its own setting only.
+        repair.fields::<Self>(&mut json);
+        serde_json::from_value(json)
+    }
+
+    /// Numbers a window or panel can be made with. A number beyond `f32`
+    /// arrives here as infinity, and infinity would be saved as `null`.
+    /// Where a setting is used it is limited again to what fits at that
+    /// moment; these bounds only keep the stored values sane.
+    fn bring_into_range(&mut self) {
+        let default = Self::default();
+        for (value, range, fallback) in [
+            (
+                &mut self.viewer_tree_width,
+                0.0..=MAX_WINDOW_SIDE,
+                default.viewer_tree_width,
+            ),
+            (
+                &mut self.navigator_max_width,
+                0.0..=MAX_WINDOW_SIDE,
+                default.navigator_max_width,
+            ),
+            (
+                &mut self.navigator_max_height,
+                0.0..=MAX_WINDOW_SIDE,
+                default.navigator_max_height,
+            ),
+            (&mut self.fit_margin, 0.0..=1000.0, default.fit_margin),
+            (
+                &mut self.scratchpad_size,
+                1.0..=100.0,
+                default.scratchpad_size,
+            ),
+            (
+                &mut self.nav_layer_width,
+                0.0..=MAX_WINDOW_SIDE,
+                default.nav_layer_width,
+            ),
+            (
+                &mut self.color_tool_width,
+                0.0..=MAX_WINDOW_SIDE,
+                default.color_tool_width,
+            ),
+            (
+                &mut self.navigator_height,
+                0.0..=MAX_WINDOW_SIDE,
+                default.navigator_height,
+            ),
+            (&mut self.swatch_height, 0.0..=512.0, default.swatch_height),
+            (
+                &mut self.scratchpad_height,
+                0.0..=512.0,
+                default.scratchpad_height,
+            ),
+            (
+                &mut self.tool_grid_height,
+                0.0..=MAX_WINDOW_SIDE,
+                default.tool_grid_height,
+            ),
+            (
+                &mut self.size_list_height,
+                0.0..=MAX_WINDOW_SIDE,
+                default.size_list_height,
+            ),
+            (&mut self.min_pressure, 0.0..=0.5, default.min_pressure),
+        ] {
+            if !range.contains(value) {
+                *value = fallback;
+            }
+        }
+        for rect in &mut self.float_rects {
+            let [x, y, w, h] = *rect;
+            if !window_fits([x, y], [w, h]) {
+                *rect = [0.0; 4]; // not placed yet
+            }
+        }
+        for image in &mut self.reference_images {
+            let default = ReferenceImageConfig::default();
+            if !window_fits([0.0; 2], image.size) {
+                image.size = default.size;
+            }
+            image.position = image.position.filter(|p| window_fits(*p, [0.0; 2]));
+            if !(image.zoom.is_finite() && image.offset.iter().all(|v| v.is_finite())) {
+                (image.zoom, image.offset, image.fit) = (default.zoom, default.offset, true);
+            }
+        }
     }
 
     fn within_limits(&self) -> bool {
@@ -755,29 +798,35 @@ impl UiConfig {
         path: &Path,
         choose_language: impl FnOnce(crate::i18n::LanguageSetting) -> crate::i18n::Lang,
     ) -> UiConfig {
-        let bytes = sumi_core::io::read_small_file(path).ok();
+        // An unreadable file starts with the defaults; `read` has noted that
+        // it must be copied before anything is saved over it.
+        let bytes = settings_file::read(path).unwrap_or_default();
         let decode = |log| {
-            bytes
-                .as_deref()
-                .and_then(|b| Self::decode(b, log).ok())
-                .filter(Self::within_limits)
-                .unwrap_or_default()
+            let mut repair = Repair::new(log);
+            let Some(bytes) = &bytes else {
+                return (Self::default(), false);
+            };
+            match Self::decode_with(bytes, &mut repair) {
+                Ok(config) if config.within_limits() => (config, repair.dropped),
+                // `save` refuses to touch a file over the limits.
+                Ok(_) => (Self::default(), true),
+                Err(error) => {
+                    repair.note(format_args!("(whole file)"), &error);
+                    (Self::default(), true)
+                }
+            }
         };
-        let mut config = decode(true);
+        let (mut config, incomplete) = decode(Some("ui.json"));
+        if incomplete {
+            settings_file::mark_partly_read(path);
+        }
         let language = choose_language(config.language);
         if language != crate::i18n::lang() {
             crate::i18n::set_lang(language);
             // Serde fills missing fields from Default. Recreate those names
             // in the startup language while preserving every name in the file.
-            config = decode(false);
+            (config, _) = decode(None);
         }
-        config.canvas_presets.retain(|preset| {
-            if preset.valid() {
-                return true;
-            }
-            eprintln!("ui.json canvas_presets: 无效尺寸预设 {:?}", preset.name); // i18n: keep
-            false
-        });
         if config.swatch_sets.is_empty() {
             config
                 .swatch_sets
@@ -792,25 +841,25 @@ impl UiConfig {
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        // The next start would refuse such a file as a whole, use the
+        // defaults and never save again: keep the last good one instead.
+        let over_limits = || std::io::Error::other(tr("设置集合超过数量限制，未覆盖原文件"));
+        if !self.within_limits() {
+            return Err(over_limits());
+        }
         // Startup defaults must not replace a file rejected for its limits.
         if path.exists() {
             let bytes = sumi_core::io::read_small_file(path).map_err(|_| {
                 std::io::Error::other(tr("设置文件无法读取或超过 16 MiB，未覆盖原文件"))
             })?;
-            match Self::decode_with_bookmark_status(&bytes, false) {
-                Ok((c, _)) if !c.within_limits() => {
-                    return Err(std::io::Error::other(tr(
-                        "设置集合超过数量限制，未覆盖原文件",
-                    )));
-                }
-                Ok((_, true)) | Err(_) => {
-                    std::fs::copy(path, broken_path(path))?;
-                }
-                Ok(_) => {}
+            // Judge the file as it is now, not as it was at the start: it may
+            // have been edited, or never been loaded by this process.
+            let mut repair = Repair::new(None);
+            match Self::decode_with(&bytes, &mut repair) {
+                Ok(c) if !c.within_limits() => return Err(over_limits()),
+                Ok(_) if !repair.dropped => {}
+                _ => settings_file::mark_partly_read(path),
             }
-        }
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
         }
         let mut json = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
         // Large named palettes must still fit the same bound used at startup.
@@ -820,9 +869,7 @@ impl UiConfig {
                 return Err(std::io::Error::other(tr("设置超过 16 MiB，未覆盖原文件")));
             }
         }
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, json)?;
-        std::fs::rename(&tmp, path)
+        settings_file::replace(path, &json)
     }
 
     /// Put `file` at the top of the recent list.
@@ -896,7 +943,7 @@ mod tests {
 
     #[test]
     fn damaged_catalog_entries_keep_selection_and_settings() {
-        let cfg = UiConfig::decode(br#"{"scratch_books":[false,{"id":9,"name":"B","group":2}],"scratch_groups":[false,"G"],"active_scratch_book":1,"reference_images":[false,{"zoom":2.0}],"swatch_sets":[false,{"name":"A","size":"Large","cells":[]}],"canvas_presets":[false,{"name":"P","width":4,"height":4,"dpi":72}]}"#, false).unwrap();
+        let cfg = UiConfig::decode(br#"{"scratch_books":[false,{"id":9,"name":"B","group":2}],"scratch_groups":[false,"G"],"active_scratch_book":1,"reference_images":[false,{"zoom":2.0}],"swatch_sets":[false,{"name":"A","size":"Large","cells":[]}],"canvas_presets":[false,{"name":"P","width":4,"height":4,"dpi":72}]}"#).unwrap();
         assert!(cfg.within_limits());
         assert_eq!(
             (
@@ -913,7 +960,7 @@ mod tests {
 
     #[test]
     fn damaged_palette_cell_preserves_neighbor_and_name() {
-        let cfg = UiConfig::decode(br#"{"swatch_sets":[{"name":"S","size":"Large","cells":[false,[10,20,30]],"names":{"0":"bad","1":"good"}}],"scratch_books":[{"id":1,"name":""},{"id":7,"name":"B"}],"active_scratch_book":1,"show_navigator":false}"#,false).unwrap();
+        let cfg = UiConfig::decode(br#"{"swatch_sets":[{"name":"S","size":"Large","cells":[false,[10,20,30]],"names":{"0":"bad","1":"good"}}],"scratch_books":[{"id":1,"name":""},{"id":7,"name":"B"}],"active_scratch_book":1,"show_navigator":false}"#).unwrap();
         let set = &cfg.swatch_sets[0];
         assert_eq!(set.cells, [None, Some([10, 20, 30])]);
         assert_eq!(set.names.len(), 1);
@@ -925,7 +972,7 @@ mod tests {
     #[test]
     fn broken_config_is_backed_up_before_first_save() {
         let path = std::env::temp_dir().join(format!("sumi-ui-broken-{}.json", std::process::id()));
-        let backup = broken_path(&path);
+        let backup = settings_file::broken_path(&path);
         std::fs::write(&path, b"{broken").unwrap();
         std::fs::write(&backup, b"previous").unwrap();
         let cfg = UiConfig::load(&path);
@@ -1031,7 +1078,7 @@ mod tests {
         );
         cfg.save(&path).unwrap();
         cfg.save(&path).unwrap();
-        let backup = broken_path(&path);
+        let backup = settings_file::broken_path(&path);
         assert_eq!(std::fs::read(&backup).unwrap(), bytes);
         assert_eq!(UiConfig::load(&path).file_bookmarks, cfg.file_bookmarks);
         std::fs::remove_file(path).unwrap();
@@ -1044,7 +1091,7 @@ mod tests {
             {"Link":{"name":"keep","target":"draft.sai2"}},
             {"Link":{"name":"damaged"}}
         ]}}]}"#;
-        let decoded = UiConfig::decode(bytes, false).unwrap();
+        let decoded = UiConfig::decode(bytes).unwrap();
         assert_eq!(
             decoded.file_bookmarks,
             [FileBookmark::Folder {
@@ -1055,5 +1102,194 @@ mod tests {
                 }],
             }]
         );
+    }
+
+    /// A fresh folder for one test, and the settings file in it.
+    fn fault_dir(name: &str) -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("sumi-ui-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ui.json");
+        (dir, path)
+    }
+
+    fn broken_copy(dir: &Path) -> Option<Vec<u8>> {
+        std::fs::read(dir.join("ui.json.broken")).ok()
+    }
+
+    /// FA-01: one value this version does not know (a newer sumi's enum, a
+    /// hand edit) used to reset every setting.
+    #[test]
+    fn an_unknown_value_costs_only_its_own_setting() {
+        let (dir, path) = fault_dir("unknown-value");
+        let bytes = br#"{"rendering":"Holographic","scale":7,"history_steps":-3,
+            "move_distance":900,"fit_margin":"wide","language":["xx"],"canvas_presets":5,
+            "show_navigator":false,"mcp_enabled":true,"recent":["C:/a.sai2"]}"#;
+        std::fs::write(&path, bytes).unwrap();
+        let cfg = UiConfig::load(&path);
+        assert!(!cfg.show_navigator && cfg.mcp_enabled);
+        assert_eq!(cfg.recent, [PathBuf::from("C:/a.sai2")]);
+        assert_eq!(cfg.rendering, Rendering::default());
+        assert_eq!(cfg.move_distance, 16);
+        cfg.save(&path).unwrap();
+        assert_eq!(broken_copy(&dir).as_deref(), Some(&bytes[..]));
+        assert_eq!(UiConfig::load(&path), cfg);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// FA-02: entries dropped from any list, not only from the bookmarks,
+    /// are kept in a copy.
+    #[test]
+    fn dropped_list_entries_are_kept_in_a_copy() {
+        for (i, field) in [
+            r#""recent":["C:/a.sai2",7]"#,
+            r#""swatch_sets":[{"name":"A","size":"Huge","cells":[[1,2,3]]}]"#,
+            r#""reference_images":[{"zoom":"big"}]"#,
+            r#""canvas_presets":[{"name":"","width":1,"height":1,"dpi":72}]"#,
+            r#""scratch_books":[{"id":3,"name":"A"},{"id":3,"name":"B"}]"#,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (dir, path) = fault_dir(&format!("dropped-{i}"));
+            let bytes = format!("{{{field}}}");
+            std::fs::write(&path, &bytes).unwrap();
+            UiConfig::load(&path).save(&path).unwrap();
+            assert_eq!(broken_copy(&dir), Some(bytes.into_bytes()), "{field}");
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// FA-03: a file that was locked while sumi started is intact when the
+    /// defaults are saved, and used to be replaced by them.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_locked_at_start_is_copied_before_the_defaults_replace_it() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (dir, path) = fault_dir("locked");
+        let bytes = br#"{"show_navigator":false,"recent":["C:/a.sai2"]}"#;
+        std::fs::write(&path, bytes).unwrap();
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        let cfg = UiConfig::load(&path);
+        assert!(cfg.show_navigator, "nothing could be read");
+        drop(lock);
+        cfg.save(&path).unwrap();
+        assert_eq!(broken_copy(&dir).as_deref(), Some(&bytes[..]));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_not_damage() {
+        let (dir, path) = fault_dir("bom");
+        std::fs::write(&path, b"\xEF\xBB\xBF{\"show_navigator\":false}").unwrap();
+        let cfg = UiConfig::load(&path);
+        assert!(!cfg.show_navigator);
+        cfg.save(&path).unwrap();
+        assert_eq!(broken_copy(&dir), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// FA-04: numbers beyond f32 became infinite, were saved as `null`, and
+    /// the next start then lost every setting; window sizes went to the
+    /// window system as they were.
+    #[test]
+    fn enormous_numbers_are_brought_back_into_range() {
+        let (dir, path) = fault_dir("numbers");
+        std::fs::write(
+            &path,
+            br#"{"nav_layer_width":1e300,"navigator_height":-1e300,"fit_margin":1e300,
+            "min_pressure":-1e300,"viewer_tree_width":1e300,"scratchpad_size":1e39,
+            "float_rects":[[0,0,1e30,1e30],[1e300,5,200,300],[-50,20,300,400],[5,5,-9,-9]],
+            "reference_images":[{"path":"a.png","size":[1e30,300],"position":[1e30,0]}],
+            "show_layers":false}"#,
+        )
+        .unwrap();
+        let cfg = UiConfig::load(&path);
+        assert!(!cfg.show_layers);
+        for v in [
+            cfg.nav_layer_width,
+            cfg.navigator_height,
+            cfg.fit_margin,
+            cfg.min_pressure,
+            cfg.viewer_tree_width,
+            cfg.scratchpad_size,
+        ] {
+            assert!((0.0..=10_000.0).contains(&v), "{v}");
+        }
+        assert_eq!(cfg.float_rects[0], [0.0; 4]);
+        assert_eq!(cfg.float_rects[1], [0.0; 4]);
+        assert_eq!(cfg.float_rects[2], [-50., 20., 300., 400.]);
+        assert_eq!(cfg.float_rects[3], [0.0; 4]);
+        assert_eq!(cfg.reference_images[0].size, [480., 360.]);
+        assert_eq!(cfg.reference_images[0].position, None);
+        cfg.save(&path).unwrap();
+        assert_eq!(UiConfig::load(&path), cfg);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// FA-05: settings the next start would refuse must not reach the file:
+    /// it would start with the defaults and could never save again.
+    #[test]
+    fn settings_over_the_limits_are_not_written() {
+        let (dir, path) = fault_dir("over-limit");
+        UiConfig::default().save(&path).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let cfg = UiConfig {
+            swatch_groups: vec!["g".into(); 257],
+            ..Default::default()
+        };
+        assert!(cfg.save(&path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Whatever stands in the file, loading returns settings that can be
+    /// saved and read back.
+    #[test]
+    fn any_damage_leaves_usable_settings() {
+        let full = serde_json::to_vec(&UiConfig::default()).unwrap();
+        let (dir, path) = fault_dir("any");
+        let mut cases: Vec<Vec<u8>> = [
+            &b""[..],
+            b"null",
+            b"[]",
+            b"7",
+            b"{",
+            b"{}{}",
+            b"\xFF\xFE{\0}\0",
+            b"{\"recent\":[\"\xC3\x28\"]}",
+            b"\0\0\0\0\0\0\0\0",
+        ]
+        .map(<[u8]>::to_vec)
+        .into();
+        cases.extend((0..full.len()).step_by(97).map(|n| full[..n].to_vec()));
+        // every setting in turn as each kind of wrong value
+        let fields: Vec<String> = serde_json::from_slice::<serde_json::Value>(&full)
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        for field in &fields {
+            for wrong in [
+                "null", "true", "-1", "1e300", "\"?\"", "[]", "[[null]]", "{}",
+            ] {
+                cases.push(format!("{{\"{field}\":{wrong}}}").into_bytes());
+            }
+        }
+        for bytes in cases {
+            std::fs::write(&path, &bytes).unwrap();
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let cfg = UiConfig::load(&path);
+            assert!(cfg.within_limits(), "{text}");
+            assert!(cfg.save(&path).is_ok(), "{text}");
+            assert_eq!(UiConfig::load(&path), cfg, "{text}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

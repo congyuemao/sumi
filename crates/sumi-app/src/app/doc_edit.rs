@@ -68,7 +68,9 @@ impl DocState {
     }
 
     /// Note a change in the journal. A write error stops the journal and
-    /// returns the warning for the status bar.
+    /// returns the warning for the status bar. An undo to before the
+    /// recording began is the session's business: it keeps such entries back
+    /// until a checkpoint holds their result (`Session::checkpoint_due`).
     pub(super) fn journal(&mut self, e: Entry) -> Option<String> {
         if !self.session_record {
             return None;
@@ -76,16 +78,17 @@ impl DocState {
         let s = self.session.as_mut()?;
         let err = s.record(&e).err()?;
         self.session = None;
-        Some(crate::i18n::trf(
+        let warning = crate::i18n::trf(
             "⚠ 写入恢复记录失败：{error}",
             &[("error", &crate::i18n::error_text(&err))],
-        ))
+        );
+        self.record_problem = Some(warning.clone());
+        Some(warning)
     }
 
     /// Wait for the undo history on disk, then close the recovery session
     /// (deleting it when it was not recording). Returns a spill error.
     pub(super) fn close_session(&mut self) -> Option<String> {
-        self.editor.wait_for_spill();
         let spill = self.editor.take_spill_warning();
         if let Some(s) = self.session.take() {
             let dir = s.dir().to_path_buf();

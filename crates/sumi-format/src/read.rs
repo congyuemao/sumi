@@ -235,7 +235,34 @@ fn read_directory(file: &mut (impl Read + Seek)) -> Result<Sai2Info> {
     Ok(info)
 }
 
-fn read_raw(file: &mut (impl Read + Seek), e: &Entry) -> Result<RawBlock> {
+/// Bytes that may be kept as raw blocks. Table entries may share an offset,
+/// and layers with a repeated id each keep that id's blocks, so without a
+/// limit a small file could ask for the same bytes 100000 times over.
+/// Blocks that do not overlap add up to at most the file itself; the spare
+/// amount pays for the bookkeeping of every entry a table can have and for
+/// the few copies a repaired id needs. Only forged files run out.
+struct KeptBudget(u64);
+
+impl KeptBudget {
+    const SPARE: u64 = 64 << 20;
+    /// Roughly what one [`RawBlock`] costs besides its data.
+    const PER_BLOCK: u64 = 64;
+
+    fn for_file(length: u64) -> Self {
+        Self(length.saturating_add(Self::SPARE))
+    }
+
+    fn charge(&mut self, len: usize) -> Result<()> {
+        self.0 = self
+            .0
+            .checked_sub(len as u64 + Self::PER_BLOCK)
+            .ok_or_else(|| crate::bad("its table refers to the same data too many times"))?;
+        Ok(())
+    }
+}
+
+fn read_raw(file: &mut (impl Read + Seek), e: &Entry, budget: &mut KeptBudget) -> Result<RawBlock> {
+    budget.charge(e.len)?;
     file.seek(SeekFrom::Start(e.offset as u64))?;
     let mut data = Vec::new();
     file.take(e.len as u64).read_to_end(&mut data)?;
@@ -317,6 +344,16 @@ type Preloaded = (usize, Vec<u8>, Option<Entry>, Option<Entry>);
 /// from the file instead of being read into memory first (huge canvases).
 const PRELOAD_LIMIT: usize = 256 << 20;
 
+/// Turns a panic in a decoder into an error about the layer: a broken file
+/// must not take the program down. It has to be caught here, inside the
+/// worker: `thread::scope` panics in turn when a worker it joins has panicked,
+/// so looking at the results afterwards would be too late.
+fn contain_panic<T>(name: &str, decode: impl FnOnce() -> Result<T>) -> Result<T> {
+    // Everything a decoder changes is dropped with its result.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(decode))
+        .unwrap_or_else(|_| Err(crate::bad(format!("layer \"{name}\" could not be decoded"))))
+}
+
 /// Every layer's [`decode_layer_from`] result, in file order. The blocks of
 /// several layers are read into memory (up to [`PRELOAD_LIMIT`] at a time)
 /// and decoded on several threads; the result is the same as decoding the
@@ -329,38 +366,24 @@ fn decode_layers(info: &Sai2Info, file: &mut (impl Read + Seek)) -> Vec<Result<D
         let next = std::sync::atomic::AtomicUsize::new(0);
         let slots: Vec<std::sync::Mutex<Option<Result<Decoded>>>> =
             batch.iter().map(|_| std::sync::Mutex::new(None)).collect();
-        std::thread::scope(|scope| {
-            for _ in 0..crate::threads().min(batch.len()) {
-                scope.spawn(|| {
-                    loop {
-                        let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let Some((index, bytes, mpix, lpix)) = batch.get(k) else {
-                            break;
-                        };
-                        let mut cursor = std::io::Cursor::new(bytes.as_slice());
-                        let r = decode_layer_from(
-                            info,
-                            &mut cursor,
-                            &info.layers[*index],
-                            mpix.as_ref(),
-                            lpix.as_ref(),
-                        );
-                        if let Ok(mut slot) = slots[k].lock() {
-                            *slot = Some(r);
-                        }
-                    }
+        crate::share_work(crate::threads().min(batch.len()), || {
+            loop {
+                let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((index, bytes, mpix, lpix)) = batch.get(k) else {
+                    break;
+                };
+                let mut cursor = std::io::Cursor::new(bytes.as_slice());
+                let li = &info.layers[*index];
+                let r = contain_panic(&li.name, || {
+                    decode_layer_from(info, &mut cursor, li, mpix.as_ref(), lpix.as_ref())
                 });
+                if let Ok(mut slot) = slots[k].lock() {
+                    *slot = Some(r);
+                }
             }
         });
         for ((index, ..), slot) in batch.drain(..).zip(slots) {
-            results[index] = Some(match slot.into_inner() {
-                Ok(Some(r)) => r,
-                // a decoder thread panicked: a broken file, never a crash
-                _ => Err(crate::bad(format!(
-                    "layer \"{}\" could not be decoded",
-                    info.layers[index].name
-                ))),
-            });
+            results[index] = slot.into_inner().ok().flatten();
         }
     };
     for (index, li) in info.layers.iter().enumerate() {
@@ -369,7 +392,9 @@ fn decode_layers(info: &Sai2Info, file: &mut (impl Read + Seek)) -> Vec<Result<D
             .map_or(0, |e| e.len)
             .saturating_add(lpix.map_or(0, |e| e.len));
         if size > PRELOAD_LIMIT {
-            results[index] = Some(decode_layer_from(info, file, li, mpix, lpix));
+            results[index] = Some(contain_panic(&li.name, || {
+                decode_layer_from(info, file, li, mpix, lpix)
+            }));
             continue;
         }
         // The blocks one after another in memory, with offsets to match.
@@ -406,6 +431,9 @@ fn decode_layers(info: &Sai2Info, file: &mut (impl Read + Seek)) -> Vec<Result<D
         .collect()
 }
 
+#[cfg(test)]
+pub(crate) const PANIC_LAYER: &str = "injected decoder panic";
+
 /// Decode a layer's pixels (raster layers) and mask (any layer) from the
 /// file (`mpix` and `lpix` are its blocks there). Blocks are kept when they lie in the canvas's 32 px block grid;
 /// that is all a sumi canvas shows and all that is written back.
@@ -416,6 +444,9 @@ fn decode_layer_from(
     mpix: Option<&Entry>,
     lpix: Option<&Entry>,
 ) -> Result<Decoded> {
+    // No input is known to make a decoder panic; the test needs one that does.
+    #[cfg(test)]
+    assert!(li.name != PANIC_LAYER, "injected: decoder bug");
     let mut d = Decoded::default();
     let grid = (
         info.width.div_ceil(BLOCK as u32) as i32,
@@ -576,6 +607,7 @@ struct Builder<'a, R> {
     mask_blocks: HashMap<u32, Vec<RawBlock>>,
     /// Each layer's decoded pixels and mask, taken as the tree is built.
     decoded: Vec<Option<Result<Decoded>>>,
+    kept: KeptBudget,
     warnings: Vec<String>,
 }
 
@@ -646,7 +678,7 @@ impl<R: Read + Seek> Builder<'_, R> {
                     !KNOWN_TAGS.contains(&&e.tag) || vector && matches!(&e.tag, b"lpix" | b"mpix")
                 })
                 .filter(|e| !CACHE_TAGS.contains(&&e.tag))
-                .map(|e| read_raw(self.file, e))
+                .map(|e| read_raw(self.file, e, &mut self.kept))
                 .collect::<Result<_>>()?;
             // 钢笔图层 / 形状图层: sumi reads the objects and draws them
             let lw_kind = match li.kind.as_str() {
@@ -867,6 +899,7 @@ pub(crate) fn load(mut file: impl Read + Seek) -> Result<Loaded> {
     doc.file_extra.mask_ids = mask_ids.clone().filter(|id| !owners.contains(id)).collect();
     let mask_owners: HashSet<_> = doc.file_extra.mask_ids.iter().copied().collect();
     let mut mask_blocks = HashMap::<u32, Vec<RawBlock>>::new();
+    let mut kept = KeptBudget::for_file(file.seek(SeekFrom::End(0))?);
     for e in &info.entries {
         if mask_owners.contains(&e.id)
             && !KNOWN_TAGS.contains(&&e.tag)
@@ -875,7 +908,7 @@ pub(crate) fn load(mut file: impl Read + Seek) -> Result<Loaded> {
             mask_blocks
                 .entry(e.id)
                 .or_default()
-                .push(read_raw(&mut file, e)?);
+                .push(read_raw(&mut file, e, &mut kept)?);
         }
     }
     let decoded = decode_layers(&info, &mut file)
@@ -885,6 +918,7 @@ pub(crate) fn load(mut file: impl Read + Seek) -> Result<Loaded> {
     let mut b = Builder {
         decoded,
         mask_blocks,
+        kept,
         info: &info,
         file: &mut file,
         ids: crate::ids::layer_ids(&raw_ids, independent_ids),
@@ -918,13 +952,21 @@ pub(crate) fn load(mut file: impl Read + Seek) -> Result<Loaded> {
     for e in &info.entries {
         if !owners.contains(&e.id) && !KNOWN_TAGS.contains(&&e.tag) && !CACHE_TAGS.contains(&&e.tag)
         {
-            doc.file_extra.blocks.push((read_raw(b.file, e)?, e.id));
+            doc.file_extra
+                .blocks
+                .push((read_raw(b.file, e, &mut b.kept)?, e.id));
         }
     }
     // A SAI file has no sumi allocation cursor. Start above its layers;
     // snapshots instead restore their exact cursor, including after wrap.
     doc.set_next_id(b.ids.iter().max().copied().unwrap_or(1) + 1);
     if doc.raster_count() == 0 {
+        // Without room for it the document could be opened but never saved.
+        if info.layers.len() >= MAX_LAYERS {
+            return Err(Error::Unsupported(format!(
+                "the file has {MAX_LAYERS} layers but no raster layer, and no room to add one"
+            )));
+        }
         let id = doc.alloc_id();
         doc.layers.push(Layer::new(id, sumi_core::names::layer(1)));
         warnings.push("the file has no raster layers; an empty layer was added".into());

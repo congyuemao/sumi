@@ -50,8 +50,19 @@ if (-not $commit) { throw "Unknown revision $Base." }
 Write-Host "Performance guard: $Base ($($commit.Substring(0, 10))) against the working tree"
 
 $Out = [IO.Path]::GetFullPath((Join-Path $root $Out))
-if (Test-Path $Out) { Remove-Item -Recurse -Force (Join-Path $Out 'runs'), (Join-Path $Out 'base') -ErrorAction SilentlyContinue }
+# Each run starts by deleting the folders of the last one. A marker file says
+# that they are this script's: -Out may name a folder that holds someone's own
+# 'runs' or 'base'.
+$marker = Join-Path $Out '.perf-guard'
+$stale = @('runs', 'base') | ForEach-Object { Join-Path $Out $_ } | Where-Object { Test-Path $_ }
+if ($stale) {
+    $ours = (Test-Path $marker) -or $Out.StartsWith((Join-Path $root 'target') + '\', [StringComparison]::OrdinalIgnoreCase)
+    if (-not $ours) { throw "$Out already has '$(Split-Path -Leaf @($stale)[0])' and was not made by this script; give -Out an empty folder." }
+    # Not silently: half-deleted old results would be mixed with the new ones.
+    Remove-Item -Recurse -Force $stale -ErrorAction Stop
+}
 New-Item -ItemType Directory -Force (Join-Path $Out 'runs') | Out-Null
+Set-Content -Path $marker -Value 'Made by scripts/perf-guard.ps1; it deletes runs/ and base/ here.' -Encoding ascii
 if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = Join-Path $Out 'target' }
 $cargoArgs = @('build', '--release', '--locked', '-p', 'sumi-bench')
 if ($Offline) { $cargoArgs += '--offline' }
@@ -96,7 +107,12 @@ for ($round = 1; $round -le $Rounds; $round++) {
                 throw "sumi-bench ($name, $filter) failed"
             }
             Select-String -Path "$log.err.txt" -Pattern '^warning' | ForEach-Object { Write-Host $_.Line }
+            # The previous release may not know a newer case group. This commit
+            # has to answer every filter, or the guard would pass for a group
+            # it never measured.
             if (Test-Path $json) { $results[$name] += $json }
+            elseif ($name -eq 'head') { throw "sumi-bench wrote no results for '$filter'" }
+            else { Write-Host "note: $Base has no cases for '$filter'" }
         }
     }
 }

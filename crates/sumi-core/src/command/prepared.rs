@@ -24,6 +24,10 @@ pub struct StrokeStart {
 pub struct PreparedStroke {
     start: StrokeStart,
     layer: LayerId,
+    /// The command these tiles answer. Compared as a whole on commit: the
+    /// command is what gets recorded, so tiles painted for another one would
+    /// make the journal disagree with the picture.
+    cmd: Command,
     tiles: HashMap<TileKey, Tile>,
 }
 
@@ -49,10 +53,7 @@ impl Prepared {
     pub(super) fn matches(&self, editor: &Editor, cmd: &Command) -> bool {
         match self {
             Prepared::Effect(p) => p.matches(editor, cmd),
-            Prepared::Stroke(p) => {
-                p.start == editor.stroke_start()
-                    && matches!(cmd, Command::Stroke { layer, .. } if *layer == p.layer)
-            }
+            Prepared::Stroke(p) => p.start == editor.stroke_start() && p.cmd == *cmd,
         }
     }
 
@@ -117,6 +118,7 @@ impl Editor {
         Some(PreparedStroke {
             start,
             layer: *layer,
+            cmd: cmd.clone(),
             tiles: builder.into_tiles(),
         })
     }

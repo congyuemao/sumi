@@ -12,7 +12,7 @@ use sumi_core::{Document, Layer, LayerId, io};
 
 use crate::SumiServer;
 use crate::args::{CompareMode, CompareViewArgs, SetReferenceArgs};
-use crate::files::absolute;
+use crate::files::read_image;
 use crate::response::{ToolResult, ok_json, tool_error};
 use crate::view;
 use crate::window::ReferencePixels;
@@ -144,12 +144,10 @@ impl SumiServer {
             image.clone()
         } else {
             let bytes = match (&a.path, &a.png_base64) {
-                (Some(p), None) => {
-                    match absolute(p).and_then(|p| std::fs::read(&p).map_err(|e| e.to_string())) {
-                        Ok(b) => b,
-                        Err(e) => return tool_error(format!("cannot read {p}: {e}")),
-                    }
-                }
+                (Some(p), None) => match read_image(p) {
+                    Ok(b) => b,
+                    Err(e) => return tool_error(format!("cannot read {p}: {e}")),
+                },
                 (None, Some(b)) => match base64::engine::general_purpose::STANDARD.decode(b) {
                     Ok(b) => b,
                     Err(e) => return tool_error(format!("png_base64 is not valid base64: {e}")),
@@ -299,13 +297,15 @@ impl SumiServer {
             "region": v.region,
             "image": [w, h],
             "scale": v.scale,
+            "scale_x": v.scales[0],
+            "scale_y": v.scales[1],
             "grid": v.grid,
             "layout": match a.mode {
                 CompareMode::SideBySide => "left: the painting, right: the reference, same area and scale (6 px gap)",
                 CompareMode::Overlay => "the reference blended over the painting by `opacity`",
                 CompareMode::Reference => "the reference alone over this area",
             },
-            "to_canvas": "canvas_x = region[0] + image_x / scale (right half: image_x minus its offset), canvas_y = region[1] + image_y / scale",
+            "to_canvas": "canvas_x = region[0] + image_x / scale_x (right half: image_x minus its offset), canvas_y = region[1] + image_y / scale_y",
             "reference": r.info(),
         });
         let data = base64::engine::general_purpose::STANDARD.encode(png);

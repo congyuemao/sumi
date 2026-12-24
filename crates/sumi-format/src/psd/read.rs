@@ -3,6 +3,10 @@ use std::io::{Read, Seek, SeekFrom};
 use super::write::packbits;
 use super::*;
 
+/// Zero bytes that may follow the last channel inside the layer info. The
+/// specification rounds its length up to 2, but files rounded up to 4 exist.
+const MAX_LAYER_INFO_PADDING: u64 = 3;
+
 /// Decoded pixel memory any PSD may ask for, plus [`DECODED_PER_FILE_BYTE`]
 /// for each byte of the file. A small file cannot claim gigabytes of layers,
 /// while a real large painting (whose channels take room in the file) can.
@@ -11,10 +15,14 @@ pub(super) const BASE_DECODED_BYTES: usize = 2 * 1024 * 1024 * 1024;
 /// 16-bit data on top) can expand to.
 const DECODED_PER_FILE_BYTE: usize = 4096;
 
+pub(crate) fn decoded_budget(file_len: usize) -> usize {
+    BASE_DECODED_BYTES.saturating_add(file_len.saturating_mul(DECODED_PER_FILE_BYTE))
+}
+
 pub(super) struct DecodeBudget(pub(super) usize);
 impl DecodeBudget {
     fn for_file(len: usize) -> Self {
-        Self(BASE_DECODED_BYTES.saturating_add(len.saturating_mul(DECODED_PER_FILE_BYTE)))
+        Self(decoded_budget(len))
     }
 
     pub(super) fn charge(&mut self, bytes: usize) -> Res<()> {
@@ -349,7 +357,7 @@ pub(crate) fn layer_table(r: &mut (impl Read + Seek)) -> Res<LayerTable> {
             planes,
         });
     }
-    if start > layer_end || layer_end - start > 1 {
+    if start > layer_end || layer_end - start > MAX_LAYER_INFO_PADDING {
         return Err(bad("extra layer channel bytes"));
     }
     // For a layered image the merged preview can be skipped, as in SAI.
@@ -758,12 +766,25 @@ fn layer_pixels(
     })
 }
 pub(super) fn read_layers(
+    r: Reader<'_>,
+    depth: u16,
+    gray: bool,
+    big: bool,
+    sai1: bool,
+    budget: &mut DecodeBudget,
+) -> Res<(Vec<PsdNode>, bool)> {
+    // Small layer tables (icons, folders) don't repay worker startup.
+    read_layers_with(r, depth, gray, big, sai1, budget, 1 << 20)
+}
+
+pub(super) fn read_layers_with(
     mut r: Reader<'_>,
     depth: u16,
     gray: bool,
     big: bool,
     sai1: bool,
     budget: &mut DecodeBudget,
+    parallel_min: usize,
 ) -> Res<(Vec<PsdNode>, bool)> {
     if r.d.is_empty() {
         return Ok((Vec::new(), false));
@@ -780,6 +801,7 @@ pub(super) fn read_layers(
         .is_some_and(|r| r.meta.section == 0 && r.channels.iter().all(|&(id, _)| id != -1));
     // Check all rectangles before touching any channel, including masks and
     // layers outside the canvas. Alternate layer sections share this budget.
+    let before = budget.0;
     for rec in &recs {
         let (w, h) = rect_size(rec.meta.rect, big)?;
         budget.charge(area(w, h, 4)?)?;
@@ -797,8 +819,15 @@ pub(super) fn read_layers(
         }
     }
     let mut stack: Vec<Vec<PsdNode>> = vec![Vec::new()];
-    for rec in recs {
-        let layer = layer_pixels(&rec, &mut r, depth, gray, big)?;
+    // A decoder panic belongs to its record. Catch it inside the worker,
+    // so it cannot escape a join or obscure an earlier format error.
+    let decode = |rec: &ReadRecord, input: &mut Reader<'_>| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            layer_pixels(rec, input, depth, gray, big)
+        }))
+        .unwrap_or_else(|_| Err(bad("layer could not be decoded")))
+    };
+    let mut accept = |rec: &ReadRecord, layer: PsdLayer| -> Res<()> {
         let node = match rec.meta.section {
             3 => {
                 // Bound nesting to keep recursive destruction of public trees safe as well.
@@ -806,7 +835,7 @@ pub(super) fn read_layers(
                     return Err(PsdError::Unsupported("more than 127 nested groups".into()));
                 }
                 stack.push(Vec::new());
-                continue;
+                return Ok(());
             }
             1 | 2 => {
                 if stack.len() == 1 {
@@ -832,11 +861,42 @@ pub(super) fn read_layers(
             .last_mut()
             .ok_or_else(|| bad("missing group stack"))?
             .push(node);
+        Ok(())
+    };
+    if recs.len() < 2 || before - budget.0 < parallel_min {
+        for rec in &recs {
+            accept(rec, decode(rec, &mut r)?)?;
+        }
+    } else {
+        // Don't look too far ahead in a corrupt file. A short or
+        // overflowing record gets all the remaining bytes: layer_pixels
+        // will report the first bad channel in it, in its original order.
+        for group in recs.chunks(crate::threads() * 2) {
+            let mut inputs = Vec::with_capacity(group.len());
+            for rec in group {
+                let len = rec
+                    .channels
+                    .iter()
+                    .fold(0usize, |n, &(_, len)| n.saturating_add(len));
+                let (input, rest) = r.d.split_at(len.min(r.d.len()));
+                inputs.push(input);
+                r.d = rest;
+            }
+            let results = crate::par_map(group.len(), |i| {
+                decode(&group[i], &mut Reader { d: inputs[i] })
+            });
+            // Check structure between decode results, just as in the
+            // serial reader. Collecting a Result<Vec<_>> would reorder
+            // an earlier group error and a later channel error.
+            for (rec, layer) in group.iter().zip(results) {
+                accept(rec, layer?)?;
+            }
+        }
     }
     if stack.len() != 1 {
         return Err(bad("unclosed group"));
     }
-    if r.d.len() > 1 || r.d.iter().any(|&b| b != 0) {
+    if r.d.len() as u64 > MAX_LAYER_INFO_PADDING || r.d.iter().any(|&b| b != 0) {
         return Err(bad("extra layer info bytes"));
     }
     let layers = stack.pop().ok_or_else(|| bad("missing layer tree"))?;
@@ -860,7 +920,12 @@ fn take_paper(layers: &mut Vec<PsdNode>, opaque_bottom: bool, w: u32, h: u32) ->
     layers.remove(0);
     Some([first[0], first[1], first[2]])
 }
-fn composite(r: &mut Reader<'_>, h: &Header, use_extra_alpha: bool) -> Res<Vec<u8>> {
+fn composite(
+    r: &mut Reader<'_>,
+    h: &Header,
+    use_extra_alpha: bool,
+    materialize: bool,
+) -> Res<Vec<u8>> {
     let Header {
         width,
         height,
@@ -885,11 +950,17 @@ fn composite(r: &mut Reader<'_>, h: &Header, use_extra_alpha: bool) -> Res<Vec<u
         area(w, depth as usize / 8, 1)?,
         depth,
     )?;
-    let planes = samples(&raw, depth);
     let n = area(w, h, 1)?;
+    let bytes = area(n, 4, 1)?;
+    // Layered document imports discard the merged pixels. Still unpack
+    // all rows and validate every length, including a corrupt last row.
+    if !materialize {
+        return Ok(Vec::new());
+    }
+    let planes = samples(&raw, depth);
     let colors = if gray { 1 } else { 3 };
     let mut rgba = Vec::new();
-    rgba.try_reserve_exact(area(n, 4, 1)?)
+    rgba.try_reserve_exact(bytes)
         .map_err(|_| bad("composite allocation failed"))?;
     for i in 0..n {
         for c in 0..3 {
@@ -983,7 +1054,7 @@ pub fn decode_composite(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), PsdError> {
         // Without layer records the merged image is also the sole raster layer.
         use_extra_alpha = table.d.is_empty() || (table.u16()? as i16) <= 0;
     }
-    let rgba = composite(&mut r, &h, use_extra_alpha)?;
+    let rgba = composite(&mut r, &h, use_extra_alpha, true)?;
     Ok((h.width, h.height, rgba))
 }
 
@@ -1038,6 +1109,16 @@ fn header(r: &mut Reader) -> Result<Header, PsdError> {
 }
 
 pub fn decode(bytes: &[u8]) -> Result<PsdImage, PsdError> {
+    decode_image(bytes, true)
+}
+
+/// Only the document importer can omit the composite. Previews and
+/// callers of the interchange API are entitled to the original pixels.
+pub(crate) fn decode_for_document(bytes: &[u8]) -> Res<PsdImage> {
+    decode_image(bytes, false)
+}
+
+fn decode_image(bytes: &[u8], keep_composite: bool) -> Res<PsdImage> {
     let mut r = Reader { d: bytes };
     let h = header(&mut r)?;
     let Header {
@@ -1084,10 +1165,10 @@ pub fn decode(bytes: &[u8]) -> Result<PsdImage, PsdError> {
             }
         }
     }
-    let composite = composite(&mut r, &h, true)?;
     // Only a file without any layer record gets its composite as a layer;
     // a paper-only SAI file stays without layers.
     let flat = layers.is_empty();
+    let composite = composite(&mut r, &h, true, keep_composite || flat)?;
     let background = take_paper(&mut layers, opaque_bottom, width, height);
     if flat {
         budget.charge(composite.len())?;

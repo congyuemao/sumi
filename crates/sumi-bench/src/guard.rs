@@ -20,8 +20,15 @@ pub(super) fn compare(args: &[String]) -> i32 {
         match args[i].as_str() {
             flag @ ("--limit" | "--floor-ms") => {
                 i += 1;
-                let Some(value) = args.get(i).and_then(|v| v.parse::<f64>().ok()) else {
-                    eprintln!("{flag} needs a number");
+                // "NaN" and "inf" parse as numbers, but no measurement is ever
+                // above them: the guard would pass whatever happened.
+                let least = if flag == "--limit" { 1.0 } else { 0.0 };
+                let Some(value) = args
+                    .get(i)
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .filter(|v| v.is_finite() && *v >= least)
+                else {
+                    eprintln!("{flag} needs a finite number of at least {least}");
                     return 2;
                 };
                 if flag == "--limit" {
@@ -83,18 +90,26 @@ fn parse(text: &str) -> Result<Vec<(Key, f64)>, String> {
     let results = json["results"]
         .as_array()
         .ok_or("no \"results\" list (not a sumi-bench --json file)")?;
-    Ok(results
-        .iter()
-        .filter_map(|r| {
-            let case = r["case"].as_str()?;
-            let params = r["parameters"].as_str()?;
-            let min = r["samples_ms"]
-                .as_array()
-                .and_then(|s| s.iter().filter_map(|v| v.as_f64()).reduce(f64::min))
-                .or_else(|| r["min_ms"].as_f64())?;
-            Some(((case.to_owned(), params.to_owned()), min))
-        })
-        .collect())
+    results.iter().map(measurement).collect()
+}
+
+/// One row of the results. A row that cannot be read is an error, not a case
+/// to leave out: the guard would otherwise pass without having looked at it.
+fn measurement(row: &serde_json::Value) -> Result<(Key, f64), String> {
+    let text = |name: &str| {
+        row[name]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| format!("a result without \"{name}\": {row}"))
+    };
+    let key = (text("case")?, text("parameters")?);
+    let min = row["samples_ms"]
+        .as_array()
+        .and_then(|s| s.iter().filter_map(|v| v.as_f64()).reduce(f64::min))
+        .or_else(|| row["min_ms"].as_f64())
+        .filter(|ms| ms.is_finite() && *ms >= 0.0)
+        .ok_or_else(|| format!("{} ({}) has no valid time", key.0, key.1))?;
+    Ok((key, min))
 }
 
 struct Report {
@@ -240,6 +255,26 @@ mod tests {
 
     fn map(text: &str) -> BTreeMap<Key, f64> {
         parse(text).unwrap().into_iter().collect()
+    }
+
+    /// A guard that cannot measure must say so (exit code 2), never pass.
+    #[test]
+    fn unusable_input_is_refused() {
+        let args = |flag: &str, value: &str| {
+            compare(&["old.json", "new.json", flag, value].map(str::to_owned))
+        };
+        for value in ["NaN", "inf", "-1", "0.5", "x"] {
+            assert_eq!(args("--limit", value), 2, "--limit {value}");
+        }
+        assert_eq!(args("--floor-ms", "NaN"), 2);
+        let good = r#"{"case":"a","parameters":"p","min_ms":1,"samples_ms":[1]}"#;
+        for bad in [
+            r#"{"case":"b","parameters":"p","min_ms":null,"samples_ms":[null]}"#,
+            r#"{"parameters":"p","min_ms":1,"samples_ms":[1]}"#,
+        ] {
+            let text = format!("{{\"results\":[{good},{bad}]}}");
+            assert!(parse(&text).is_err(), "{bad}");
+        }
     }
 
     #[test]

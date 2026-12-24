@@ -1,6 +1,7 @@
 use std::{hint::black_box, time::Instant};
 use sumi_core::{resample::Mode, selection::Combine, *};
 
+mod files;
 mod gpu;
 mod guard;
 
@@ -299,6 +300,7 @@ fn main() {
         (4000, 3000, 1001, 2000., 2000)
     };
     println!("| case | parameters | median ms | min ms | throughput |\n|---|---|---:|---:|---:|");
+    files::run(&mut b);
     // Normalize polyline arc length to exactly 2000 px (quick: 400 px).
     let mut points: Vec<_> = (0..npoints)
         .map(|i| {
@@ -399,6 +401,33 @@ fn main() {
                 },
                 push,
             );
+            // Cross both a fractional selection edge and full tiles.
+            // As in stroke.push, only point ingestion is timed.
+            if tool == ToolKind::Pencil && (size == 5.0 || size == 150.0) {
+                b.run(
+                    "stroke.selected.Pencil",
+                    params.clone(),
+                    npoints as f64,
+                    "points/s",
+                    || {
+                        let mut e = scene(w, h, 1, false);
+                        apply(
+                            &mut e,
+                            Command::SelectRect {
+                                x0: f64::from(w) * 0.12 + 0.25,
+                                y0: 0.,
+                                x1: f64::from(w) * 0.35 + 0.75,
+                                y1: f64::from(h),
+                                combine: Combine::Replace,
+                            },
+                        );
+                        let builder =
+                            StrokeBuilder::for_document(brush.clone(), e.document()).unwrap();
+                        (e, builder)
+                    },
+                    push,
+                );
+            }
             // Blurring a uniform fill can skip the entire convolution.
             // Exercise the same path over existing pigment and soft edges.
             if size == 150.0
@@ -1125,6 +1154,26 @@ fn main() {
             },
         );
     }
+    // Cutting a small selection from a painted layer also visits the
+    // stationary part. Time that setup separately from a cached drag frame.
+    b.run(
+        "selection.transform_prepare",
+        format!("{w}x{h}, 256x256 selection"),
+        (w * h) as f64,
+        "layer pixels/s",
+        || {
+            let e = scene(w, h, 1, false);
+            let sel = selection::rect(80., 160., 336., 416.);
+            (e, sel, None)
+        },
+        |(editor, sel, prepared)| {
+            *prepared = Some(transform::drag::DragSource::new(
+                &editor.document().layers[0].tiles,
+                sel,
+                sel.bounds().unwrap(),
+            ));
+        },
+    );
     // one frame of the transform drag preview (SAI's way: the view's pyramid
     // level, inside the canvas), with the source pyramid already built
     for level in [0u32, 1, 2] {
@@ -1205,6 +1254,67 @@ fn main() {
                     combine: Combine::Replace,
                 },
             )
+        },
+    );
+    // Outline work is paid when the selection changes. A pair of small
+    // islands has the same bounding box as the solid square.
+    for sparse in [false, true] {
+        let side = f64::from(area);
+        b.run(
+            "selection.outline",
+            format!("{area}x{area}, sparse={sparse}"),
+            (area * area) as f64,
+            "bounding pixels/s",
+            || {
+                if sparse {
+                    let mut mask = selection::rect(0., 0., 64., 64.);
+                    mask.combine(
+                        &selection::rect(side - 64., side - 64., side, side),
+                        Combine::Add,
+                    );
+                    mask
+                } else {
+                    selection::rect(0., 0., side, side)
+                }
+            },
+            |mask| {
+                black_box(mask.outline());
+            },
+        );
+    }
+    // Gap closing, unlike the plain flattened wand, must also grow an
+    // outline and find the connected region on its far side.
+    b.run(
+        "selection.wand_gap",
+        format!("{area}x{area}, layer, gap=2, expand=1"),
+        (area * area) as f64,
+        "pixels/s",
+        || {
+            let mut e = Editor::new(Document::new(area, area, None).unwrap());
+            let layer = e.document().layers[0].id;
+            e.history_limit = 0;
+            apply(&mut e, rect(area / 2));
+            apply(&mut e, fill(layer));
+            e.history_limit = 200;
+            (e, layer)
+        },
+        |(e, layer)| {
+            apply(
+                e,
+                Command::SelectWand {
+                    x: f64::from(area - 1),
+                    y: f64::from(area - 1),
+                    source: SampleSource::Layer(*layer),
+                    mode: Default::default(),
+                    tolerance: 0,
+                    gap: 2,
+                    expand: 1,
+                    omissions: false,
+                    antialias: false,
+                    ignore_selected: false,
+                    combine: Combine::Replace,
+                },
+            );
         },
     );
     b.run(

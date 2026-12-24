@@ -1599,6 +1599,7 @@ AI 未连接 = Keine AI-Verbindung
 ⚠ 无法记录恢复信息：{error} = ⚠ Wiederherstellungsdaten konnten nicht aufgezeichnet werden: {error}
 ⚠ 写入恢复记录失败：{error} = ⚠ Wiederherstellungseintrag konnte nicht geschrieben werden: {error}
 已恢复。请尽快保存。 = Leinwand wiederhergestellt. Bitte speichern Sie sie möglichst bald.
+⚠ 已恢复到能够读取的最后一步，之后的步骤无法恢复：{error}。请尽快保存。 = ⚠ Bis zum letzten lesbaren Schritt wiederhergestellt; spätere Schritte konnten nicht wiederhergestellt werden: {error}. Bitte bald speichern.
 ⚠ 恢复失败：{error} = ⚠ Wiederherstellung fehlgeschlagen: {error}
 ⚠ 无法删除恢复记录：{error} = ⚠ Wiederherstellungseintrag konnte nicht gelöscht werden: {error}
 上次没有正常退出 = Unerwartetes Programmende
@@ -1670,7 +1671,6 @@ WTInfoW 返回无效笔压范围 {min}..{max} = WTInfoW meldet einen ungültigen
 
 # tablet/legacy.rs
 无法创建 WinTab Ver.1 输入窗口 = Eingabefenster für WinTab Ver.1 konnte nicht erstellt werden.
-WinTab Ver.1 输入队列溢出 = Die Eingabewarteschlange von WinTab Ver.1 ist übergelaufen.
 无法取得相对模式的光标起点 = Die anfängliche Zeigerposition für den relativen Modus konnte nicht ermittelt werden.
 无法取得虚拟桌面坐标范围 = Die Grenzen des virtuellen Desktops konnten nicht ermittelt werden.
 WinTab Ver.1 无法发送系统指针事件 = WinTab Ver.1 konnte kein Systemzeigerereignis senden.
@@ -1814,6 +1814,7 @@ sumi 的许可证 = Lizenz von sumi
 
 # Crash log
 sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path}，报告问题时可附上该文件。 = sumi wurde beim letzten Mal unerwartet beendet. Ein Absturzprotokoll (ohne persönliche Daten) wurde unter {path} gespeichert; Sie können es einer Fehlermeldung beilegen.
+{files} 中有无法读取的设置，已使用默认值。原文件会保留，覆盖前将另存为同名的 .broken 文件。 = Einige Einstellungen in {files} konnten nicht gelesen werden; dafür gelten die Standardwerte. Die Originaldatei bleibt erhalten: Vor dem Überschreiben wird sie unter demselben Namen mit der Endung .broken kopiert.
 
 # Importing the same SAI tools again
 {path} 中的 SAI 工具已导入，未重复添加 = Die SAI-Werkzeuge in {path} wurden bereits importiert; nichts wurde doppelt hinzugefügt

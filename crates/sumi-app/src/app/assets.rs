@@ -204,6 +204,33 @@ pub struct AssetPicker<'a> {
     keys: Vec<Option<(Kind, &'a str)>>,
 }
 
+impl AsRef<[crate::ui::widgets::DropItem]> for AssetPicker<'_> {
+    fn as_ref(&self) -> &[crate::ui::widgets::DropItem] {
+        &self.items
+    }
+}
+
+#[test]
+fn picker_keeps_asset_keys_aligned_with_grouped_rows() {
+    let mut assets = AssetLists::default();
+    for kind in [Kind::Blot, Kind::Bristle] {
+        assets.grouped.insert(
+            kind,
+            vec![AssetGroup {
+                name: "group".into(),
+                items: vec!["same".into()],
+            }],
+        );
+    }
+    let picker = assets.picker(&["plain"], &[(Kind::Blot, ""), (Kind::Bristle, "B ")]);
+    assert_eq!(picker.as_ref().len(), 5);
+    for i in 0..3 {
+        assert_eq!(picker.asset(i), None);
+    }
+    assert_eq!(picker.index(Kind::Blot, "same"), Some(3));
+    assert_eq!(picker.asset(4), Some((Kind::Bristle, "same")));
+}
+
 impl<'a> AssetPicker<'a> {
     pub fn asset(&self, row: usize) -> Option<(Kind, &'a str)> {
         self.keys.get(row).copied().flatten()

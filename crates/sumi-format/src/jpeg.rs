@@ -352,22 +352,29 @@ pub fn export_jpeg(
     quality: u8,
     subsampling: Subsampling,
 ) -> Result<()> {
-    let size = dimensions(doc.width, doc.height)?;
-    crate::write_atomic(path, |file| {
-        encode_rows(
-            file,
-            size,
-            doc.background.unwrap_or(Color::WHITE),
-            doc.resolution,
-            quality,
-            subsampling,
-            |top, bottom| {
-                doc.render_region_rgba8([0, top as u32, doc.width, bottom as u32])
-                    .into()
-            },
-        )
-        .map_err(std::io::Error::other)
-    })
+    dimensions(doc.width, doc.height)?; // before a temporary file is made
+    crate::write_atomic_result(path, |file| write(doc, file, quality, subsampling))
+}
+
+/// [`export_jpeg`] to any destination.
+pub(crate) fn write(
+    doc: &Document,
+    out: impl std::io::Write,
+    quality: u8,
+    subsampling: Subsampling,
+) -> Result<()> {
+    encode_rows(
+        out,
+        dimensions(doc.width, doc.height)?,
+        doc.background.unwrap_or(Color::WHITE),
+        doc.resolution,
+        quality,
+        subsampling,
+        |top, bottom| {
+            doc.render_region_rgba8([0, top as u32, doc.width, bottom as u32])
+                .into()
+        },
+    )
 }
 
 #[cfg(test)]

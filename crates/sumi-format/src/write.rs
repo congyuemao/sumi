@@ -332,21 +332,31 @@ fn write_rows<'a>(
     let mut skip = cols;
     flush_empty(&mut empty, &mut skip, cols);
     empty.extend([0xff, 0xf0 | (cols & 0xf) as u8]);
-    // Rows are encoded on all cores, a few per worker at a time so that a
-    // very wide canvas does not hold many encoded rows at once.
+    // Batch only real jobs. Gaps may span thousands of block rows on
+    // sparse layers. Keep streaming them in file order, with at most
+    // two encoded rows per worker resident as before.
     let batch = crate::threads() * 2;
+    let jobs: Vec<_> = (0..rows)
+        .filter(|&y| occupied.contains(&((y * B / TILE) as i32)))
+        .collect();
     write_dpcm(out, rows, |out, sizes| {
-        for start in (0..rows).step_by(batch) {
-            let end = (start + batch).min(rows);
-            let encoded = crate::par_map(end - start, |i| {
-                let y = start + i;
-                occupied.contains(&((y * B / TILE) as i32)).then(|| row(y))
-            });
-            for bytes in &encoded {
-                let bytes = bytes.as_ref().unwrap_or(&empty);
-                sizes.push(bytes.len() as u32);
-                out.write_all(bytes)?;
+        let mut put = |bytes: &[u8]| {
+            sizes.push(bytes.len() as u32);
+            out.write_all(bytes)
+        };
+        let mut next = 0;
+        for group in jobs.chunks(batch) {
+            let encoded = crate::par_map(group.len(), |i| row(group[i]));
+            for (&y, bytes) in group.iter().zip(encoded) {
+                for _ in next..y {
+                    put(&empty)?;
+                }
+                put(&bytes)?;
+                next = y + 1;
             }
+        }
+        for _ in next..rows {
+            put(&empty)?;
         }
         Ok(())
     })
@@ -355,11 +365,13 @@ fn write_rows<'a>(
 // The thumbnail precedes the full-size composite in the file. Keep only
 // a bounded amount of compressed data between the two blocks. For noisy
 // images the rest is rendered row by row just as for a thumbnail-less file.
-const INTG_CACHE_BYTES: usize = 8 * 1024 * 1024;
+// The cache grows on demand. Even a few dozen noisy tiles exceeded
+// 8 MiB with Vec spare capacity, forcing a second composite and encode.
+const INTG_CACHE_BYTES: usize = 128 * 1024 * 1024;
 
 #[derive(Default)]
 struct IntegratedCache {
-    blocks: HashMap<TileKey, Vec<u8>>,
+    blocks: HashMap<TileKey, Box<[u8]>>,
     remaining: usize,
 }
 
@@ -374,12 +386,12 @@ impl IntegratedCache {
                 intg_payload(&tiles[i], cols, rows, planes)
             });
             for (&key, payload) in keys.iter().zip(payloads) {
-                if payload.capacity() > self.remaining {
+                if payload.len() > self.remaining {
                     self.remaining = 0;
                     return;
                 }
-                self.remaining -= payload.capacity();
-                self.blocks.insert(key, payload);
+                self.remaining -= payload.len();
+                self.blocks.insert(key, payload.into_boxed_slice());
             }
         }
     }
@@ -408,6 +420,7 @@ fn write_intg(
                 let key = missing[i];
                 let (cols, rows) = doc.tile_extent(key);
                 intg_payload(&doc.render_tile_rgba8(key, None), cols, rows, planes)
+                    .into_boxed_slice()
             });
             cache.blocks.extend(missing.into_iter().zip(rendered));
             for bx in 0..bw {
@@ -930,6 +943,10 @@ fn validate_save(blocks: &[([u8; 4], u32, Body<'_>)], canvas: [u32; 2]) -> Resul
 
 /// Encode a document directly to a seekable destination.
 pub(crate) fn save(doc: &Document, out: &mut (impl Write + Seek)) -> Result<()> {
+    save_with_cache(doc, out, INTG_CACHE_BYTES)
+}
+
+fn save_with_cache(doc: &Document, out: &mut (impl Write + Seek), limit: usize) -> Result<()> {
     let (w, h) = (doc.width, doc.height);
     check_canvas_size(w, h).map_err(|e| match e {
         sumi_core::Error::Notice(n) => Error::Notice(n),
@@ -1090,7 +1107,7 @@ pub(crate) fn save(doc: &Document, out: &mut (impl Write + Seek)) -> Result<()> 
     out.seek(SeekFrom::Current((16 * blocks.len()) as i64))?;
     let mut table = Vec::with_capacity(16 * blocks.len());
     let mut cache = IntegratedCache {
-        remaining: INTG_CACHE_BYTES,
+        remaining: limit,
         ..Default::default()
     };
     for (tag, id, body) in blocks {
@@ -1210,6 +1227,82 @@ mod tests {
         }
         out.extend(body);
         out
+    }
+
+    #[test]
+    fn sparse_rows_match_encoding_every_block_row() {
+        let mut layer = Layer::new(1, "sparse");
+        let (cols, rows) = (11, 256);
+        for y in [None, Some(512), Some(8133)] {
+            if let Some(y) = y {
+                layer.set_pixel(318, y, [0.3, 0.5, 0., 1.]);
+            }
+            let mut reference = Cursor::new(Vec::new());
+            write_dpcm(&mut reference, rows, |out, sizes| {
+                for y in 0..rows {
+                    let data = lpix_row(&layer, cols, y);
+                    sizes.push(data.len() as u32);
+                    out.write_all(&data)?;
+                }
+                Ok(())
+            })
+            .unwrap();
+            let actual = encode_lpix(&layer, cols, rows);
+            assert_eq!(actual, reference.into_inner());
+        }
+    }
+
+    #[test]
+    fn integrated_cache_keeps_noisy_tiles_within_limit() {
+        let mut seed = 23u32;
+        let noise: Vec<_> = (0..TILE * TILE * 4)
+            .map(|_| {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                (seed >> 24) as u8
+            })
+            .collect();
+        let payload = intg_payload(&noise, TILE, TILE, 4);
+        let old = 8 * 1024 * 1024 / payload.capacity();
+        let doc = Document::new(2048, 2048, None).unwrap();
+        let keys: Vec<_> = (0..8).flat_map(|y| (0..8).map(move |x| (x, y))).collect();
+        let mut cache = IntegratedCache {
+            remaining: INTG_CACHE_BYTES,
+            ..Default::default()
+        };
+        cache.capture(&doc, 4, &keys, &vec![noise; 64]);
+        assert_eq!(cache.blocks.len(), 64);
+        assert_eq!(INTG_CACHE_BYTES - cache.remaining, 64 * payload.len());
+        assert!(old < 64);
+        eprintln!("64 noisy tiles: {} vs {} composites", 128 - old, 64);
+    }
+
+    #[test]
+    fn whole_save_is_independent_of_cache_boundaries() {
+        let mut doc = Document::new(517, 525, None).unwrap();
+        for y in (0..525).step_by(73) {
+            for x in 0..517 {
+                doc.layers[0].set_pixel(x, y, [(x % 241) as f32 / 512., 0., 0.5, 0.5]);
+            }
+        }
+        let first = intg_payload(&doc.render_tile_rgba8((0, 0), None), TILE, TILE, 4).len();
+        let bytes = |limit| {
+            let mut out = Cursor::new(Vec::new());
+            save_with_cache(&doc, &mut out, limit).unwrap();
+            out.into_inner()
+        };
+        let reference = bytes(0);
+        for limit in [
+            1,
+            first - 1,
+            first,
+            first + 1,
+            8192,
+            8 << 20,
+            INTG_CACHE_BYTES,
+            usize::MAX,
+        ] {
+            assert_eq!(reference, bytes(limit));
+        }
     }
 
     #[test]

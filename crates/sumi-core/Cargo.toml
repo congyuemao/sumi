@@ -21,6 +21,7 @@ serde_json.workspace = true
 sys-locale = "0.3.2"
 
 [dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
 serde_json.workspace = true
 
 [lints]

@@ -143,6 +143,17 @@ impl Look {
             other => other,
         }
     }
+
+    /// Refuse an area that cannot be shown before anything is changed. On a
+    /// canvas whose size the call may still change pass `None`: then only
+    /// areas that are empty on every canvas are refused.
+    pub(crate) fn check(&self, canvas: Option<(u32, u32)>) -> Result<(), String> {
+        if let Some(Preview::Region(r)) = self.wanted() {
+            let (w, h) = canvas.unwrap_or((u32::MAX, u32::MAX));
+            view::clamp_region(w, h, Some(r)).map_err(|e| format!("preview: {e}"))?;
+        }
+        Ok(())
+    }
 }
 
 /// Freeze the active guide in the command so journal replay uses the same geometry.
@@ -169,6 +180,9 @@ impl SumiServer {
     /// preview `look` asks for.
     pub(crate) fn run_look(&self, mut cmd: Command, look: &Look) -> ToolResult {
         let mut ed = self.lock();
+        if let Err(e) = look.check(Some((ed.document().width, ed.document().height))) {
+            return tool_error(e);
+        }
         resolve_symmetry(ed.document(), &mut cmd);
         let bounds = stroke_bounds(&cmd);
         let note = crate::stroke_notes::command_note(&cmd);
@@ -194,6 +208,10 @@ impl SumiServer {
     /// Finish a change: `body` plus, when `look` asks, a picture of the
     /// result. Call [`Editor::take_dirty`] before the change so the "auto"
     /// area covers only this change.
+    ///
+    /// The change is already made here. A picture that cannot be produced is
+    /// therefore reported beside the result (`preview_error`), never as a
+    /// failed call: a client that repeats a "failed" call would paint twice.
     pub(crate) fn reply(
         &self,
         ed: &mut Editor,
@@ -229,19 +247,28 @@ impl SumiServer {
         };
         let region = match view::clamp_region(doc.width, doc.height, asked) {
             Ok(r) => r,
-            Err(e) => return tool_error(format!("preview: {e}")),
+            Err(e) => {
+                body["preview_error"] = json!(e);
+                return ok_json(body);
+            }
         };
         let max = look.preview_size.unwrap_or(PREVIEW_SIZE).clamp(16, 2048);
         let t = Instant::now();
         let (pixels, v) = match view::document_image(doc, region, max, look.preview_grid) {
             Ok(v) => v,
-            Err(e) => return tool_error(format!("preview: {e}")),
+            Err(e) => {
+                body["preview_error"] = json!(e);
+                return ok_json(body);
+            }
         };
         let render_ms = ms_since(t);
         let t = Instant::now();
         let v = match v.encode(&pixels) {
             Ok(v) => v,
-            Err(e) => return tool_error(format!("preview: {e}")),
+            Err(e) => {
+                body["preview_error"] = json!(e);
+                return ok_json(body);
+            }
         };
         let encode_ms = ms_since(t);
         body["preview"] = json!({
@@ -249,8 +276,10 @@ impl SumiServer {
             "region": v.region,
             "image": [v.size.0, v.size.1],
             "scale": v.scale,
+            "scale_x": v.scales[0],
+            "scale_y": v.scales[1],
             "grid": v.grid,
-            "to_canvas": "canvas_x = region[0] + image_x / scale, canvas_y = region[1] + image_y / scale",
+            "to_canvas": "canvas_x = region[0] + image_x / scale_x, canvas_y = region[1] + image_y / scale_y",
         });
         if !body["timing"].is_object() {
             body["timing"] = json!({});

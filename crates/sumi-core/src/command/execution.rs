@@ -46,6 +46,9 @@ pub struct Execution {
     pub progress: Progress,
     pub(super) observer: Observer,
     pub(super) display: Option<Document>,
+    /// A second reason to stop, asked between commands (see
+    /// [`Self::cancel_when`]).
+    also: Option<Box<dyn Fn() -> bool + Send>>,
 }
 
 impl Execution {
@@ -61,11 +64,19 @@ impl Execution {
             },
             observer: Box::new(observer),
             display: None,
+            also: None,
         }
     }
 
+    /// Also stop once `gone` says so, e.g. because the client that asked has
+    /// cancelled the request or left. It is asked between commands, from the
+    /// thread that runs them, and must answer at once.
+    pub fn cancel_when(&mut self, gone: impl Fn() -> bool + Send + 'static) {
+        self.also = Some(Box::new(gone));
+    }
+
     pub fn cancelled(&self) -> bool {
-        self.cancel.load(Ordering::Acquire)
+        self.cancel.load(Ordering::Acquire) || self.also.as_ref().is_some_and(|gone| gone())
     }
 
     /// A trial reports progress but must never publish speculative pixels.

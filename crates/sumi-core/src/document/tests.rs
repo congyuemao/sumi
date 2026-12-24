@@ -2,6 +2,35 @@
 
 use super::*;
 
+#[test]
+fn plain_flatten_matches_rendering_over_transparency() {
+    let mut doc = Document::new(770, 263, None).unwrap();
+    let flat = Tile::filled([0.25, 0.5, 0.0, 0.75]);
+    let mut raw = Tile::transparent();
+    let mut seed = 0x19af345u32;
+    for p in raw.raw_mut() {
+        *p = std::array::from_fn(|_| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 16) as u16
+        });
+    }
+    raw.raw_mut()[0] = [123, 456, 789, 0];
+    let layer = &mut doc.layers[0];
+    for key in [(-1, 0), (0, 0), (1, 0), (3, 1), (4, 1)] {
+        layer.tiles.insert(key, flat.clone());
+    }
+    layer.tiles.insert((0, 1), raw);
+    layer.tiles.insert((2, 0), Tile::transparent());
+    let got = doc.flattened_tiles();
+    assert_eq!(got, doc.flattened_composite());
+    assert!(got[&(0, 0)].shares_pixels(&flat));
+    doc.layers[0].props.opacity = 0.625;
+    assert_eq!(doc.flattened_tiles(), doc.flattened_composite());
+    doc.layers[0].props.opacity = 1.0;
+    doc.layers[0].props.visible = false;
+    assert_eq!(doc.flattened_tiles(), doc.flattened_composite());
+}
+
 /// What the live preview shows is exactly what committing the stroke
 /// gives — for plain and mixing tools alike.
 #[test]

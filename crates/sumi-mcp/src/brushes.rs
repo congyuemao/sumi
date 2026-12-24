@@ -127,6 +127,12 @@ pub(crate) fn resolve_commands(
         .enumerate()
         .map(|(i, CommandInput(mut value))| {
             let resolve = || -> Result<Command, String> {
+                // The window's way to carry a layer to another canvas. Its
+                // data is a private encoding without a stable form, so it is
+                // left out of the schema and must not work from here either.
+                if value["op"] == "insert_layer_data" {
+                    return Err("insert_layer_data is internal to the sumi window".into());
+                }
                 if value["op"] == "stroke"
                     && let Some(brush) = value.get_mut("brush")
                 {

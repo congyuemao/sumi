@@ -55,8 +55,13 @@ fn check_marquee(doc: &Document, [x0, y0, x1, y1]: [f64; 4]) -> Result<()> {
     check_work_area(span(x0, x1, doc.width), span(y0, y1, doc.height))
 }
 
+/// Farthest from the canvas origin a transform may put a corner: a thousand
+/// times the largest canvas, and far enough from the ends of `i32` for a few
+/// more moves.
+const MAX_RESULT_COORD: f64 = 100_000_000.0;
+
 /// Largest whole-pixel move.
-const MAX_SHIFT: i32 = 4 * MAX_SIDE as i32;
+const MAX_SHIFT: u32 = 4 * MAX_SIDE;
 
 fn invalid(msg: impl Into<String>) -> Error {
     Error::Invalid(msg.into())
@@ -619,6 +624,17 @@ pub(crate) fn check_area(b: (i32, i32, i32, i32), corners: &[(f64, f64)]) -> Res
     {
         return Err(invalid("the transform sends the picture to infinity"));
     }
+    // Pixel and tile positions are i32. A small result very far away passes
+    // the area check, but its position does not fit: the conversion stops at
+    // the ends of the range and the loops over it run through all of i32.
+    if corners
+        .iter()
+        .any(|c| c.0.abs() > MAX_RESULT_COORD || c.1.abs() > MAX_RESULT_COORD)
+    {
+        return Err(invalid(format!(
+            "the transform sends the picture more than {MAX_RESULT_COORD} px away"
+        )));
+    }
     let fold = |f: fn(f64, f64) -> f64, init: f64, get: fn(&(f64, f64)) -> f64| {
         corners.iter().map(get).fold(init, f)
     };
@@ -763,6 +779,15 @@ pub(super) fn replace_layer_tiles(
 }
 
 pub(super) fn move_pixels(doc: &mut Document, layer: LayerId, dx: i32, dy: i32) -> Result<Revert> {
+    doc.layer(layer)?;
+    // `unsigned_abs`: i32::MIN has no positive counterpart, so `abs` would
+    // leave it negative and let it pass. Checked before the text and vector
+    // branches so every kind of layer has the same limit.
+    if dx.unsigned_abs() > MAX_SHIFT || dy.unsigned_abs() > MAX_SHIFT {
+        return Err(invalid(format!(
+            "dx and dy must be within ±{MAX_SHIFT}, got ({dx}, {dy})"
+        )));
+    }
     if let Some(old) = doc.layer(layer)?.text.clone() {
         let mut new = (*old).clone();
         new.origin[0] += f64::from(dx);
@@ -774,10 +799,12 @@ pub(super) fn move_pixels(doc: &mut Document, layer: LayerId, dx: i32, dy: i32) 
         return super::pen::replace(doc, layer, moved);
     }
     doc.raster(layer)?;
-    if dx.abs() > MAX_SHIFT || dy.abs() > MAX_SHIFT {
-        return Err(invalid(format!(
-            "dx and dy must be within ±{MAX_SHIFT}, got ({dx}, {dy})"
-        )));
+    // Moving nothing must change nothing. The general path would cut the
+    // selected pixels out and lay them back over what is left, and at a soft
+    // selection edge the two halves do not add up to the pixel again (50 % over
+    // 50 % is 75 %), so each such move would eat away the edge.
+    if dx == 0 && dy == 0 {
+        return Ok(no_change());
     }
     let sel = doc.selection_arc();
     move_with_mask(
@@ -885,7 +912,13 @@ pub(super) fn transform_layer(
             "the matrix is not invertible (it squashes the picture flat)",
         ));
     }
-    let Some(b) = bounds else {
+    // A layer can be empty and still have a mask that has to move with it, as
+    // `move_pixels` does. (With a selection the bounds are the selection's.)
+    let mask_bounds = || match lines {
+        Some(_) => None,
+        None => doc.raster(layer).ok()?.mask.as_ref()?.hide.bounds(),
+    };
+    let Some(b) = bounds.or_else(mask_bounds) else {
         return Ok(no_change());
     };
     check_area(b, &corners_of(b, apply_matrix(m)))?;

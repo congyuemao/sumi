@@ -216,7 +216,9 @@ fn parse_layer(d: &[u8]) -> Result<LayerInfo> {
     let mut mask_disabled = false;
     let mut unknown = Vec::new();
     let mut o = 56;
-    while o + 8 <= d.len() {
+    // The zero tag ends the list. Behind it there may be anything up to the
+    // next block: a table entry has no length of its own.
+    while o + 8 <= d.len() && d[o..o + 4] != [0; 4] {
         let len = u32_at(d, o + 4)? as usize;
         let body = o
             .checked_add(8 + len)
@@ -254,7 +256,7 @@ fn parse_layer(d: &[u8]) -> Result<LayerInfo> {
             mask = Some((v(0), rect, [body[20], body[21], body[22], body[23]]));
         } else if &tag == SUMI_MASK_TAG && !body.is_empty() {
             mask_disabled = body[0] == 0;
-        } else if len > 0 || tag != [0; 4] {
+        } else {
             unknown.push((tag, body.to_vec()));
         }
         o += 8 + len;

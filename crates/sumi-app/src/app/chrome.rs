@@ -211,7 +211,9 @@ impl App {
         let m = self.metrics;
         let bar = r(client.min.x, client.min.y, client.width(), m.menubar_h);
         let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
-        let menus = self.menus();
+        // Even a title press only opens the popup for the next pass. Build
+        // fresh actions once open, after shortcuts may have edited the document.
+        let menus = super::frame::bar_menus(&ctx, self.menu.is_open(), || self.menus());
         let chosen = crate::ui::menu::bar(ui, bar, &menus, &mut self.menu, &m, focused);
         drop(menus);
         if self.menu.is_open() {

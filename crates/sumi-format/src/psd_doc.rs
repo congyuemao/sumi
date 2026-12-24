@@ -18,10 +18,11 @@
 //!
 //! Without a paper layer an opened PSD gets white paper, as before.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, hash_map::Entry};
 use std::io::{BufReader, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
+use sumi_core::document::{MAX_DEPTH, MAX_LAYERS};
 use sumi_core::layer::{LayerMask, LayerProps};
 use sumi_core::notice::Lost;
 use sumi_core::selection::to_rgba8;
@@ -30,6 +31,8 @@ use sumi_core::{Color, Document, Layer, Notice, TILE};
 
 use crate::psd::{self, PsdGroup, PsdImage, PsdLayer, PsdMask, PsdNode};
 use crate::{Error, Loaded, Result};
+
+mod merged;
 
 /// PSD's side limit; larger canvases need PSB.
 pub const PSD_MAX_SIDE: u32 = 30_000;
@@ -79,7 +82,6 @@ pub fn save_psd(doc: &Document, path: &Path, big: bool) -> Result<Vec<Notice>> {
 
 /// Source samples for a single channel in a tile-height band.
 enum ChannelTile<'a> {
-    Composite { rgba: Vec<u8>, stride: usize },
     Paint(&'a Tile),
     Mask(&'a [f32]),
 }
@@ -87,14 +89,27 @@ enum ChannelTile<'a> {
 impl ChannelTile<'_> {
     fn sample(&self, x: usize, y: usize, c: usize) -> u8 {
         match self {
-            Self::Composite { rgba, stride } => rgba[(y * stride + x) * 4 + c],
             Self::Paint(tile) => to_rgba8(tile.get(x, y))[c],
             Self::Mask(hide) => ((1.0 - hide[y * TILE + x].clamp(0.0, 1.0)) * 255.0).round() as u8,
         }
     }
 }
 
-fn write_document(doc: &Document, big: bool, out: &mut (impl Write + Seek)) -> Result<Vec<Notice>> {
+pub(crate) fn write_document(
+    doc: &Document,
+    big: bool,
+    out: &mut (impl Write + Seek),
+) -> Result<Vec<Notice>> {
+    let mut merged = merged::Merged::new(32 * 1024 * 1024);
+    write_with_merged(doc, big, out, |id, put| merged.plane(doc, id, put))
+}
+
+fn write_with_merged(
+    doc: &Document,
+    big: bool,
+    out: &mut (impl Write + Seek),
+    mut merged: impl FnMut(usize, &mut psd::PutRow<'_>) -> psd::Res<()>,
+) -> Result<Vec<Notice>> {
     check_canvas(doc, big)?;
     let mut notes = Vec::new();
     let mut sources = Vec::new();
@@ -108,19 +123,23 @@ fn write_document(doc: &Document, big: bool, out: &mut (impl Write + Seek)) -> R
         display_units: doc.file_extra.flags,
     };
     psd::encode_to(&image, big, out, |plane, put| {
-        let source = plane.layer.map(|idx| sources[idx]);
-        let keys: Vec<_> = match source {
-            Some(l) if plane.id == -2 => l
-                .mask
+        // Paper and divider records are emitted directly by the codec.
+        // Only the merged planes have no layer index here.
+        let Some(index) = plane.layer else {
+            return merged(plane.id as usize, put);
+        };
+        let l = sources[index];
+        let keys: Vec<_> = if plane.id == -2 {
+            l.mask
                 .as_ref()
                 .unwrap()
                 .hide
                 .tiles
                 .keys()
                 .copied()
-                .collect(),
-            Some(l) => l.tiles.keys().copied().collect(),
-            None => sumi_core::io::content_keys_in_region(doc, [0, 0, doc.width, doc.height]),
+                .collect()
+        } else {
+            l.tiles.keys().copied().collect()
         };
         let mut bands = BTreeMap::<i32, Vec<i32>>::new();
         for (kx, ky) in keys {
@@ -150,15 +169,10 @@ fn write_document(doc: &Document, big: bool, out: &mut (impl Write + Seek)) -> R
                         continue;
                     }
                     let key = (kx, ky);
-                    let tile = match source {
-                        None => ChannelTile::Composite {
-                            rgba: doc.render_tile_rgba8(key, None),
-                            stride: doc.tile_extent(key).0,
-                        },
-                        Some(l) if plane.id == -2 => {
-                            ChannelTile::Mask(&l.mask.as_ref().unwrap().hide.tiles[&key])
-                        }
-                        Some(l) => ChannelTile::Paint(&l.tiles[&key]),
+                    let tile = if plane.id == -2 {
+                        ChannelTile::Mask(&l.mask.as_ref().unwrap().hide.tiles[&key])
+                    } else {
+                        ChannelTile::Paint(&l.tiles[&key])
                     };
                     for row in 0..height {
                         let ty = y.rem_euclid(t) as usize + row;
@@ -170,11 +184,11 @@ fn write_document(doc: &Document, big: bool, out: &mut (impl Write + Seek)) -> R
                     }
                 }
                 for row in band.chunks_exact(width) {
-                    put(Some(row))?;
+                    put(psd::Row::Samples(row))?;
                 }
             } else {
                 for _ in 0..height {
-                    put(None)?;
+                    put(psd::Row::Blank)?;
                 }
             }
             y += height as i32;
@@ -208,7 +222,9 @@ fn prefers_sparse(header: &[u8]) -> bool {
 
 fn load_from(input: &mut (impl Read + Seek)) -> Result<Loaded> {
     let mut header = [0; 22];
-    input.read_exact(&mut header)?;
+    input
+        .read_exact(&mut header)
+        .map_err(|e| malformed(e.into()))?;
 
     input.seek(SeekFrom::Start(0))?;
     // Existing public psd::decode returns a dense RGBA image. Large layered
@@ -222,7 +238,16 @@ fn load_from(input: &mut (impl Read + Seek)) -> Result<Loaded> {
 }
 
 fn load_dense(bytes: &[u8]) -> Result<Loaded> {
-    let image = psd::decode(bytes).map_err(|e| Error::Malformed(e.to_string()))?;
+    load_dense_within(bytes, psd::decoded_budget(bytes.len()))
+}
+
+/// `budget`: bytes of paint and mask tiles the document may take. The decoder
+/// has limits of its own, but they count the pixels of the layer rectangles.
+/// Tiles are 256 px squares, so thin or scattered layers take many times
+/// that, and a mask that hides everything outside its rectangle fills the
+/// canvas however small the rectangle is.
+fn load_dense_within(bytes: &[u8], mut budget: usize) -> Result<Loaded> {
+    let image = psd::decode_for_document(bytes).map_err(malformed)?;
     let paper = image.background.map_or(Color::WHITE, Color);
     let mut doc = Document::new(image.width, image.height, Some(paper))
         .map_err(|e| Error::Unsupported(e.to_string()))?;
@@ -232,7 +257,11 @@ fn load_dense(bytes: &[u8]) -> Result<Loaded> {
     }
     doc.layers.clear();
     let mut warnings = Vec::new();
-    let layers = import(&image.layers, &mut doc, &mut warnings);
+    check_tree(
+        image.layers.iter().map(count_nodes).sum(),
+        image.layers.iter().map(node_depth).max().unwrap_or(0),
+    )?;
+    let layers = import(&image.layers, &mut doc, &mut warnings, &mut budget).map_err(malformed)?;
     doc.layers = layers;
     if doc.layers.is_empty() {
         let id = doc.alloc_id();
@@ -241,13 +270,60 @@ fn load_dense(bytes: &[u8]) -> Result<Loaded> {
     Ok(Loaded { doc, warnings })
 }
 
+/// [`Error::Malformed`] says "not a valid .sai2 file", so a Photoshop file's
+/// problems go out under their own wording.
 fn malformed(e: psd::PsdError) -> Error {
     match e {
-        psd::PsdError::Unsupported(s) => Error::Unsupported(s),
+        psd::PsdError::Io(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+            invalid("the file is cut short")
+        }
         psd::PsdError::Io(e) => Error::Io(e),
-        e => Error::Malformed(e.to_string()),
+        e => Error::Unsupported(e.to_string()),
     }
 }
+
+fn invalid(what: &str) -> Error {
+    Error::Unsupported(psd::PsdError::Format(what.into()).to_string())
+}
+
+/// PSD allows more layers and deeper folders than a sumi document may have.
+/// Past these limits the document would open but could not be saved as
+/// `.sai2`, and its recovery data could not be read back after a crash.
+/// `depth`: how many folders the deepest layer is in.
+fn check_tree(layers: usize, depth: usize) -> Result<()> {
+    if layers > MAX_LAYERS {
+        return Err(sumi_core::Notice::TooManyLayers { max: MAX_LAYERS }.into());
+    }
+    if depth > MAX_DEPTH {
+        return Err(Error::Unsupported(format!(
+            "folders can be nested at most {MAX_DEPTH} levels deep (as in SAI)"
+        )));
+    }
+    Ok(())
+}
+
+// The decoder stops at 127 nested groups, which bounds the recursion.
+fn count_nodes(node: &PsdNode) -> usize {
+    match node {
+        PsdNode::Layer(_) => 1,
+        PsdNode::Group(g) => 1 + g.children.iter().map(count_nodes).sum::<usize>(),
+    }
+}
+
+fn node_depth(node: &PsdNode) -> usize {
+    match node {
+        PsdNode::Layer(_) => 0,
+        PsdNode::Group(g) => g
+            .children
+            .iter()
+            .map(|c| 1 + node_depth(c))
+            .max()
+            .unwrap_or(0),
+    }
+}
+
+const PAINT_TILE: usize = TILE * TILE * size_of::<sumi_core::tile::Px16>();
+const MASK_TILE: usize = TILE * TILE * size_of::<f32>();
 
 /// Charge the actual destination allocation; blank channels and empty space
 /// between tiles consume no import budget.
@@ -270,6 +346,7 @@ fn load_sparse(input: &mut (impl Read + Seek)) -> Result<Loaded> {
     }
     let mut budget = sumi_core::io::MAX_IMAGE_PIXELS * std::mem::size_of::<sumi_core::tile::Px16>();
     let mut stack = vec![Vec::new()];
+    let mut layers = 0;
     let mut warnings = Vec::new();
     for (index, entry) in table.entries.iter().enumerate() {
         let m = &entry.meta;
@@ -290,10 +367,17 @@ fn load_sparse(input: &mut (impl Read + Seek)) -> Result<Loaded> {
             continue;
         }
         let id = doc.alloc_id();
+        // Checked before the pixels are read. Neither the markers that end a
+        // folder nor the paper get here: they do not become layers.
+        layers += 1;
+        let inside = stack
+            .len()
+            .saturating_sub(if m.section == 0 { 1 } else { 2 });
+        check_tree(layers, inside)?;
         let mut layer = match m.section {
             1 | 2 if stack.len() > 1 => Layer::folder(id, m.name.clone(), stack.pop().unwrap()),
             0 => Layer::new(id, m.name.clone()),
-            _ => return Err(Error::Malformed("invalid group structure".into())),
+            _ => return Err(invalid("invalid group structure")),
         };
         if m.section != 0 {
             layer.props.open = m.section == 1;
@@ -323,7 +407,7 @@ fn load_sparse(input: &mut (impl Read + Seek)) -> Result<Loaded> {
         stack.last_mut().unwrap().push(layer);
     }
     if stack.len() != 1 {
-        return Err(Error::Malformed("unclosed group".into()));
+        return Err(invalid("unclosed group"));
     }
     let layers = stack.pop().unwrap();
     if !layers.is_empty() {
@@ -375,7 +459,7 @@ fn read_paint(
         let t = TILE as i32;
         let cols = (right - 1).div_euclid(t) - left.div_euclid(t) + 1;
         let rows = (bottom - 1).div_euclid(t) - top.div_euclid(t) + 1;
-        if (cols as u64) * (rows as u64) * (TILE * TILE * 8) as u64 > *budget as u64 {
+        if (cols as u64) * (rows as u64) * PAINT_TILE as u64 > *budget as u64 {
             return Err(psd::PsdError::Unsupported(
                 "opaque paint exceeds import memory budget".into(),
             ));
@@ -385,24 +469,24 @@ fn read_paint(
         if matches!(row, psd::SampleRow::Uniform(0)) {
             return Ok(());
         }
-        for x in left..right {
-            let a = row.at((x - left) as usize);
-            if a == 0 {
+        for (kx, ox, xs) in spans(left, (right - left) as usize) {
+            if xs.clone().all(|i| row.at(i) == 0) {
                 continue;
             }
-            let key = sumi_core::tile::tile_key(x, y);
+            let key = (kx, y.div_euclid(TILE as i32));
             let tile = match layer.tiles.entry(key) {
-                std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-                std::collections::hash_map::Entry::Vacant(e) => {
-                    charge_tile(budget, TILE * TILE * 8)?;
+                Entry::Occupied(e) => e.into_mut(),
+                Entry::Vacant(e) => {
+                    charge_tile(budget, PAINT_TILE)?;
                     e.insert(Tile::transparent())
                 }
             };
-            let idx =
-                y.rem_euclid(TILE as i32) as usize * TILE + x.rem_euclid(TILE as i32) as usize;
+            let idx = y.rem_euclid(TILE as i32) as usize * TILE + ox;
             // Preserve the straight alpha byte until all color planes have
             // arrived; quantise once in the same float order as import_pixels.
-            tile.raw_mut()[idx][3] = u16::from(a);
+            for (px, i) in tile.raw_mut()[idx..][..xs.len()].iter_mut().zip(xs) {
+                px[3] = u16::from(row.at(i));
+            }
         }
         Ok(())
     };
@@ -474,43 +558,11 @@ fn read_sparse_mask(
         flags: [1, u8::from(enabled), u8::from(flags & 1 == 0), 0],
         ..LayerMask::default()
     };
-    let mut set = |x: i32, y: i32, v: u8| -> psd::Res<()> {
-        if v != 255 {
-            if !mask
-                .hide
-                .tiles
-                .contains_key(&sumi_core::tile::tile_key(x, y))
-            {
-                charge_tile(budget, TILE * TILE * 4)?;
-            }
-            mask.hide_mut().set(x, y, 1.0 - f32::from(v) / 255.0);
-        }
-        Ok(())
-    };
-    let [top, left, bottom, right] = rect;
-    if default != 255 {
-        for y in 0..table.height as i32 {
-            if (top..bottom).contains(&y) {
-                for x in 0..left.clamp(0, table.width as i32) {
-                    set(x, y, default)?;
-                }
-                for x in right.clamp(0, table.width as i32)..table.width as i32 {
-                    set(x, y, default)?;
-                }
-            } else {
-                for x in 0..table.width as i32 {
-                    set(x, y, default)?;
-                }
-            }
-        }
-    }
+    let hide = mask.hide_mut();
+    mask_outside(hide, table.width, table.height, rect, default, budget)?;
+    let [_, left, _, right] = rect;
     table.rows(input, plane, rect, |y, row| {
-        if !matches!(row, psd::SampleRow::Uniform(255)) {
-            for x in left..right {
-                set(x, y, row.at((x - left) as usize))?;
-            }
-        }
-        Ok(())
+        mask_row(hide, left, y, (right - left) as usize, row, budget)
     })?;
     Ok(mask)
 }
@@ -654,12 +706,17 @@ fn export_mask(m: &LayerMask) -> Result<PsdMask> {
 
 // ---- import ----
 
-fn import(nodes: &[PsdNode], doc: &mut Document, warnings: &mut Vec<Notice>) -> Vec<Layer> {
+fn import(
+    nodes: &[PsdNode],
+    doc: &mut Document,
+    warnings: &mut Vec<Notice>,
+    budget: &mut usize,
+) -> psd::Res<Vec<Layer>> {
     let mut out = Vec::new();
     for n in nodes {
         match n {
             PsdNode::Group(g) => {
-                let children = import(&g.children, doc, warnings);
+                let children = import(&g.children, doc, warnings, budget)?;
                 let id = doc.alloc_id();
                 let mut f = Layer::folder(id, g.name.clone(), children);
                 f.props.opacity = f32::from(g.opacity) / 255.0;
@@ -670,7 +727,8 @@ fn import(nodes: &[PsdNode], doc: &mut Document, warnings: &mut Vec<Notice>) -> 
                 f.mask = g
                     .mask
                     .as_ref()
-                    .map(|m| import_mask(m, doc.width, doc.height));
+                    .map(|m| import_mask(m, doc.width, doc.height, budget))
+                    .transpose()?;
                 match g.blend {
                     Some(b) => f.props.blend = b,
                     None => f.props.pass_through = true,
@@ -685,9 +743,9 @@ fn import(nodes: &[PsdNode], doc: &mut Document, warnings: &mut Vec<Notice>) -> 
                 l.props.blend = p.blend;
                 l.props.clipping = p.clipping;
                 l.props.locks = p.locks;
-                l.tiles = import_pixels(p);
+                l.tiles = import_pixels(p, budget)?;
                 if let Some(m) = &p.mask {
-                    l.mask = Some(import_mask(m, doc.width, doc.height));
+                    l.mask = Some(import_mask(m, doc.width, doc.height, budget)?);
                 }
                 if p.width > 0 && (p.left < 0 || p.top < 0) {
                     warnings.push(Notice::PixelsOutsideKept {
@@ -698,66 +756,158 @@ fn import(nodes: &[PsdNode], doc: &mut Document, warnings: &mut Vec<Notice>) -> 
             }
         }
     }
-    out
+    Ok(out)
+}
+
+/// Split an off-canvas interval at tile boundaries. Advance in source
+/// coordinates so a right edge near i32::MAX never rounds up past it.
+/// Each item gives tile index, offset within the tile, and source range.
+fn spans(origin: i32, length: usize) -> impl Iterator<Item = (i32, usize, std::ops::Range<usize>)> {
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        if at == length {
+            return None;
+        }
+        let x = origin + at as i32;
+        let offset = x.rem_euclid(TILE as i32) as usize;
+        let start = at;
+        at += (length - at).min(TILE - offset);
+        Some((x.div_euclid(TILE as i32), offset, start..at))
+    })
 }
 
 /// Straight RGBA8 at (left, top) as premultiplied tiles.
-fn import_pixels(p: &PsdLayer) -> HashMap<TileKey, Tile> {
-    let t = TILE as i32;
-    let mut work: HashMap<TileKey, Vec<[f32; 4]>> = HashMap::new();
-    for y in 0..p.height as i32 {
-        for x in 0..p.width as i32 {
-            let o = (y as usize * p.width as usize + x as usize) * 4;
-            let a = p.rgba[o + 3];
-            if a == 0 {
-                continue;
+fn import_pixels(p: &PsdLayer, budget: &mut usize) -> psd::Res<HashMap<TileKey, Tile>> {
+    let mut tiles = HashMap::new();
+    let pixels = p.rgba.as_chunks::<4>().0;
+    let width = p.width as usize;
+    for (ky, oy, ys) in spans(p.top, p.height as usize) {
+        for (kx, ox, xs) in spans(p.left, width) {
+            // A fully transparent tile is neither allocated nor charged.
+            // A nonzero 8-bit alpha stays nonzero when quantized to u16.
+            let mut tile = None;
+            for (dy, y) in ys.clone().enumerate() {
+                let src = &pixels[y * width..][xs.clone()];
+                if src.iter().all(|p| p[3] == 0) {
+                    continue;
+                }
+                if tile.is_none() {
+                    charge_tile(budget, PAINT_TILE)?;
+                    tile = Some(Tile::transparent());
+                }
+                let start = (oy + dy) * TILE + ox;
+                let dst = &mut tile.as_mut().unwrap().raw_mut()[start..][..src.len()];
+                for (d, &[r, g, b, a]) in dst.iter_mut().zip(src) {
+                    let af = f32::from(a) / 255.0;
+                    let c = |v: u8| f32::from(v) / 255.0 * af;
+                    *d = sumi_core::tile::quantize([c(r), c(g), c(b), af]);
+                }
             }
-            let (cx, cy) = (p.left + x, p.top + y);
-            let key = (cx.div_euclid(t), cy.div_euclid(t));
-            let tile = work
-                .entry(key)
-                .or_insert_with(|| vec![[0.0; 4]; TILE * TILE]);
-            let af = f32::from(a) / 255.0;
-            let c = |v: u8| f32::from(v) / 255.0 * af;
-            tile[cy.rem_euclid(t) as usize * TILE + cx.rem_euclid(t) as usize] =
-                [c(p.rgba[o]), c(p.rgba[o + 1]), c(p.rgba[o + 2]), af];
+            if let Some(tile) = tile {
+                tiles.insert((kx, ky), tile);
+            }
         }
     }
-    work.into_iter()
-        .map(|(k, px)| (k, Tile::from_f32(&px)))
-        .filter(|(_, tile)| !tile.is_empty())
-        .collect()
+    Ok(tiles)
 }
 
 /// A PSD mask (255 = visible) as a sumi mask over the canvas.
-fn import_mask(m: &PsdMask, width: u32, height: u32) -> LayerMask {
+fn import_mask(m: &PsdMask, width: u32, height: u32, budget: &mut usize) -> psd::Res<LayerMask> {
     // SAI keeps the enabled switch and flag bit 0 in lmsk bytes 1 and 2.
     let mut mask = LayerMask {
         enabled: m.enabled,
         flags: [1, u8::from(m.enabled), u8::from(!m.relative), 0],
         ..LayerMask::default()
     };
-    let outside = 1.0 - f32::from(m.default) / 255.0;
-    let xs = m.left..m.left + m.width as i32;
-    let ys = m.top..m.top + m.height as i32;
+    let hide = mask.hide_mut();
+    let (left, top) = (m.left, m.top);
+    let (right, bottom) = (left + m.width as i32, top + m.height as i32);
+    mask_outside(
+        hide,
+        width,
+        height,
+        [top, left, bottom, right],
+        m.default,
+        budget,
+    )?;
+    let stride = m.width as usize;
+    for (row, y) in (top..bottom).enumerate() {
+        let data = &m.data[row * stride..][..stride];
+        mask_row(hide, left, y, stride, psd::SampleRow::Values(data), budget)?;
+    }
+    Ok(mask)
+}
+
+/// A default applies only on canvas, while the rectangle itself may
+/// extend beyond it. Both readers must charge a shared edge tile once.
+fn mask_outside(
+    hide: &mut sumi_core::selection::Mask,
+    width: u32,
+    height: u32,
+    [top, left, bottom, right]: [i32; 4],
+    default: u8,
+    budget: &mut usize,
+) -> psd::Res<()> {
+    let outside = 1.0 - f32::from(default) / 255.0;
     if outside > 0.0 {
-        for y in 0..height as i32 {
-            for x in 0..width as i32 {
-                if !ys.contains(&y) || !xs.contains(&x) {
-                    mask.hide_mut().set(x, y, outside);
+        // Tile by tile: a pixel at a time, looking its tile up, takes minutes
+        // for a file of many layers with such masks.
+        let t = TILE as i32;
+        let (w, h) = (width as i32, height as i32);
+        let (cols, rows) = ((w + t - 1) / t, (h + t - 1) / t);
+        for (tx, ty) in (0..rows).flat_map(|y| (0..cols).map(move |x| (x, y))) {
+            let (x0, y0) = (tx * t, ty * t);
+            let (x1, y1) = ((x0 + t).min(w), (y0 + t).min(h));
+            if left <= x0 && x1 <= right && top <= y0 && y1 <= bottom {
+                continue; // no pixel of this tile is outside the rectangle
+            }
+            charge_tile(budget, MASK_TILE)?;
+            let tile = hide.tile_mut((tx, ty));
+            for y in y0..y1 {
+                let row = &mut tile[(y - y0) as usize * TILE..][..(x1 - x0) as usize];
+                if (top..bottom).contains(&y) {
+                    // left and right of the rectangle
+                    let a = (left.clamp(x0, x1) - x0) as usize;
+                    let b = (right.clamp(x0, x1) - x0) as usize;
+                    row[..a].fill(outside);
+                    row[b..].fill(outside);
+                } else {
+                    row.fill(outside);
                 }
             }
         }
     }
-    for (row, y) in ys.enumerate() {
-        for (col, x) in xs.clone().enumerate() {
-            let value = m.data[row * m.width as usize + col];
-            if value != 255 {
-                mask.hide_mut().set(x, y, 1.0 - f32::from(value) / 255.0);
-            }
+    Ok(())
+}
+
+/// Skip white spans before accessing the map. A uniform white channel
+/// must never materialize a tile or spend any of the decode budget.
+fn mask_row(
+    hide: &mut sumi_core::selection::Mask,
+    left: i32,
+    y: i32,
+    width: usize,
+    row: psd::SampleRow<'_>,
+    budget: &mut usize,
+) -> psd::Res<()> {
+    if matches!(row, psd::SampleRow::Uniform(255)) {
+        return Ok(());
+    }
+    for (kx, ox, xs) in spans(left, width) {
+        if xs.clone().all(|i| row.at(i) == 255) {
+            continue;
+        }
+        let key = (kx, y.div_euclid(TILE as i32));
+        if !hide.tiles.contains_key(&key) {
+            charge_tile(budget, MASK_TILE)?;
+        }
+        let start = y.rem_euclid(TILE as i32) as usize * TILE + ox;
+        let dst = &mut hide.tile_mut(key)[start..][..xs.len()];
+        for (d, i) in dst.iter_mut().zip(xs) {
+            *d = 1.0 - f32::from(row.at(i)) / 255.0;
         }
     }
-    mask
+    Ok(())
 }
 
 #[cfg(test)]
@@ -849,6 +999,43 @@ mod tests {
     #[ignore = "writes a 1.7 GB PSB temporary file"]
     fn maximum_square_psb_file_round_trip() {
         assert!(sparse_psb_round_trip(100_000) < 1_750_000_000);
+    }
+
+    #[test]
+    fn packed_merged_planes_match_repeated_composites() {
+        for paper in [None, Some(Color([13, 77, 111]))] {
+            let mut doc = Document::new(517, 519, paper).unwrap();
+            for x in 0..517 {
+                let c = (x % 151) as f32 / 303.;
+                doc.layers[0].set_pixel(x, 5, [c, 0.1, 0.4, 0.5]);
+            }
+            doc.layers[0].set_pixel(515, 518, [0., 0.5, 0., 1.]);
+            for big in [false, true] {
+                let mut expected = Cursor::new(Vec::new());
+                let mut calls = 0;
+                write_with_merged(&doc, big, &mut expected, |id, put| {
+                    calls += 1;
+                    for row in doc.render_rgba8().chunks_exact(doc.width as usize * 4) {
+                        let plane: Vec<_> =
+                            row.as_chunks::<4>().0.iter().map(|px| px[id]).collect();
+                        put(psd::Row::Samples(&plane))?;
+                    }
+                    Ok(())
+                })
+                .unwrap();
+                assert_eq!(calls, if paper.is_none() { 4 } else { 3 });
+                for limit in [0, 2000, usize::MAX] {
+                    let mut actual = Cursor::new(Vec::new());
+                    let mut planes = merged::Merged::new(limit);
+                    write_with_merged(&doc, big, &mut actual, |id, put| {
+                        planes.plane(&doc, id, put)
+                    })
+                    .unwrap();
+                    assert_eq!(planes.rendered, 4);
+                    assert_eq!(actual, expected);
+                }
+            }
+        }
     }
 
     #[test]
@@ -1055,6 +1242,144 @@ mod tests {
                     w.props.name
                 );
                 assert_eq!(k.pixel(9, 3), [0.0; 4]);
+            }
+        }
+    }
+    /// FF-07: the decoder's budget counts rectangles; tiles and the hidden
+    /// surroundings of a mask came on top without any limit, so 60 records
+    /// (15 KB) made 240 MiB of mask and each further record 4 MiB more.
+    #[test]
+    fn imported_tiles_match_setting_straight_pixels() {
+        let (width, height) = (513u32, 263u32);
+        let mut reference = Layer::new(1, "pixels");
+        let mut rgba = Vec::new();
+        for y in 0..height {
+            for x in 0..width {
+                let a = if x < 13 { 0 } else { (1 + (x + y) % 255) as u8 };
+                let (r, g, b) = (x as u8, y as u8, (x ^ y) as u8);
+                rgba.extend([r, g, b, a]);
+                if a != 0 {
+                    let alpha = f32::from(a) / 255.;
+                    let c = |v| f32::from(v) / 255. * alpha;
+                    reference.set_pixel(x as i32 - 13, y as i32 - 1, [c(r), c(g), c(b), alpha]);
+                }
+            }
+        }
+        let layer = PsdLayer {
+            width,
+            height,
+            rgba,
+            left: -13,
+            top: -1,
+            name: "pixels".into(),
+            opacity: 255,
+            blend: BlendMode::Normal,
+            visible: true,
+            clipping: false,
+            locks: Default::default(),
+            mask: None,
+        };
+        let mut budget = reference.tiles.len() * PAINT_TILE;
+        assert_eq!(reference.tiles.len(), 6);
+        assert!(import_pixels(&layer, &mut budget).unwrap() == reference.tiles);
+        assert_eq!(budget, 0);
+        assert!(import_pixels(&layer, &mut (6 * PAINT_TILE - 1)).is_err());
+    }
+
+    #[test]
+    fn document_decode_validates_discarded_merged_image() {
+        for big in [false, true] {
+            let mut doc = Document::new(37, 31, None).unwrap();
+            doc.layers[0].set_pixel(5, 2, [1., 0., 0., 1.]);
+            let bytes = psd_bytes(&doc, big).unwrap().0;
+            let mut expected = psd::decode(&bytes).unwrap();
+            assert_eq!(expected.composite.len(), 37 * 31 * 4);
+            expected.composite.clear();
+            assert_eq!(expected, psd::decode_for_document(&bytes).unwrap());
+            let short = &bytes[..bytes.len() - 1];
+            assert_eq!(
+                psd::decode(short).unwrap_err().to_string(),
+                psd::decode_for_document(short).unwrap_err().to_string()
+            );
+        }
+    }
+
+    #[test]
+    fn tiles_of_an_imported_psd_are_budgeted() {
+        use crate::fault::docs::{PsdFile, PsdRecord};
+        let file = |record: fn() -> PsdRecord, count: usize| {
+            PsdFile {
+                size: (1000, 1000),
+                depth: 8,
+                gray: false,
+                compression: 1,
+                records: (0..count).map(|_| record()).collect(),
+            }
+            .bytes()
+        };
+        // Hides the whole canvas: 4 x 4 tiles of 256 KiB each.
+        let hidden = || PsdRecord {
+            mask: Some(([0; 4], 0)),
+            ..PsdRecord::layer([0; 4])
+        };
+        // One pixel wide, 1000 high: 4 tiles of 512 KiB for 1000 pixels.
+        let thin = || PsdRecord::layer([0, 7, 1000, 8]);
+        for (record, tiles) in [
+            (hidden as fn() -> PsdRecord, 16 * MASK_TILE),
+            (thin, 4 * PAINT_TILE),
+        ] {
+            let bytes = file(record, 3);
+            let doc = load_dense_within(&bytes, 3 * tiles).unwrap().doc;
+            assert_eq!(doc.layers.len(), 3);
+            let err = load_dense_within(&bytes, 3 * tiles - 1).unwrap_err();
+            assert!(err.to_string().contains("budget"), "{err}");
+        }
+    }
+
+    /// The tile-wise fill against the obvious pixel-wise one.
+    #[test]
+    fn masks_hidden_outside_match_a_fill_by_pixel() {
+        let (width, height) = (600, 300);
+        for (left, top, w, h) in [
+            (0, 0, 0, 0),
+            (10, 20, 30, 40),
+            (-50, -50, 100, 100),
+            (256, 0, 256, 256),
+            (0, 0, 600, 300),
+            (-10, 250, 700, 10),
+            (590, 290, 100, 100),
+            (700, 400, 5, 5),
+            (-20, 10, 5, 5),
+        ] {
+            for default in [0u8, 100, 255] {
+                let data = (0..w * h).map(|i| (i * 7 % 256) as u8).collect();
+                let mask = PsdMask {
+                    left,
+                    top,
+                    width: w as u32,
+                    height: h as u32,
+                    data,
+                    default,
+                    enabled: true,
+                    relative: false,
+                };
+                let got = import_mask(&mask, width, height, &mut (1 << 30)).unwrap();
+                let mut want = sumi_core::selection::Mask::new();
+                for y in 0..height as i32 {
+                    for x in 0..width as i32 {
+                        let inside = (left..left + w).contains(&x) && (top..top + h).contains(&y);
+                        if !inside && default != 255 {
+                            want.set(x, y, 1.0 - f32::from(default) / 255.0);
+                        }
+                    }
+                }
+                for (i, &v) in mask.data.iter().enumerate() {
+                    if v != 255 {
+                        let i = i as i32;
+                        want.set(left + i % w, top + i / w, 1.0 - f32::from(v) / 255.0);
+                    }
+                }
+                assert!(*got.hide == want, "{left},{top} {w}x{h}, default {default}");
             }
         }
     }

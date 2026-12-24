@@ -18,7 +18,7 @@ const FULL_VIEW_TILES: usize = 256;
 /// Maps canvas pixels to screen points: scale by `zoom`, mirror
 /// (horizontally, SAI's "H"), rotate by `angle`, then shift by `offset`.
 /// Only the view changes; the picture does not.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
     /// Screen points per canvas pixel.
     pub zoom: f32,
@@ -248,27 +248,76 @@ impl ViewRegion {
 struct ReducedView {
     region: ViewRegion,
     state: u64,
-    /// Union of changed canvas pixels, including damage accumulated while
-    /// the navigator was deferred. Coordinates are clipped to the region.
-    dirty: Option<[u32; 4]>,
+    /// Tiles last drawn through the stroke cache. It can round a pixel one
+    /// level differently from the exact composite, so these have to be drawn
+    /// again once no stroke is live. Remembering which ones they are matters:
+    /// drawing the whole overview again would composite the entire canvas at
+    /// every pen-up, just to settle the few tiles under the stroke. Kept apart
+    /// from `dirty` because cancelling a stroke changes no document state.
+    approximate: HashSet<TileKey>,
+    /// Keep disjoint damage across frames while the navigator is deferred.
+    dirty: HashSet<TileKey>,
     texture: TextureHandle,
+}
+
+/// The tiles drawn into an overview by these patches (canvas rectangles). All
+/// tiles under a patch count, not only the damaged ones it was made for: the
+/// patch is composited as a whole.
+fn patch_tiles(patches: &[[u32; 4]]) -> HashSet<TileKey> {
+    let t = TILE as u32;
+    let mut keys = HashSet::new();
+    for &[left, top, right, bottom] in patches {
+        for y in top / t..bottom.div_ceil(t) {
+            keys.extend((left / t..right.div_ceil(t)).map(|x| (x as i32, y as i32)));
+        }
+    }
+    keys
 }
 
 impl ReducedView {
     fn invalidate(&mut self, keys: &HashSet<TileKey>) {
         let (xs, ys) = self.region.tiles();
+        self.dirty.extend(
+            keys.iter()
+                .copied()
+                .filter(|(x, y)| xs.contains(x) && ys.contains(y)),
+        );
+    }
+
+    /// A few tightly cropped patches avoid compositing the gap between
+    /// symmetric dabs. Bound the number of uploads even for a long diagonal,
+    /// and keep one batch unless splitting saves at least half the area.
+    fn patches(&self) -> Vec<[u32; 4]> {
         let [left, top, right, bottom] = self.region.bounds;
-        for &(x, y) in keys {
-            if !xs.contains(&x) || !ys.contains(&y) {
-                continue;
-            }
-            let (x, y) = (x as u32 * TILE as u32, y as u32 * TILE as u32);
-            let d = self.dirty.get_or_insert([right, bottom, left, top]);
+        let empty = [right, bottom, left, top];
+        let t = TILE as u32;
+        let include = |d: &mut [u32; 4], (x, y): TileKey| {
+            let (x, y) = (x as u32 * t, y as u32 * t);
             d[0] = d[0].min(x.max(left));
             d[1] = d[1].min(y.max(top));
-            d[2] = d[2].max((x + TILE as u32).min(right));
-            d[3] = d[3].max((y + TILE as u32).min(bottom));
+            d[2] = d[2].max((x + t).min(right));
+            d[3] = d[3].max((y + t).min(bottom));
+        };
+        let mut all = empty;
+        for &key in &self.dirty {
+            include(&mut all, key);
         }
+        let area = |&[x, y, r, b]: &[u32; 4]| u64::from(r - x) * u64::from(b - y);
+        if self.dirty.len() > 1 && area(&all) >= 2 * (TILE * TILE * self.dirty.len()) as u64 {
+            // Bucket by position, then crop each bucket to its actual damage.
+            // Assign whole tiles so bucket boundaries never split a dab.
+            let mut boxes = [empty; 9];
+            for &(x, y) in &self.dirty {
+                let col = (x as u32 * t).saturating_sub(all[0]) * 3 / (all[2] - all[0]);
+                let row = (y as u32 * t).saturating_sub(all[1]) * 3 / (all[3] - all[1]);
+                include(&mut boxes[(row * 3 + col) as usize], (x, y));
+            }
+            let parts: Vec<_> = boxes.into_iter().filter(|d| *d != empty).collect();
+            if 2 * parts.iter().map(area).sum::<u64>() <= area(&all) {
+                return parts;
+            }
+        }
+        vec![all]
     }
 
     fn paint(&self, painter: &egui::Painter, area: Rect, view: &View) {
@@ -278,12 +327,14 @@ impl ReducedView {
         textured_quad(painter, self.texture.id(), corners, vec2(1.0, 1.0));
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn update<K>(
         mut entry: std::collections::hash_map::Entry<'_, K, Self>,
         ctx: &egui::Context,
         doc: &Document,
         state: u64,
         preview: Option<&StrokePreview<'_>>,
+        cache: Option<&sumi_core::StrokeCache>,
         region: ViewRegion,
         defer: bool,
     ) where
@@ -296,48 +347,83 @@ impl ReducedView {
             }
             return;
         }
-        let cached = match &mut entry {
+        let mut cached = match &mut entry {
             std::collections::hash_map::Entry::Occupied(e) => Some(e.get_mut()),
             std::collections::hash_map::Entry::Vacant(_) => None,
         };
-        if cached.as_ref().is_some_and(|image| {
-            image.region == region && ((image.dirty.is_none() && image.state == state) || defer)
-        }) {
+        if cache.is_none()
+            && let Some(image) = cached.as_deref_mut()
+        {
+            let settle = std::mem::take(&mut image.approximate);
+            image.dirty.extend(settle);
+        }
+        let reusable = cached
+            .as_ref()
+            .filter(|image| image.region == region && image.state == state);
+        if reusable.is_some_and(|image| image.dirty.is_empty())
+            || (defer && cached.as_ref().is_some_and(|image| image.region == region))
+        {
             return;
         }
-        let damage = cached
-            .as_ref()
-            .filter(|image| image.region == region && image.state == state)
-            .and_then(|image| image.dirty)
-            .unwrap_or(region.bounds);
-        let Ok(part) =
-            sumi_core::io::preview_region_patch(doc, region.bounds, region.side, preview, damage)
-        else {
-            if let std::collections::hash_map::Entry::Occupied(image) = entry {
-                image.remove();
+        // Adjacent patches may share an output bin. Both compute its whole
+        // footprint on the full region's grid, so either write is identical.
+        let render = |damage| {
+            let part = sumi_core::io::preview_region_patch(
+                doc,
+                region.bounds,
+                region.side,
+                preview,
+                cache,
+                damage,
+            )
+            .ok()?;
+            let size = [part.width as usize, part.height as usize];
+            Some((
+                part.origin,
+                ColorImage::from_rgba_unmultiplied(size, &part.rgba),
+            ))
+        };
+        let patches = reusable.map_or_else(|| vec![region.bounds], |image| image.patches());
+        let approximate = match cache {
+            Some(_) => patch_tiles(&patches),
+            None => HashSet::new(),
+        };
+        let Some(cached) = cached else {
+            if let Some((_, image)) = render(region.bounds) {
+                entry.or_insert_with(|| ReducedView {
+                    region,
+                    state,
+                    approximate,
+                    dirty: HashSet::new(),
+                    texture: ctx.load_texture("canvas overview", image, TILE_TEXTURE),
+                });
             }
             return;
         };
-        let size = [part.width as usize, part.height as usize];
-        let image = ColorImage::from_rgba_unmultiplied(size, &part.rgba);
-        if let Some(cached) = cached {
-            if damage != region.bounds || cached.texture.size() == size {
+        for damage in patches {
+            let Some((origin, image)) = render(damage) else {
+                if let std::collections::hash_map::Entry::Occupied(image) = entry {
+                    image.remove();
+                }
+                return;
+            };
+            if damage != region.bounds || cached.texture.size() == image.size {
                 // A pan can change every sample without changing texture size.
-                cached.texture.set_partial(part.origin, image, TILE_TEXTURE);
+                cached.texture.set_partial(origin, image, TILE_TEXTURE);
             } else {
                 cached.texture.set(image, TILE_TEXTURE);
             }
-            cached.region = region;
-            cached.state = state;
-            cached.dirty = None;
-        } else {
-            entry.or_insert_with(|| ReducedView {
-                region,
-                state,
-                dirty: None,
-                texture: ctx.load_texture("canvas overview", image, TILE_TEXTURE),
-            });
         }
+        cached.region = region;
+        cached.state = state;
+        cached.dirty.clear();
+        // (After a change of region or size these can name tiles outside it;
+        // `patches` would then start from the wrong box.)
+        cached.approximate.extend(approximate);
+        let (xs, ys) = cached.region.tiles();
+        cached
+            .approximate
+            .retain(|(x, y)| xs.contains(x) && ys.contains(y));
     }
 }
 
@@ -390,6 +476,19 @@ impl TileTextures {
                 Dirty::All => {}
                 Dirty::Tiles(keys) => keys.extend(restored),
                 Dirty::Nothing => dirty = Dirty::Tiles(restored),
+            }
+        }
+        if !matches!(dirty, Dirty::All) {
+            // take_dirty covers every change since the last sync, including
+            // undo, so with that damage noted the images belong to the new
+            // state. `Nothing` counts too: a new selection is a new state with
+            // the same picture. (`All` drops the images in `invalidate`.)
+            for image in self
+                .reduced
+                .values_mut()
+                .chain(self.restored_images.values_mut())
+            {
+                image.state = editor.state_id();
             }
         }
         self.invalidate(&dirty);
@@ -453,12 +552,14 @@ impl TileTextures {
         slot: Option<egui::ViewportId>,
     ) {
         region.side = region.reduced_side(slot);
+        let cache = preview.and_then(|p| self.shared_cache(doc, state, p.layer));
         ReducedView::update(
             self.reduced.entry(slot),
             ctx,
             doc,
             state,
             preview,
+            cache.as_deref(),
             region,
             slot.is_none() && self.defer_navigator,
         );
@@ -534,12 +635,14 @@ impl TileTextures {
                 side: r.reduced_side(Some(egui::ViewportId::ROOT)),
                 ..r
             };
+            let cache = preview.and_then(|p| self.shared_cache(doc, state, p.layer));
             ReducedView::update(
                 self.restored_images.entry(r),
                 ctx,
                 doc,
                 state,
                 preview,
+                cache.as_deref(),
                 overview,
                 false,
             );
@@ -1206,6 +1309,174 @@ mod tests {
         tiles.track_main_region(next);
         assert_eq!(tiles.ensure(&ctx, &doc, 1, None, next), 2);
         assert!(tiles.texture(&(0, 0)).is_none());
+    }
+
+    #[test]
+    fn overview_shares_the_live_cache_and_settles_on_cancel() {
+        let doc = Document::new(513, 289, None).unwrap();
+        let ctx = egui::Context::default();
+        let mut tiles = TileTextures::default();
+        let region = ViewRegion {
+            bounds: [0, 0, 513, 289],
+            side: 137,
+        };
+        let dabs = [((1, 0), sumi_core::tile::Tile::filled([0., 0.5, 0., 0.5]))].into();
+        let preview = StrokePreview {
+            layer: doc.layers[0].id,
+            tiles: &dabs,
+            mask: &Default::default(),
+        };
+        tiles.ensure_reduced(&ctx, &doc, 0, Some(&preview), region, None);
+        let cache = tiles.stroke_cache.as_ref().unwrap().1.id();
+        tiles.ensure_reduced(
+            &ctx,
+            &doc,
+            0,
+            Some(&preview),
+            region,
+            Some(egui::ViewportId::ROOT),
+        );
+        assert_eq!(tiles.stroke_cache.as_ref().unwrap().1.id(), cache);
+        let id = tiles.reduced[&None].texture.id();
+        assert!(ctx.tex_manager().write().take_delta().set.contains_key(&id));
+        tiles.end_stroke();
+        tiles.ensure_reduced(&ctx, &doc, 0, None, region, None);
+        let delta = ctx.tex_manager().write().take_delta();
+        let egui::ImageData::Color(image) = &delta.set[&id][0].image;
+        assert_eq!(image.size, tiles.reduced[&None].texture.size());
+        assert!(image.pixels.iter().all(|p| p.a() == 0));
+    }
+
+    /// Lifting the pen must cost the tiles under the stroke, not the canvas.
+    #[test]
+    fn after_a_stroke_only_its_tiles_are_settled() {
+        let mut editor = Editor::new(Document::new(2048, 2048, None).unwrap());
+        let ctx = egui::Context::default();
+        let mut tiles = TileTextures::default();
+        let region = ViewRegion {
+            bounds: [0, 0, 2048, 2048],
+            side: 256, // one overview pixel for 8 × 8, so a tile is 32 × 32
+        };
+        let uploaded = |tiles: &TileTextures| {
+            let id = tiles.reduced[&None].texture.id();
+            let delta = ctx.tex_manager().write().take_delta();
+            let sets = delta.set.get(&id).map_or(&[][..], |sets| &sets[..]);
+            sets.iter()
+                .map(|set| {
+                    let egui::ImageData::Color(image) = &set.image;
+                    image.pixels.len()
+                })
+                .sum::<usize>()
+        };
+        // the settled picture, drawn once in full
+        tiles.invalidate_document(&mut editor, &mut HashSet::new());
+        let state = editor.state_id();
+        tiles.ensure_reduced(&ctx, editor.document(), state, None, region, None);
+        assert_eq!(uploaded(&tiles), 256 * 256);
+        // a stroke in progress on one tile
+        let key = (3, 4);
+        let dabs = [(key, sumi_core::tile::Tile::filled([0., 0.5, 0., 0.5]))].into();
+        let preview = StrokePreview {
+            layer: editor.document().layers[0].id,
+            tiles: &dabs,
+            mask: &Default::default(),
+        };
+        tiles.invalidate(&Dirty::Tiles([key].into()));
+        tiles.ensure_reduced(&ctx, editor.document(), state, Some(&preview), region, None);
+        assert_eq!(uploaded(&tiles), 32 * 32);
+        // the pen is up; the commit is a new state that names the same tile
+        tiles.end_stroke();
+        editor
+            .apply(sumi_core::Command::Stroke {
+                layer: editor.document().layers[0].id,
+                brush: sumi_core::BrushParams::default(),
+                points: vec![sumi_core::StrokePoint {
+                    x: 900.,
+                    y: 1150.,
+                    pressure: 1.,
+                    tip_angle: None,
+                }],
+                target: sumi_core::Target::Pixels,
+                symmetry: None,
+            })
+            .unwrap();
+        tiles.invalidate_document(&mut editor, &mut HashSet::new());
+        let state = editor.state_id();
+        tiles.ensure_reduced(&ctx, editor.document(), state, None, region, None);
+        assert_eq!(uploaded(&tiles), 32 * 32);
+        assert!(tiles.reduced[&None].approximate.is_empty());
+        // a new selection is a new state, but nothing to draw
+        editor.apply(sumi_core::Command::SelectAll).unwrap();
+        tiles.invalidate_document(&mut editor, &mut HashSet::new());
+        let state = editor.state_id();
+        tiles.ensure_reduced(&ctx, editor.document(), state, None, region, None);
+        assert_eq!(uploaded(&tiles), 0);
+    }
+
+    #[test]
+    fn two_corner_undo_updates_two_patches_on_the_original_grid() {
+        use sumi_core::{BrushParams, Command, StrokePoint, Target};
+        let mut editor = Editor::new(Document::new(2048, 2048, None).unwrap());
+        let ctx = egui::Context::default();
+        let mut tiles = TileTextures::default();
+        let region = ViewRegion {
+            bounds: [0, 0, 2048, 2048],
+            side: 251,
+        };
+        for x in [64., 1984.] {
+            editor
+                .apply(Command::Stroke {
+                    layer: editor.document().layers[0].id,
+                    brush: BrushParams::default(),
+                    points: vec![StrokePoint {
+                        x,
+                        y: x,
+                        pressure: 1.,
+                        tip_angle: None,
+                    }],
+                    target: Target::Pixels,
+                    symmetry: None,
+                })
+                .unwrap();
+        }
+        let sync = |tiles: &mut TileTextures, editor: &mut Editor| {
+            tiles.invalidate_document(editor, &mut HashSet::new());
+            tiles.ensure_reduced(
+                &ctx,
+                editor.document(),
+                editor.state_id(),
+                None,
+                region,
+                None,
+            );
+        };
+        sync(&mut tiles, &mut editor);
+        let id = tiles.reduced[&None].texture.id();
+        let delta = ctx.tex_manager().write().take_delta();
+        let egui::ImageData::Color(initial) = &delta.set[&id][0].image;
+        let mut merged = initial.pixels.clone();
+        assert!(merged.iter().any(|p| p.a() > 0));
+        tiles.defer_navigator = true;
+        editor.undo().unwrap();
+        sync(&mut tiles, &mut editor);
+        tiles.defer_navigator = false;
+        editor.undo().unwrap();
+        sync(&mut tiles, &mut editor);
+        let delta = ctx.tex_manager().write().take_delta();
+        let updates = &delta.set[&id];
+        assert_eq!(updates.len(), 2);
+        let mut uploaded = 0;
+        for patch in updates {
+            let [x, y] = patch.pos.unwrap();
+            let egui::ImageData::Color(image) = &patch.image;
+            uploaded += image.pixels.len();
+            for (dy, row) in image.pixels.chunks_exact(image.size[0]).enumerate() {
+                let start = (y + dy) * initial.size[0] + x;
+                merged[start..start + row.len()].copy_from_slice(row);
+            }
+        }
+        assert_eq!(uploaded, 32 * 32 * 2);
+        assert!(merged.iter().all(|p| p.a() == 0));
     }
 
     #[test]

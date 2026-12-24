@@ -34,6 +34,32 @@ pub(super) fn script() -> Vec<Step> {
         s.push(Step::Finish);
         return s;
     }
+    // Single sections by name, e.g. `SUMI_SELFTEST_ONLY=illustration,file_viewer`:
+    // to look into one failing check without the half hour before it. Add a
+    // section here when it is needed; each must be able to start from the
+    // fresh window.
+    if let Some(only) = std::env::var_os("SUMI_SELFTEST_ONLY") {
+        type Section = (&'static str, fn(&mut Vec<Step>));
+        const SECTIONS: &[Section] = &[
+            ("illustration", illustration_tools),
+            ("file_viewer", file_viewer::file_viewer),
+            ("references", reference_images),
+            ("mcp", mcp_attach),
+            ("floating", floating_views),
+            ("filters", review_transform_filter),
+            ("blur", selection_and_blur_options),
+        ];
+        for name in only.to_string_lossy().split(',') {
+            match SECTIONS.iter().find(|(n, _)| *n == name) {
+                Some((_, section)) => section(&mut s),
+                None => s.push(Step::Do(|_| {
+                    check("SUMI_SELFTEST_ONLY names a section", false, "")
+                })),
+            }
+        }
+        s.push(Step::Finish);
+        return s;
+    }
     migrate::first_run(&mut s);
     basic_tool_defaults(&mut s);
     mcp_attach(&mut s);
@@ -118,6 +144,30 @@ pub(super) fn script() -> Vec<Step> {
                 && std::fs::metadata(dir.join("journal.jsonl")).is_ok_and(|m| m.len() == 0),
             "no recovery snapshot or journal entries",
         );
+        // A-10: the first save gives the canvas a file, and with it a record.
+        app.new_document(24, 24, false);
+        let recent = app.ui_cfg.recent.clone();
+        let unrecorded = app.session_dir();
+        let path = std::path::PathBuf::from(std::env::var_os("SUMI_SELFTEST").unwrap())
+            .join("first-save-recording.sai2");
+        let saved = app.save_to(path);
+        let saved_to = app.session_dir();
+        app.apply(Command::AddLayer {
+            parent: None,
+            above: None,
+            name: None,
+        });
+        check(
+            "first save starts the recovery record",
+            saved
+                && saved_to.is_some()
+                && saved_to != unrecorded
+                && std::fs::read_to_string(saved_to.unwrap().join("journal.jsonl"))
+                    .is_ok_and(|journal| journal.lines().count() == 2),
+            &app.status,
+        );
+        app.ui_cfg.recent = recent;
+        app.run_pending(crate::app::Pending::CloseDoc);
         app.apply_settings(original);
     }));
     s.push(Step::Do(|app| {

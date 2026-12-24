@@ -14,6 +14,7 @@ use sumi_core::{BrushParams, ToolKind};
 
 use super::App;
 use crate::i18n::{tr, trf};
+use crate::settings_file::{self, Repair};
 use crate::ui::config::UiConfig;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -268,11 +269,69 @@ impl ToolsFile {
         UiConfig::path().with_file_name("tools.json")
     }
 
+    /// The saved tools, without the entries that cannot be read or used.
+    /// `None` when there is no file, it is not JSON, or it is over the
+    /// limits: the program then starts with the factory tools. Whenever
+    /// something was left out the file is marked, so that the first save
+    /// keeps a copy of it.
     pub fn load(path: &Path) -> Option<ToolsFile> {
-        let bytes = sumi_core::io::read_small_file(path).ok()?;
-        serde_json::from_slice::<Self>(&bytes)
-            .ok()
-            .filter(Self::within_limits)
+        let bytes = settings_file::read(path).ok()??;
+        let mut repair = Repair::new(Some("tools.json"));
+        let file = Self::decode(settings_file::json_text(&bytes), &mut repair);
+        // `App::restore_tools` leaves these out without a word.
+        let unusable = file.as_ref().is_some_and(|f| {
+            let sets = 4 + f.extra_sets.len();
+            !f.custom.iter().all(|c| c.usable(sets))
+                || !f.recorded.valid()
+                || f.brushes
+                    .iter()
+                    .chain(&f.sel_brushes)
+                    .any(|b| b.validate().is_err())
+        });
+        if file.is_none() || repair.dropped || unusable {
+            settings_file::mark_partly_read(path);
+        }
+        file.filter(Self::within_limits)
+    }
+
+    fn decode(bytes: &[u8], repair: &mut Repair) -> Option<Self> {
+        if let Ok(file) = serde_json::from_slice(bytes) {
+            return Some(file);
+        }
+        let mut json: serde_json::Value = match serde_json::from_slice(bytes) {
+            Ok(json) => json,
+            Err(error) => {
+                repair.note(format_args!("(whole file)"), &error);
+                return None;
+            }
+        };
+        if !json.is_object() {
+            repair.note(format_args!("(whole file)"), &"not an object");
+            return None;
+        }
+        let gone = repair.list::<CustomTool>(&mut json, "custom");
+        if let Some(active) = json.get_mut("custom_active") {
+            // Not `remap_index`: a removed active tool means none, not the
+            // first of the others.
+            let index = active.as_u64().and_then(|i| usize::try_from(i).ok());
+            *active = match index.map(|i| (i, gone.binary_search(&i))) {
+                Some((i, Err(before))) => (i - before).into(),
+                _ => serde_json::Value::Null,
+            };
+        }
+        repair.list::<BrushParams>(&mut json, "brushes");
+        repair.list::<BrushParams>(&mut json, "sel_brushes");
+        repair.list::<(ToolKind, f32)>(&mut json, "size_mult");
+        // A tool names its set by position: keep a nameless set's place.
+        repair.slots::<String>(&mut json, "extra_sets", &"?".into());
+        if let Some(recorded) = json.get_mut("recorded") {
+            repair.list::<BrushParams>(recorded, "brushes");
+            for field in ["sel", "pen"] {
+                repair.slots::<Option<BrushParams>>(recorded, field, &serde_json::Value::Null);
+            }
+        }
+        repair.fields::<Self>(&mut json);
+        serde_json::from_value(json).ok()
     }
 
     pub(super) fn save_if_changed(self, saved: &mut Self, path: &Path) -> std::io::Result<()> {
@@ -284,23 +343,24 @@ impl ToolsFile {
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        let over_limits = || std::io::Error::other(tr("工具集合超过数量限制，未覆盖原文件"));
+        // The next start would refuse such a file as a whole.
+        if !self.within_limits() {
+            return Err(over_limits());
+        }
         if path.exists() {
             let bytes = sumi_core::io::read_small_file(path).map_err(|_| {
                 std::io::Error::other(tr("工具设置无法读取或超过 16 MiB，未覆盖原文件"))
             })?;
-            if serde_json::from_slice::<Self>(&bytes).is_ok_and(|c| !c.within_limits()) {
-                return Err(std::io::Error::other(tr(
-                    "工具集合超过数量限制，未覆盖原文件",
-                )));
+            let mut repair = Repair::new(None);
+            match Self::decode(settings_file::json_text(&bytes), &mut repair) {
+                Some(c) if !c.within_limits() => return Err(over_limits()),
+                Some(_) if !repair.dropped => {}
+                _ => settings_file::mark_partly_read(path),
             }
         }
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
         let json = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, json)?;
-        std::fs::rename(&tmp, path)
+        settings_file::replace(path, &json)
     }
 }
 
@@ -405,6 +465,15 @@ impl CustomTool {
         (super::pen::PenTool::Edit, "编辑路径"),  // i18n: key
         (super::pen::PenTool::Recolor, "改颜色"), // i18n: key
     ];
+
+    /// Whether the tool can be shown and drawn with, given the number of tool
+    /// sets there are. [`ToolsFile::load`] and [`App::restore_tools`] must
+    /// agree on this: what one drops silently the other has to report.
+    fn usable(&self, sets: usize) -> bool {
+        self.params.validate().is_ok()
+            && (self.pen.is_some() || self.set < sets)
+            && (!self.shape || self.valid_shape())
+    }
 
     fn valid_shape(&self) -> bool {
         self.pen.is_some_and(|p| {
@@ -554,9 +623,15 @@ impl App {
         }
     }
 
+    fn stabilizer_index(level: Level) -> usize {
+        // The order is part of tools.json. Use the same list for comparison
+        // and persistence without allocating it on every idle frame.
+        static LEVELS: std::sync::LazyLock<Vec<Level>> = std::sync::LazyLock::new(Level::all);
+        LEVELS.iter().position(|&l| l == level).unwrap_or(3)
+    }
+
     /// The current tool settings as they would be saved.
     pub fn tools_snapshot(&self) -> ToolsFile {
-        let levels = Level::all();
         let pen = &self.pen.brushes[super::pen::PenTool::Pen.slot()].details;
         let mut mult: Vec<(ToolKind, f32)> = self.tool_ui_mults();
         mult.sort_by_key(|(k, _)| ToolKind::ALL.iter().position(|t| t == k));
@@ -566,10 +641,7 @@ impl App {
             pen_stabilizer_mode: pen.stabilizer_mode,
             brushes: self.brushes.clone(),
             custom: self.custom_tools.clone(),
-            stabilizer: levels
-                .iter()
-                .position(|l| *l == self.stabilizer)
-                .unwrap_or(3),
+            stabilizer: Self::stabilizer_index(self.stabilizer),
             size_mult: mult,
             tool: self.tool.brush(),
             custom_active: self.tool.custom(),
@@ -594,10 +666,7 @@ impl App {
         let mut active = None;
         let mut valid = Vec::with_capacity(f.custom.len());
         for (original, mut cell) in f.custom.drain(..).enumerate() {
-            if cell.params.validate().is_err()
-                || (cell.pen.is_none() && cell.set >= sets)
-                || (cell.shape && !cell.valid_shape())
-            {
+            if !cell.usable(sets) {
                 continue;
             }
             if cell.shape {
@@ -697,10 +766,54 @@ impl App {
         }
     }
 
+    /// Compare the borrowed settings before copying any brush or custom
+    /// asset name. Destructure exhaustively so a new persisted field must
+    /// also be accounted for here. Keep normalization in sync with tools_snapshot.
+    fn tools_match_saved(&self) -> bool {
+        let ToolsFile {
+            brush_revision,
+            brushes,
+            custom,
+            stabilizer,
+            pen_curve_interpolation,
+            pen_stabilizer_mode,
+            size_mult,
+            tool,
+            custom_active,
+            sel_brushes,
+            selection_ellipse,
+            gestures,
+            wand,
+            bucket,
+            extra_sets,
+            recorded,
+        } = &self.tools_saved;
+        let pen = &self.pen.brushes[super::pen::PenTool::Pen.slot()].details;
+        *brush_revision == ToolsFile::BRUSH_REVISION
+            && *tool == self.tool.brush()
+            && *custom_active == self.tool.custom()
+            && *stabilizer == Self::stabilizer_index(self.stabilizer)
+            && *pen_curve_interpolation == pen.curve_interpolation
+            && *pen_stabilizer_mode == pen.stabilizer_mode
+            && *selection_ellipse == self.selection_ellipse
+            && *gestures == self.tool_gestures
+            && *wand == self.wand
+            && *bucket == self.bucket
+            && self.tool_ui.matches_size_mults(size_mult)
+            && *brushes == self.brushes
+            && sel_brushes.as_slice() == self.sel_brushes.as_slice()
+            && *extra_sets == self.extra_sets
+            && *recorded == self.recorded
+            && *custom == self.custom_tools
+    }
+
     /// Write the tool settings when they changed (not mid-drag).
     pub fn save_tools(&mut self, ctx: &eframe::egui::Context) {
         self.discard_edited_recalls();
-        if ctx.input(|i| i.pointer.any_down()) || self.doc.drag.stroke().is_some() {
+        if ctx.input(|i| i.pointer.any_down())
+            || self.doc.drag.stroke().is_some()
+            || self.tools_match_saved()
+        {
             return;
         }
         if let Err(e) = self
@@ -1375,5 +1488,117 @@ mod tests {
             true
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn fault_dir(name: &str) -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("sumi-tools-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tools.json");
+        (dir, path)
+    }
+
+    fn custom(name: &str, cell: usize) -> CustomTool {
+        CustomTool {
+            name: name.into(),
+            uid: (1 << 32) + cell as u64,
+            link: None,
+            smoothing: None,
+            note: String::new(),
+            params: ToolKind::Pencil.preset(),
+            set: 0,
+            cell,
+            pen: None,
+            shape: false,
+            role: None,
+            recorded: None,
+        }
+    }
+
+    /// FA-06: a tool file that cannot be parsed was replaced by the factory
+    /// tools without a copy, a few frames after the start.
+    #[test]
+    fn an_unreadable_tool_file_is_copied_before_it_is_replaced() {
+        for (i, bytes) in [&b"{\"custom\":["[..], b"", b"\xFF\xFE", b"7"]
+            .into_iter()
+            .enumerate()
+        {
+            let (dir, path) = fault_dir(&format!("broken-{i}"));
+            std::fs::write(&path, bytes).unwrap();
+            assert!(ToolsFile::load(&path).is_none());
+            ToolsFile::default().save(&path).unwrap();
+            assert_eq!(
+                std::fs::read(dir.join("tools.json.broken")).ok().as_deref(),
+                Some(bytes)
+            );
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// FA-07: one tool of a kind this version does not know used to take
+    /// all of the user's tools with it.
+    #[test]
+    fn one_damaged_tool_leaves_the_others() {
+        let (dir, path) = fault_dir("one-damaged");
+        let file = ToolsFile {
+            custom: vec![custom("a", 8), custom("b", 9), custom("c", 10)],
+            custom_active: Some(2),
+            extra_sets: vec!["mine".into(), "x".into(), "last".into()],
+            stabilizer: 7,
+            ..Default::default()
+        };
+        let mut json = serde_json::to_value(&file).unwrap();
+        json["custom"][1]["params"]["tool"] = "hologram".into();
+        json["extra_sets"][1] = false.into();
+        json["gestures"]["zoom_drag"] = "Spin".into();
+        json["brush_revision"] = 1.into();
+        let bytes = serde_json::to_vec(&json).unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        let loaded = ToolsFile::load(&path).expect("the rest is readable");
+        let names: Vec<_> = loaded.custom.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["a", "c"]);
+        assert_eq!(loaded.custom_active, Some(1), "still tool c");
+        assert_eq!(loaded.stabilizer, 7);
+        // sets are known by position
+        assert_eq!(loaded.extra_sets.len(), 3);
+        assert_eq!(loaded.extra_sets[2], "last");
+        loaded.save(&path).unwrap();
+        assert_eq!(std::fs::read(dir.join("tools.json.broken")).unwrap(), bytes);
+        assert_eq!(ToolsFile::load(&path), Some(loaded));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Tools that decode but cannot be used (a brush size out of range) are
+    /// dropped when the file is taken over, so the original is kept too.
+    #[test]
+    fn tools_dropped_for_their_settings_are_kept_in_a_copy() {
+        let (dir, path) = fault_dir("invalid-params");
+        let mut bad = custom("huge", 8);
+        bad.params.size = 1e9;
+        let file = ToolsFile {
+            custom: vec![bad],
+            ..Default::default()
+        };
+        let bytes = serde_json::to_vec(&file).unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        ToolsFile::load(&path).unwrap();
+        ToolsFile::default().save(&path).unwrap();
+        assert_eq!(std::fs::read(dir.join("tools.json.broken")).unwrap(), bytes);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// FA-05 for the tools: a file the next start refuses is not written.
+    #[test]
+    fn tools_over_the_limits_are_not_written() {
+        let (dir, path) = fault_dir("over-limit");
+        ToolsFile::default().save(&path).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let file = ToolsFile {
+            extra_sets: vec![String::new(); 257],
+            ..Default::default()
+        };
+        assert!(file.save(&path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -180,8 +180,15 @@ fn save_before_closing(s: &mut Vec<Step>) {
         app.new_reference_view();
         app.new_view();
     }));
+    // The floating views just opened may have taken the keyboard focus, or the
+    // whole program may be in the background: egui then ignores held modifiers,
+    // and Alt+F would open no menu.
+    s.push(Step::Context(|_, ctx| {
+        ctx.with_plugin(|p: &mut ViewInput| p.focused = Some(egui::ViewportId::ROOT));
+    }));
     file_menu(s, "C");
     s.push(Step::Context(|app, ctx| {
+        ctx.with_plugin(|p: &mut ViewInput| p.focused = None);
         check(
             "File menu closes only the chosen document's docked and floating views",
             app.unsaved.is_none()
@@ -192,7 +199,21 @@ fn save_before_closing(s: &mut Vec<Step>) {
                     .reference_views
                     .last()
                     .is_some_and(|v| v.document == app.active_doc()),
-            "",
+            format!(
+                "unsaved {}, width {}, {} views (had {}), {} floating (had {}), menu open {}, modal {}, busy {}, viewer open {}, view hidden {}, status {}",
+                app.unsaved.is_some(),
+                app.doc.editor.document().width,
+                app.doc_count(),
+                stashed("close-file-tabs"),
+                app.reference_views.len(),
+                stashed("close-file-floats"),
+                app.menu.is_open(),
+                app.modal_open(),
+                app.busy(),
+                app.file_viewer_open(),
+                app.active_view_hidden(),
+                app.status,
+            ),
         );
         app.run_act(Act::CloseFile, ctx);
         app.switch_doc(stashed("close-file-return") as usize);

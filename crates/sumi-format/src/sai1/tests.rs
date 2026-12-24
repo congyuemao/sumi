@@ -32,8 +32,17 @@ fn solid_planes(out: &mut Vec<u8>, values: &[u8]) {
     }
 }
 
-// Two painted tiles; an attached mask reveals only the one at x = 32.
 fn fixture() -> Vec<u8> {
+    encode(&fixture_files())
+}
+
+fn encode(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    let files: Vec<_> = files.iter().map(|(p, d)| (*p, d.as_slice())).collect();
+    archive::encode_fixture(&files)
+}
+
+// Two painted tiles; an attached mask reveals only the one at x = 32.
+fn fixture_files() -> Vec<(&'static str, Vec<u8>)> {
     let mut canvas = Vec::new();
     for n in [0x10u32, 80, 64] {
         canvas.extend(n.to_le_bytes());
@@ -66,15 +75,15 @@ fn fixture() -> Vec<u8> {
     mask.extend([0; 4]);
     mask.push(1);
     solid_planes(&mut mask, &[0, 0x40]);
-    archive::encode_fixture(&[
-        ("/canvas", &canvas),
-        ("/laytbl", &table),
-        ("/layers/00000007", &folder),
-        ("/layers/00000008", &ink),
-        ("/subtbl", &subtable),
-        ("/sublayers/00000009", &mask),
-        ("/future", &[1, 2, 3]),
-    ])
+    vec![
+        ("/canvas", canvas),
+        ("/laytbl", table),
+        ("/layers/00000007", folder),
+        ("/layers/00000008", ink),
+        ("/subtbl", subtable),
+        ("/sublayers/00000009", mask),
+        ("/future", vec![1, 2, 3]),
+    ]
 }
 
 fn assert_picture(doc: &sumi_core::Document) {
@@ -176,4 +185,50 @@ fn reports_layer_file_with_mismatched_id() {
     ]);
     let err = load_sai1_bytes(&bytes).unwrap_err().to_string();
     assert!(err.contains("/layers/00000002"), "{err}");
+}
+
+/// Every page is checksummed, so damage from outside rarely gets past the
+/// container. Here the streams are damaged first and then packed correctly.
+#[test]
+fn damaged_streams_in_an_intact_container() {
+    use crate::fault;
+    let mut files = fixture_files();
+    // A pen layer (kind 5) on top: one line, 16-byte nodes, two nodes.
+    let mut pen = layer(5, 10, [8, 8, 0, 0], b"norm", "Pen");
+    pen.extend([0; 4]);
+    for v in [1u32, 16, 2] {
+        pen.extend(v.to_le_bytes());
+    }
+    pen.extend([
+        3, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0x80, 0x75, 0x80, 0x18, 0x80, 0x19,
+        0x80, 0xff,
+    ]);
+    pen.extend([0; 4]);
+    for (x, y) in [(10i32, 10i32), (60, 40)] {
+        for v in [x << 16, y << 16, 0xffff, 0x8000] {
+            pen.extend(v.to_le_bytes());
+        }
+    }
+    pen.extend([0; 4]);
+    files[1].1[0] = 3;
+    files[1].1.extend([10, 0, 0, 0, 0, 0, 1, 0]);
+    files.push(("/layers/0000000a", pen));
+    let whole = load_sai1_bytes(&encode(&files)).unwrap();
+    assert_eq!(whole.doc.walk().len(), 3);
+    fault::sweep("sai1 streams", 150, |rng, what| {
+        let mut files = files.clone();
+        let target = rng.below(files.len());
+        let layout = fault::Layout {
+            fields: (0..files[target].1.len().min(520)).collect(),
+            big_endian: false,
+        };
+        let (faults, bytes) = fault::damage(rng, &files[target].1, &layout);
+        *what = format!("{}: {faults}", files[target].0);
+        files[target].1 = bytes;
+        if let Ok(loaded) = load_sai1_bytes(&encode(&files)) {
+            let doc = &loaded.doc;
+            let pixels = u64::from(doc.width) * u64::from(doc.height);
+            fault::exercise(doc, pixels < 100_000 && rng.below(25) == 0);
+        }
+    });
 }

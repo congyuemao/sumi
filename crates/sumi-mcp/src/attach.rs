@@ -110,21 +110,30 @@ impl ServerHandler for Bridge {
         params: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Reply {
+        if params.name == crate::intake::TOO_LONG {
+            return error(crate::intake::MESSAGE);
+        }
         if params.name == "recover_session" {
             return error("Use the window's recovery dialog in attach mode");
         }
         let (reply, receive) = oneshot::channel();
-        if self
-            .requests
-            .try_send(Request {
-                client: self.client,
-                params,
-                context,
-                reply,
-            })
-            .is_err()
-        {
-            return error("sumi window is busy or disconnected; retry when it is ready");
+        let ct = context.ct.clone();
+        let request = Request {
+            client: self.client,
+            params,
+            context,
+            reply,
+        };
+        // The queue holds a few calls; the ones after them wait here, in
+        // order, as the instructions promise. A client that gives up or
+        // leaves takes its waiting calls along.
+        let sent = tokio::select! {
+            biased;
+            () = ct.cancelled() => return error("cancelled before it started"),
+            sent = self.requests.send(request) => sent,
+        };
+        if sent.is_err() {
+            return error("sumi window is disconnected; retry when it is ready");
         }
         (self.wake)();
         receive
@@ -133,9 +142,13 @@ impl ServerHandler for Bridge {
     }
 }
 
+/// Why no further client can connect at the moment.
+type Problem = Arc<Mutex<Option<String>>>;
+
 pub struct Host {
     pub requests: mpsc::Receiver<Request>,
     clients: Arc<Mutex<Vec<u64>>>,
+    problem: Problem,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -153,6 +166,14 @@ impl Host {
             .clone()
     }
 
+    /// Why no further client can connect just now; the host keeps trying.
+    pub fn problem(&self) -> Option<String> {
+        self.problem
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
     /// The caller supplies a namespace only for isolated self-tests.
     #[cfg(windows)]
     pub fn start(
@@ -163,6 +184,8 @@ impl Host {
         let (requests, receive) = mpsc::channel(8);
         let clients = Arc::new(Mutex::new(Vec::new()));
         let live = clients.clone();
+        let problem = Problem::default();
+        let trouble = problem.clone();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         let bridge = Bridge {
             client: 0,
@@ -186,19 +209,22 @@ impl Host {
                             // An instance stays open, connected or waiting, so a
                             // second window cannot take the endpoint (except for a
                             // moment if every client of a full window leaves at once).
-                            for client in 1u64.. {
+                            let listen = || pipe::listen(&endpoint, false);
+                            let mut client = 0u64;
+                            loop {
+                                client += 1;
                                 if listener.connect().await.is_err() {
                                     // A client gave up before it was accepted.
                                     drop(listener);
                                     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                                    listener = next_instance(&endpoint, &freed).await?;
+                                    listener = next_instance(listen, &freed, &trouble).await;
                                     continue;
                                 }
                                 live.lock().unwrap_or_else(|e| e.into_inner()).push(client);
                                 wake();
                                 let bridge = Bridge { client, ..bridge.clone() };
                                 let (left, free, woke) = (live.clone(), freed.clone(), wake.clone());
-                                let conn = pipe::PipeIo(Arc::new(listener));
+                                let conn = crate::intake::Intake::new(pipe::PipeIo(Arc::new(listener)));
                                 tokio::spawn(async move {
                                     if let Ok(service) = bridge.serve(conn).await {
                                         let _ = service.waiting().await;
@@ -207,9 +233,8 @@ impl Host {
                                     free.notify_one();
                                     woke();
                                 });
-                                listener = next_instance(&endpoint, &freed).await?;
+                                listener = next_instance(listen, &freed, &trouble).await;
                             }
-                            Ok::<(), std::io::Error>(())
                         } => {},
                     }
                     live.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -225,6 +250,7 @@ impl Host {
             Ok(()) => Ok(Self {
                 requests: receive,
                 clients,
+                problem,
                 stop: Some(stop),
                 thread: Some(thread),
             }),
@@ -243,16 +269,32 @@ impl Host {
     }
 }
 
-/// The next waiting instance; while every slot is connected, waits for one to free.
+/// How long to wait before trying again to listen.
 #[cfg(windows)]
-async fn next_instance(
-    endpoint: &str,
+const RETRY: std::time::Duration =
+    std::time::Duration::from_millis(if cfg!(test) { 5 } else { 1000 });
+
+/// The next waiting instance; while every slot is connected, waits for one to
+/// free. Any other failure is noted in `problem` and tried again: returning
+/// it would end the host's runtime and with it every connected client.
+#[cfg(windows)]
+async fn next_instance<T>(
+    mut listen: impl FnMut() -> std::io::Result<T>,
     freed: &tokio::sync::Notify,
-) -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeServer> {
+    problem: &Problem,
+) -> T {
+    let note = |text| *problem.lock().unwrap_or_else(|e| e.into_inner()) = text;
     loop {
-        match pipe::listen(endpoint, false) {
+        match listen() {
+            Ok(instance) => {
+                note(None);
+                return instance;
+            }
             Err(e) if pipe::busy(&e) => freed.notified().await,
-            result => return result,
+            Err(e) => {
+                note(Some(e.to_string()));
+                tokio::time::sleep(RETRY).await;
+            }
         }
     }
 }
@@ -315,4 +357,36 @@ pub async fn stdio() -> anyhow::Result<()> {
     }
     #[cfg(not(windows))]
     anyhow::bail!("--attach currently requires Windows; no private canvas was started")
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// UC-11: failing to listen once must not end the connections there are,
+    /// and the window can say what is wrong until it works again.
+    #[tokio::test]
+    async fn a_failed_listener_is_noted_and_tried_again() {
+        let problem = Problem::default();
+        let freed = tokio::sync::Notify::new();
+        let mut seen = Vec::new();
+        let mut tries = 0;
+        let got = next_instance(
+            || {
+                seen.push(problem.lock().unwrap().is_some());
+                tries += 1;
+                if tries < 4 {
+                    Err(std::io::Error::other("access denied"))
+                } else {
+                    Ok(tries)
+                }
+            },
+            &freed,
+            &problem,
+        )
+        .await;
+        assert_eq!(got, 4);
+        assert_eq!(seen, [false, true, true, true]);
+        assert_eq!(*problem.lock().unwrap(), None);
+    }
 }

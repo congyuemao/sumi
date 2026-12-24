@@ -18,6 +18,44 @@ fn write_before_resuming(
     }
 }
 
+/// Whether sumi only imports from and exports to files named like `path`.
+/// Such a file is never a document's own file (`DocState::file`): 保存 writes
+/// `.sai2` bytes to that path without asking, so it would replace someone's
+/// PSD with something no other program opens.
+pub(super) fn exchange_format(path: &std::path::Path) -> bool {
+    path.extension().is_some_and(|ext| {
+        ["psd", "psb", "sai", "bmp", "tga", "png", "jpg", "jpeg"]
+            .iter()
+            .any(|x| ext.eq_ignore_ascii_case(x))
+    })
+}
+
+impl super::docs::DocState {
+    /// An AI client opened `path` into this document. As in [`App::read_path`],
+    /// an imported file only lends its name; 保存 then asks where to.
+    pub(super) fn opened_by_client(&mut self, path: PathBuf) {
+        if exchange_format(&path) {
+            self.doc_title = path.file_stem().map(|n| n.to_string_lossy().into_owned());
+            self.imported_from = Some(path);
+        } else {
+            self.file = Some(path);
+        }
+        self.saved_state = self.editor.state_id();
+    }
+
+    /// An AI client saved this document to `path`. True when that was a real
+    /// save: a Photoshop file does not hold everything sumi edits, so the
+    /// document stays as unsaved as it was and keeps its own file.
+    pub(super) fn saved_by_client(&mut self, path: PathBuf) -> bool {
+        if exchange_format(&path) {
+            return false;
+        }
+        self.saved_state = self.editor.state_id();
+        self.file = Some(path);
+        true
+    }
+}
+
 impl App {
     pub fn new_document(&mut self, width: u32, height: u32, transparent: bool) {
         if self.mcp_running() {
@@ -32,10 +70,10 @@ impl App {
             Ok(doc) => {
                 self.install(Editor::new(doc), None, None);
                 self.mark_saved();
-                self.status = trf(
+                self.opened(trf(
                     "新画布 {width}×{height}",
                     &[("width", &width), ("height", &height)],
-                );
+                ));
             }
             Err(e) => self.status = format!("⚠ {}", crate::i18n::error_text(&e)),
         }
@@ -163,7 +201,7 @@ impl App {
                     self.doc.imported_from = Some(path.to_owned());
                     self.doc.doc_title = path.file_stem().map(|n| n.to_string_lossy().into_owned());
                     self.ui_cfg.add_recent(path);
-                    self.status = trf("已打开 {path}", &[("path", &path.display())]);
+                    self.opened(trf("已打开 {path}", &[("path", &path.display())]));
                 }
                 Err(e) => self.status = trf("⚠ 打开失败：{error}", &[("error", &e)]),
             }
@@ -181,7 +219,7 @@ impl App {
                     self.install(Editor::new(loaded.doc), None, None);
                     if ext.as_deref() == Some("sai") {
                         // Imported SAI1 layers need a first save to a new .sai2.
-                        self.doc.saved_state = u64::MAX;
+                        self.doc.saved_state = super::docs::NEVER_SAVED;
                         let current = self.doc.editor.document().file_extra.current_layer;
                         self.set_active(current, false);
                     } else {
@@ -189,7 +227,7 @@ impl App {
                     }
                     self.doc.imported_from = Some(path.to_owned());
                     self.doc.doc_title = path.file_stem().map(|n| n.to_string_lossy().into_owned());
-                    self.status = trf("已打开 {path}", &[("path", &path.display())]);
+                    self.opened(trf("已打开 {path}", &[("path", &path.display())]));
                     self.doc.open_warnings = loaded.warnings;
                     self.ui_cfg.add_recent(path);
                 }
@@ -211,13 +249,13 @@ impl App {
                     self.open_with_history(path, loaded.doc)
                 };
                 self.mark_saved();
-                self.status = match restored {
+                self.opened(match restored {
                     Some(n) if n > 0 => trf(
                         "已打开 {path}（已恢复编辑历史，可撤销）",
                         &[("path", &path.display())],
                     ),
                     _ => trf("已打开 {path}", &[("path", &path.display())]),
-                };
+                });
                 self.doc.open_warnings = loaded.warnings;
                 self.ui_cfg.add_recent(path);
             }
@@ -326,6 +364,14 @@ impl App {
             self.status = tr("⚠ SAI Ver.1 工程为只读，请另存为 .sai2").into();
             return false;
         }
+        // A name typed into the system's dialog can have any extension.
+        if exchange_format(&path) {
+            self.status = format!(
+                "⚠ {}",
+                trf("当前格式要求 .{ext} 扩展名", &[("ext", &"sai2")])
+            );
+            return false;
+        }
         let saved = if new {
             sumi_format::save_new(self.doc.editor.document(), &path)
         } else {
@@ -333,10 +379,12 @@ impl App {
         };
         match saved {
             Ok(()) => {
-                self.status = trf("已保存 {path}", &[("path", &path.display())]);
+                // Before the journal: it decides by the file whether this
+                // document is recorded.
+                self.doc.file = Some(path.clone());
                 self.journal_saved(&path);
+                self.opened(trf("已保存 {path}", &[("path", &path.display())]));
                 self.ui_cfg.add_recent(&path);
-                self.doc.file = Some(path);
                 self.mark_saved();
                 true
             }
@@ -488,5 +536,48 @@ mod tests {
             let next = write_before_resuming(Some(path.clone()), Some(action), |_| false);
             assert!(next.is_err());
         }
+    }
+
+    fn painted() -> super::super::docs::DocState {
+        let mut doc =
+            super::super::docs::DocState::new(Editor::new(Document::new(4, 4, None).unwrap()));
+        let layer = doc.active_layer;
+        doc.editor
+            .apply(Command::Fill {
+                layer,
+                color: Color::BLACK,
+                opacity: 1.0,
+                target: Target::Pixels,
+            })
+            .unwrap();
+        doc
+    }
+
+    /// A-07: 保存 writes native bytes to `file`, so an imported or exported
+    /// file must never get there, and an export must not end "unsaved".
+    #[test]
+    fn a_client_file_in_another_format_is_not_the_documents_own() {
+        for name in ["a.psd", "a.PSB", "a.bmp", "a.tga"] {
+            let mut doc = painted();
+            doc.opened_by_client(PathBuf::from(name));
+            assert_eq!(doc.file, None, "{name}");
+            assert_eq!(doc.imported_from, Some(PathBuf::from(name)));
+            assert_eq!(doc.doc_title.as_deref(), Some("a"));
+            assert_eq!(doc.saved_state, doc.editor.state_id());
+
+            let mut doc = painted();
+            doc.file = Some(PathBuf::from("own.sai2"));
+            let before = doc.saved_state;
+            assert!(!doc.saved_by_client(PathBuf::from(name)), "{name}");
+            assert_eq!(doc.file, Some(PathBuf::from("own.sai2")));
+            assert_eq!(doc.saved_state, before);
+            assert_ne!(doc.saved_state, doc.editor.state_id(), "still unsaved");
+        }
+        let mut doc = painted();
+        assert!(doc.saved_by_client(PathBuf::from("b.sai2")));
+        assert_eq!(doc.file, Some(PathBuf::from("b.sai2")));
+        assert_eq!(doc.saved_state, doc.editor.state_id());
+        doc.opened_by_client(PathBuf::from("c.sai2"));
+        assert_eq!(doc.file, Some(PathBuf::from("c.sai2")));
     }
 }

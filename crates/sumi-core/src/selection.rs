@@ -378,42 +378,83 @@ impl Mask {
     /// horizontal segments lie between rows `y − 1` and `y`, vertical ones
     /// between columns `x − 1` and `x`.
     pub fn outline(&self) -> Vec<[(i32, i32); 2]> {
-        let inside = |x: i32, y: i32| self.get(x, y) >= 0.5;
         let Some((x0, y0, x1, y1)) = self.bounds() else {
             return Vec::new();
         };
         let mut out = Vec::new();
-        // horizontal borders: between rows y − 1 and y
-        for y in y0..=y1 {
-            let mut run: Option<i32> = None;
-            for x in x0..=x1 {
-                let edge = x < x1 && inside(x, y - 1) != inside(x, y);
-                match (edge, run) {
-                    (true, None) => run = Some(x),
-                    (false, Some(s)) => {
-                        out.push([(s, y), (x, y)]);
-                        run = None;
-                    }
-                    _ => {}
-                }
-            }
-        }
-        // vertical: between columns x − 1 and x
-        for x in x0..=x1 {
-            let mut run: Option<i32> = None;
-            for y in y0..=y1 {
-                let edge = y < y1 && inside(x - 1, y) != inside(x, y);
-                match (edge, run) {
-                    (true, None) => run = Some(y),
-                    (false, Some(s)) => {
-                        out.push([(x, s), (x, y)]);
-                        run = None;
-                    }
-                    _ => {}
-                }
-            }
-        }
+        self.outline_axis::<false>((x0, x1), (y0, y1), &mut out);
+        self.outline_axis::<true>((y0, y1), (x0, x1), &mut out);
         out
+    }
+
+    // Scan along u at fixed v, with the axes swapped for vertical edges.
+    // Sorting tile positions rather than individual segments preserves the
+    // original line order even for noisy masks with many one-pixel edges.
+    fn outline_axis<const VERTICAL: bool>(
+        &self,
+        (u0, u1): (i32, i32),
+        (v0, v1): (i32, i32),
+        out: &mut Vec<[(i32, i32); 2]>,
+    ) {
+        let point = |u, v| if VERTICAL { (v, u) } else { (u, v) };
+        let index = |u, v| if VERTICAL { u * TILE + v } else { v * TILE + u };
+        let mut spans = Vec::new();
+        for (&(x, y), tile) in &self.tiles {
+            let (tu, tv) = point(x, y);
+            if !(u0.div_euclid(TILE_I32)..=(u1 - 1).div_euclid(TILE_I32)).contains(&tu)
+                // Include the final seam even if the mask stores a
+                // completely empty tile just beyond its nonzero bounds.
+                || !(v0.div_euclid(TILE_I32)..=v1.div_euclid(TILE_I32)).contains(&tv)
+            {
+                continue;
+            }
+            let prev = self.tile(point(tu, tv - 1)).unwrap_or(&ZERO_TILE);
+            spans.push((tv, tu, &tile[..], prev));
+            // Each seam belongs to the tile after it. If that tile is
+            // missing, we still need the edge against transparent space.
+            if self.tile(point(tu, tv + 1)).is_none() {
+                spans.push((tv + 1, tu, &ZERO_TILE[..], &tile[..]));
+            }
+        }
+        spans.sort_unstable_by_key(|&(tv, tu, ..)| (tv, tu));
+        for band in spans.chunk_by(|a, b| a.0 == b.0) {
+            let origin = i64::from(band[0].0) * TILE as i64;
+            let lo = origin.max(i64::from(v0));
+            let hi = (origin + TILE as i64 - 1).min(i64::from(v1));
+            for line in lo..=hi {
+                let v = (line - origin) as usize;
+                let mut end = None;
+                for &(.., tu, tile, prev) in band {
+                    let before = if v == 0 { prev } else { tile };
+                    let row = (v + TILE - 1) % TILE;
+                    let start = tu * TILE_I32;
+                    let from = u0.max(start);
+                    let to = u1.min(start.saturating_add(TILE_I32));
+                    let mut run = None;
+                    for u in from..=to {
+                        let x = (u - start) as usize;
+                        let edge =
+                            u < to && (tile[index(x, v)] >= 0.5) != (before[index(x, row)] >= 0.5);
+                        match (edge, run) {
+                            (true, None) => run = Some(u),
+                            (false, Some(a)) => {
+                                let b = point(u, line as i32);
+                                // Join a run split at the tile boundary, even
+                                // if the selected side changes at that point.
+                                if end == Some(a) {
+                                    out.last_mut().unwrap()[1] = b;
+                                } else {
+                                    out.push([point(a, line as i32), b]);
+                                }
+                                end = Some(u);
+                                run = None;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// This mask moved by whole pixels (`dx`, `dy`) (GrazySAI's `shift_mask`).
@@ -1167,6 +1208,100 @@ pub fn magic_wand_closing(
     magic_wand_search(pixels, (width, height), (x, y), o, None, DENSE_LIMIT)
 }
 
+// The first breadth-first step only needs the boundary. Look for its
+// destinations before setting any of them, otherwise one pass could leak
+// through a gap wider than requested. Later rounds visit just the new front.
+fn grow_wand(set: &mut [bool], w: usize, steps: u32, pass: impl Fn(usize) -> bool) {
+    if steps == 0 {
+        return;
+    }
+    let h = set.len() / w;
+    let mut front = Vec::new();
+    for y in 0..h {
+        let row = &set[y * w..][..w];
+        let above = &set[y.saturating_sub(1) * w..][..w];
+        let below = &set[(y + 1).min(h - 1) * w..][..w];
+        for x in 0..w {
+            if row[x] {
+                continue;
+            }
+            let l = x.saturating_sub(1);
+            let r = (x + 1).min(w - 1);
+            if (row[l]
+                || row[r]
+                || above[l]
+                || above[x]
+                || above[r]
+                || below[l]
+                || below[x]
+                || below[r])
+                && pass(y * w + x)
+            {
+                front.push(y * w + x);
+            }
+        }
+    }
+    for &i in &front {
+        set[i] = true;
+    }
+    for _ in 1..steps {
+        if front.is_empty() {
+            break;
+        }
+        let mut next = Vec::new();
+        for i in front {
+            let (x, y) = (i % w, i / w);
+            for ny in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                for nx in x.saturating_sub(1)..=(x + 1).min(w - 1) {
+                    let j = ny * w + nx;
+                    if !set[j] && pass(j) {
+                        set[j] = true;
+                        next.push(j);
+                    }
+                }
+            }
+        }
+        front = next;
+    }
+}
+
+// Four-connected flood: every pixel on the same open run is reachable.
+// A single point per overlapping run above and below suffices. A run may
+// be queued more than once, but is only ever expanded once.
+fn wand_component(w: usize, seed: usize, open: &[bool]) -> Vec<bool> {
+    let mut region = vec![false; open.len()];
+    let mut stack = vec![seed];
+    while let Some(i) = stack.pop() {
+        if region[i] || !open[i] {
+            continue;
+        }
+        let row = i - i % w;
+        let mut left = i;
+        let mut end = i + 1;
+        while left > row && open[left - 1] {
+            left -= 1;
+        }
+        while end < row + w && open[end] {
+            end += 1;
+        }
+        region[left..end].fill(true);
+        for start in [left.wrapping_sub(w), left + w] {
+            if start >= open.len() {
+                continue;
+            }
+            let mut in_run = false;
+            for j in start..start + (end - left) {
+                let fresh = open[j] && !region[j];
+                if fresh && !in_run {
+                    stack.push(j);
+                }
+                in_run = fresh;
+            }
+        }
+    }
+    region
+}
+
 pub(crate) fn magic_wand_search(
     pixels: &Tiles,
     (width, height): (u32, u32),
@@ -1237,7 +1372,6 @@ pub(crate) fn magic_wand_search(
     } else {
         ((x - ox).clamp(0, w - 1), h - 1)
     };
-    let n = (w * h) as usize;
     let idx = |x: i32, y: i32| (y * w + x) as usize;
     // As SAI 2's tooltips say, these pixels are left out of the search itself.
     let excluded =
@@ -1259,84 +1393,36 @@ pub(crate) fn magic_wand_search(
                 (c, fillable && !excluded(i))
             })
             .unzip();
-    const N8: [(i32, i32); 8] = [
-        (1, 0),
-        (-1, 0),
-        (0, 1),
-        (0, -1),
-        (1, 1),
-        (1, -1),
-        (-1, 1),
-        (-1, -1),
-    ];
-    // breadth-first growth by 8 neighbours from `from`, `steps` steps, through
-    // points where `pass`
-    let grow = |from: &mut Vec<bool>, steps: u32, pass: &dyn Fn(usize) -> bool| {
-        if steps == 0 {
-            return;
-        }
-        let mut front: Vec<(i32, i32)> = (0..n)
-            .filter(|&i| from[i])
-            .map(|i| (i as i32 % w, i as i32 / w))
-            .collect();
-        for _ in 0..steps {
-            let mut next = Vec::new();
-            for (px, py) in front {
-                for (dx, dy) in N8 {
-                    let (nx, ny) = (px + dx, py + dy);
-                    if nx >= 0
-                        && ny >= 0
-                        && nx < w
-                        && ny < h
-                        && !from[idx(nx, ny)]
-                        && pass(idx(nx, ny))
-                    {
-                        from[idx(nx, ny)] = true;
-                        next.push((nx, ny));
-                    }
-                }
+    let w_px = w as usize;
+    // AllSimilar ignores closing and connectivity. Otherwise the thick
+    // outline includes all non-fillable points. A click inside that
+    // outline falls back to the original, unthickened search.
+    let mut region = if all {
+        fillable
+    } else if gap == 0 {
+        wand_component(w_px, idx(x, y), &fillable)
+    } else {
+        let mut thick: Vec<bool> = fillable.iter().map(|f| !f).collect();
+        grow_wand(&mut thick, w_px, gap, |_| true);
+        if thick[idx(x, y)] {
+            wand_component(w_px, idx(x, y), &fillable)
+        } else {
+            for v in &mut thick {
+                *v = !*v;
             }
-            if next.is_empty() {
-                break;
-            }
-            front = next;
+            let mut region = wand_component(w_px, idx(x, y), &thick);
+            // Return to the line through fillable points only.
+            grow_wand(&mut region, w_px, gap, |i| fillable[i]);
+            region
         }
     };
-    // 1. the outline, thickened by gap
-    let mut thick: Vec<bool> = fillable.iter().map(|f| !f).collect();
-    grow(&mut thick, gap, &|_| true);
-    // 2. the connected area outside the thickened outline (if the click is
-    //    right at the line, without closing)
-    let start_ok = !thick[idx(x, y)];
-    let mut region = vec![false; n];
-    let mut stack = if all { Vec::new() } else { vec![(x, y)] };
-    if all {
-        region.clone_from(&fillable);
-    }
-    while let Some((px, py)) = stack.pop() {
-        let i = idx(px, py);
-        if region[i] || !fillable[i] || (start_ok && thick[i]) {
-            continue;
-        }
-        region[i] = true;
-        for (nx, ny) in [(px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)] {
-            if nx >= 0 && ny >= 0 && nx < w && ny < h {
-                stack.push((nx, ny));
-            }
-        }
-    }
-    // 3. back to the line's edge, only through fillable points
-    if start_ok {
-        grow(&mut region, gap, &|i| fillable[i]);
-    }
-    // 3½. small omissions at tips: semi-transparent next to the filled area,
-    //     no further than 2 px
+    // Grow into light paint at tips before adding the under-line margin.
     if omissions {
-        let light: Vec<bool> = colors.iter().map(|c| c[3] <= 204).collect();
-        grow(&mut region, 2, &|i| light[i] && !excluded(i));
+        grow_wand(&mut region, w_px, 2, |i| {
+            colors[i][3] <= 204 && !excluded(i)
+        });
     }
-    // 4. margin under the line
-    grow(&mut region, expand, &|i| !excluded(i));
+    grow_wand(&mut region, w_px, expand, |i| !excluded(i));
     let mut out = Mask::new();
     let buf = region
         .iter()

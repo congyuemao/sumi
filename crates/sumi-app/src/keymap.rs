@@ -3,6 +3,7 @@
 
 mod actions;
 
+use crate::settings_file;
 use actions::ACTIONS;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
@@ -341,52 +342,51 @@ impl Keymap {
     /// Saved entries, including explicit empty lists, win over factory defaults.
     /// Missing actions receive all defaults; any resulting conflicts remain
     /// visible to the editor instead of silently deleting user assignments.
+    /// A key that cannot be read costs only itself; an action left without
+    /// any readable key gets its defaults back.
     pub fn load(path: &Path) -> Keymap {
         let mut result = Self::defaults();
-        if let Some(saved) = std::fs::read(path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok())
-        {
+        let Ok(Some(bytes)) = settings_file::read(path) else {
+            return result;
+        };
+        let bytes = settings_file::json_text(&bytes);
+        if let Ok(saved) = serde_json::from_slice::<Self>(bytes) {
             result.bindings.extend(saved.bindings);
+            return result;
+        }
+        settings_file::mark_partly_read(path);
+        let mut repair = settings_file::Repair::new(Some("keys.json"));
+        match serde_json::from_slice::<serde_json::Value>(bytes) {
+            Ok(mut json) => {
+                if let Some(bindings) = json.get_mut("bindings") {
+                    let ids: Vec<String> = bindings
+                        .as_object()
+                        .map(|b| b.keys().cloned().collect())
+                        .unwrap_or_default();
+                    for id in ids {
+                        let lost = repair.list::<Chord>(bindings, &id);
+                        let Ok(chords) = serde_json::from_value::<Vec<Chord>>(bindings[&id].take())
+                        else {
+                            continue;
+                        };
+                        // An empty list means "no key" only when the user
+                        // left it empty.
+                        if !chords.is_empty() || lost.is_empty() {
+                            result.bindings.insert(id, chords);
+                        }
+                    }
+                }
+            }
+            Err(error) => repair.note(format_args!("(whole file)"), &error),
         }
         result
     }
 
-    /// Write beside the destination so the final rename stays on one filesystem.
-    /// Exclusive temporary files prevent concurrent saves from sharing a buffer.
+    /// The old table stays if writing fails, and one that could not be read
+    /// completely is copied first (see [`settings_file`]).
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        use std::io::Write;
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(0);
         let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
-        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            std::fs::create_dir_all(parent)?;
-        }
-        let (tmp, mut file) = loop {
-            let mut name = path.as_os_str().to_os_string();
-            name.push(format!(
-                ".{}.{}.tmp",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            let tmp = PathBuf::from(name);
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&tmp)
-            {
-                Ok(file) => break (tmp, file),
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error),
-            }
-        };
-        let result = file.write_all(&bytes).and_then(|()| file.sync_all());
-        drop(file);
-        let result = result.and_then(|()| std::fs::rename(&tmp, path));
-        if result.is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
-        result
+        settings_file::replace(path, &bytes)
     }
 }
 
@@ -653,5 +653,36 @@ mod tests {
             Keymap::path(),
             crate::ui::config::UiConfig::path().with_file_name("keys.json")
         );
+    }
+
+    /// FA-08: one unreadable key reset the whole table, and the next change
+    /// in the shortcut window then saved that over the user's file.
+    #[test]
+    fn a_damaged_key_costs_only_itself_and_the_file_is_copied() {
+        let dir = TempDir::new();
+        let path = dir.0.join("keys.json");
+        let bytes = br#"{"bindings":{
+            "Edit_Undo":[{"key":"F9","ctrl":true,"shift":false,"alt":false},{"key":3}],
+            "Edit_Redo":"none",
+            "Tool_pencil":[{"key":"F10","ctrl":false,"shift":true,"alt":false}]}}"#;
+        std::fs::write(&path, bytes).unwrap();
+        let map = Keymap::load(&path);
+        assert_eq!(map.get("Edit_Undo"), &[chord(0x78, 2)]);
+        assert_eq!(map.get("Tool_pencil"), &[chord(0x79, 1)]);
+        assert_eq!(
+            map.get("Edit_Redo"),
+            Keymap::defaults().get("Edit_Redo"),
+            "an entry of the wrong type falls back to the default"
+        );
+        map.save(&path).unwrap();
+        let copy = dir.0.join("keys.json.broken");
+        assert_eq!(std::fs::read(&copy).unwrap(), bytes);
+        assert_eq!(Keymap::load(&path), map);
+
+        std::fs::write(&path, b"{\"bindings\":").unwrap();
+        let map = Keymap::load(&path);
+        assert_eq!(map, Keymap::defaults());
+        map.save(&path).unwrap();
+        assert_eq!(std::fs::read(&copy).unwrap(), b"{\"bindings\":");
     }
 }

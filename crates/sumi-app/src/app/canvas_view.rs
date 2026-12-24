@@ -513,7 +513,7 @@ impl App {
     }
 
     /// The document, selection and stroke overlays are identical in every view.
-    pub(super) fn paint_canvas(&self, ui: &egui::Ui, area: Rect, main_view: bool) {
+    pub(super) fn paint_canvas(&mut self, ui: &egui::Ui, area: Rect, main_view: bool) {
         let painter = ui.painter_at(area);
         let doc = self.doc.editor.document();
         if main_view && self.gpu_display.active {

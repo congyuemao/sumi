@@ -1,7 +1,7 @@
 //! Editor history, undo/redo, dirty tracking, and spill budgeting.
 
 use super::{Author, Execution, HistoryScope, HistoryStep};
-use super::{Command, Outcome, Revert, SpillStore, spill};
+use super::{Command, Outcome, Revert, SpillStore, damage, spill};
 use crate::document::Document;
 use crate::error::{Error, Result};
 use crate::tile::TileKey;
@@ -81,6 +81,11 @@ pub enum RecordedEdit {
     EndBatch,
 }
 
+/// The tiles a layer holds itself.
+fn layer_tiles(doc: &Document, layer: crate::layer::LayerId) -> Vec<TileKey> {
+    (doc.layer(layer)).map_or_else(|_| Vec::new(), |l| l.tiles.keys().copied().collect())
+}
+
 /// How many bytes of undo records may wait for the disk before editing
 /// waits for them: a quarter of the budget, at least 64 MiB.
 fn spill_backlog(budget: usize) -> usize {
@@ -104,6 +109,8 @@ pub struct Editor {
     memory_budget: usize,
     spill_start_error: Option<String>,
     spill_warned: bool,
+    /// See [`Self::take_history_error`].
+    history_error: Option<String>,
     last_batch: u64,
     batch: Option<(u64, &'static str)>,
     in_group: bool,
@@ -137,6 +144,7 @@ impl Editor {
             memory_budget: usize::MAX,
             spill_start_error: None,
             spill_warned: false,
+            history_error: None,
             last_batch: 0,
             batch: None,
             in_group: false,
@@ -400,8 +408,29 @@ impl Editor {
                 self.dirty.add_tiles(tiles.iter().map(|(k, _)| *k));
             }
             Revert::Selection { .. } => self.selection_dirty = true,
+            // Rasterizing: the pixels are the same, but paper, water fringe and
+            // binary color work differently on a raster layer than on an object
+            // layer, so what they look like can change.
+            Revert::Linework { layer, linework }
+                if (self.doc.layer(*layer))
+                    .is_ok_and(|l| l.linework.is_some() != linework.is_some()) =>
+            {
+                self.dirty
+                    .add_tiles(layer_tiles(&self.doc, *layer).into_iter());
+            }
+            Revert::Text { layer, text }
+                if (self.doc.layer(*layer)).is_ok_and(|l| l.text.is_some() != text.is_some()) =>
+            {
+                self.dirty
+                    .add_tiles(layer_tiles(&self.doc, *layer).into_iter());
+            }
             // pixels only: the tiles that changed come in the same group
             Revert::Linework { .. } | Revert::Text { .. } | Revert::Grid { .. } => {}
+            // Each layer added, removed or moved needs the document right after
+            // it, but `self.doc` is already past the whole group.
+            Revert::Group(parts) if parts.iter().any(damage::is_structural) => {
+                self.dirty = Dirty::All;
+            }
             Revert::Group(parts) => parts.iter().for_each(|r| self.note(r)),
             Revert::Canvas { .. } => {
                 self.dirty = Dirty::All;
@@ -434,7 +463,10 @@ impl Editor {
                 }
                 Err(_) => self.dirty = Dirty::All,
             },
-            _ => self.dirty = Dirty::All,
+            other => match damage::layer_change(&self.doc, other) {
+                Some(keys) => self.dirty.add_tiles(keys.into_iter()),
+                None => self.dirty = Dirty::All,
+            },
         }
     }
 
@@ -519,7 +551,12 @@ impl Editor {
             batch,
             batch_label: self.batch.map_or(label, |b| b.1),
         };
-        if let Some(cmd) = recorded {
+        if let Some(mut cmd) = recorded {
+            if let Outcome::LayerAdded { layer } = outcome
+                && let Ok(added) = self.doc.layer(layer)
+            {
+                cmd.resolve_name(&added.props.name);
+            }
             self.record(RecordedEdit::Apply {
                 cmd: Box::new(cmd),
                 merge: merge_key,
@@ -536,13 +573,9 @@ impl Editor {
             if let Some(e) = self.undo.last_mut() {
                 e.id = id;
                 let earlier = std::mem::replace(&mut e.revert, Revert::Group(Vec::new()));
-                e.revert = match earlier {
-                    Revert::Group(mut parts) if !parts.is_empty() => {
-                        parts.push(revert);
-                        Revert::Group(parts)
-                    }
-                    other => Revert::Group(vec![other, revert]),
-                };
+                // Keeps only the oldest state of each thing changed, so a long
+                // drag costs no more memory than a short one.
+                e.revert = super::coalesce::merge(earlier, revert);
                 e.weight = spill::weight(&e.revert);
             }
         } else {
@@ -631,9 +664,11 @@ impl Editor {
         }
         let mut rolled_back = false;
         let mut rollback_error = None;
-        // Once started, a rollback runs to the end: stopping it halfway
-        // would leave a part of a call that was meant to change nothing.
-        if failed.is_some() && rollback && !outcomes.is_empty() && !self.cancelled() {
+        // Stopping a batch keeps the commands it completed. A batch that
+        // failed is another matter: the caller was promised that nothing
+        // remains, so it is rolled back even when the stop arrived while the
+        // failing command ran, and the rollback itself runs to the end.
+        if failed.is_some() && rollback && !outcomes.is_empty() {
             while !outcomes.is_empty() {
                 if let Err(error) = self.undo() {
                     rollback_error = Some(error);
@@ -682,6 +717,20 @@ impl Editor {
         self.record(RecordedEdit::EndBatch);
     }
 
+    /// Make the editor usable again after a panic was caught while it ran a
+    /// command or a batch. Without this the batch would stay open: every
+    /// later edit would join its undo step and nothing would be trimmed. The
+    /// document is as the last complete command left it, provided the panic
+    /// came before the command changed it, which is where commands compute.
+    pub fn recover_from_panic(&mut self) {
+        self.batch = None;
+        if self.in_group {
+            self.end_history_batch();
+        }
+        self.execution = None;
+        self.invalidate();
+    }
+
     fn trim_history(&mut self) {
         fn excess(stack: &[HistoryEntry], limit: usize) -> usize {
             let mut batches = 0;
@@ -721,7 +770,14 @@ impl Editor {
         self.last_batch = self.last_batch.max(batch);
         let previous = self.author;
         self.author = author;
-        self.batch = Some((batch, "apply_commands"));
+        // The journal does not keep labels. Only calls with several commands
+        // are bracketed by batch markers; a single edit is named after itself.
+        let label = if self.in_group {
+            "apply_commands"
+        } else {
+            cmd.label()
+        };
+        self.batch = Some((batch, label));
         let result = self.apply_inner(cmd, merge, None, None);
         self.author = previous;
         self.batch = None;
@@ -748,7 +804,16 @@ impl Editor {
         })
     }
 
+    /// Why the last [`Self::move_history`] ended inside a batch although
+    /// nothing else stopped it (a step could not be read back from disk).
+    pub fn take_history_error(&mut self) -> Option<String> {
+        self.history_error.take()
+    }
+
     /// Like [`Editor::move_history`]; `stop` names why a step is off limits.
+    ///
+    /// `Ok` lists the steps that were taken. They can be fewer than the
+    /// batch has: see [`Self::take_history_error`].
     pub fn move_history_guarded(
         &mut self,
         redo: bool,
@@ -760,15 +825,22 @@ impl Editor {
         if let Some(reason) = stop(&first) {
             return Err(Error::Invalid(reason.into()));
         }
+        self.history_error = None;
         let mut done = Vec::new();
         while let Some(step) = top(self) {
             if step.batch != first.batch || stop(&step).is_some() || self.cancelled() {
                 break;
             }
-            if redo {
-                self.redo()?;
-            } else {
-                self.undo()?;
+            let moved = if redo { self.redo() } else { self.undo() };
+            if let Err(e) = moved {
+                // A record that was moved to disk could not be read back.
+                // The steps before it are already taken: an error alone
+                // would tell the caller that nothing happened.
+                if done.is_empty() {
+                    return Err(e);
+                }
+                self.history_error = Some(e.to_string());
+                break;
             }
             done.push(step);
             if scope == HistoryScope::Step {

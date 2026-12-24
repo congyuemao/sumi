@@ -13,6 +13,7 @@ mod layers;
 mod panels;
 mod selecting;
 mod selftest;
+mod settings_file;
 mod single_instance;
 mod startup_timing;
 mod tablet;
@@ -88,6 +89,7 @@ fn log_unhandled_exceptions() {
     use windows_sys::Win32::System::Diagnostics::Debug::{
         EXCEPTION_POINTERS, SetUnhandledExceptionFilter,
     };
+    stack_overflow::watch();
     unsafe extern "system" fn filter(info: *const EXCEPTION_POINTERS) -> i32 {
         // SAFETY: Windows passes valid exception pointers to the filter.
         let (code, address) = unsafe {
@@ -97,6 +99,10 @@ fn log_unhandled_exceptions() {
                     (r.ExceptionCode as u32, r.ExceptionAddress as usize)
                 })
         };
+        if code == stack_overflow::CODE {
+            stack_overflow::hand_over(address);
+            return 0;
+        }
         let message = format!("unhandled exception 0x{code:08X} at 0x{address:X}");
         let current = std::thread::current();
         let report = sumi_core::crashlog::Report {
@@ -116,6 +122,72 @@ fn log_unhandled_exceptions() {
     // SAFETY: installs a process-wide filter function with the expected signature.
     unsafe {
         SetUnhandledExceptionFilter(Some(filter));
+    }
+}
+
+/// A stack overflow leaves the crashed thread a few kilobytes of stack. That
+/// is not enough to collect a backtrace and write a file, and a second fault
+/// on the way ends the process without a log. So a thread started
+/// beforehand writes it, and the crashed one only passes two numbers.
+#[cfg(windows)]
+mod stack_overflow {
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    /// STATUS_STACK_OVERFLOW
+    pub const CODE: u32 = 0xC000_00FD;
+    static WATCHER: OnceLock<std::thread::Thread> = OnceLock::new();
+    /// The address of the overflow; zero until there is one.
+    static ADDRESS: AtomicUsize = AtomicUsize::new(0);
+    static WRITTEN: AtomicBool = AtomicBool::new(false);
+
+    pub fn watch() {
+        let watcher = std::thread::Builder::new()
+            .name("crash log".into())
+            .spawn(|| {
+                let address = loop {
+                    std::thread::park();
+                    match ADDRESS.load(Ordering::Acquire) {
+                        0 => {}
+                        address => break address,
+                    }
+                };
+                let report = sumi_core::crashlog::Report {
+                    program: "sumi",
+                    thread: "(unknown)",
+                    message: &format!(
+                        "unhandled exception 0x{CODE:08X} (stack overflow) at 0x{address:X}"
+                    ),
+                    location: "",
+                    backtrace: "",
+                };
+                let _ = sumi_core::crashlog::write(
+                    &sumi_core::crashlog::log_dir(),
+                    &report,
+                    std::time::SystemTime::now(),
+                );
+                WRITTEN.store(true, Ordering::Release);
+            });
+        if let Ok(thread) = watcher {
+            let _ = WATCHER.set(thread.thread().clone());
+        }
+    }
+
+    /// Called on the crashed thread: no allocation, no locks, little stack.
+    pub fn hand_over(address: usize) {
+        let Some(watcher) = WATCHER.get() else {
+            return;
+        };
+        ADDRESS.store(address.max(1), Ordering::Release);
+        watcher.unpark();
+        // Bounded: the log is worth a moment, not a process that hangs.
+        for _ in 0..300 {
+            if WRITTEN.load(Ordering::Acquire) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
 
@@ -155,5 +227,40 @@ mod tests {
         assert_eq!(files.len(), 2);
         assert_eq!(files[0], std::path::PathBuf::from(r"C:\pictures\cat.sai2"));
         assert!(files[1].is_absolute() && files[1].ends_with("relative.psd"));
+    }
+
+    /// UC-19: this test starts itself again as a child that overflows its
+    /// stack, and looks for the log the child must leave. The child's
+    /// LOCALAPPDATA is a temporary folder.
+    #[cfg(windows)]
+    #[test]
+    fn a_stack_overflow_leaves_a_crash_log() {
+        const CHILD: &str = "SUMI_TEST_OVERFLOW";
+        #[allow(unconditional_recursion)]
+        fn deeper(n: u64) -> u64 {
+            let block = std::hint::black_box([n; 64]);
+            deeper(n + 1) + block[(n % 64) as usize]
+        }
+        if std::env::var_os(CHILD).is_some() {
+            super::log_unhandled_exceptions();
+            println!("{}", deeper(0));
+            return;
+        }
+        let dir = crate::settings_file::tests::TempDir::new("overflow");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::a_stack_overflow_leaves_a_crash_log"])
+            .env(CHILD, "1")
+            .env("LOCALAPPDATA", &dir.0)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(!status.success());
+        let logs = dir.0.join("sumi").join("logs");
+        let text: String = std::fs::read_dir(&logs)
+            .expect("a log folder")
+            .filter_map(|e| std::fs::read_to_string(e.unwrap().path()).ok())
+            .collect();
+        assert!(text.contains("0xC00000FD"), "{text}");
     }
 }

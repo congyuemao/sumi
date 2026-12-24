@@ -50,6 +50,10 @@ impl SumiServer {
                         steps[0].label
                     });
                     history.extend(steps);
+                    if let Some(e) = ed.take_history_error() {
+                        stop = Some(format!("the rest of this step could not be read back: {e}"));
+                        break;
+                    }
                 }
                 Ok(_) => break,
                 Err(e) => {

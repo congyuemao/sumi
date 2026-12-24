@@ -74,23 +74,19 @@ pub(super) fn effects(
             )
         },
     );
-    let papers = app.assets.picker(
-        &[tr("【无质感】")],
-        &[(sumi_core::texture::Kind::Paper, "")],
-    );
-    let sel = current
-        .as_ref()
-        .and_then(|pp| papers.index(sumi_core::texture::Kind::Paper, &pp.name))
-        .unwrap_or(0);
     // raster and pen layers take a paper (pen lines when 应用到钢笔线)
     let raster = info.kind == sumi_core::LayerKind::Raster || info.paths.is_some();
-    if let Some(k) = widgets::combo(
+    if let Some((k, papers)) = widgets::combo_lazy(
         ui,
         r(cx, y, cw, m.combo_h),
         Id::unique("sumi-paper"),
         &label,
-        &papers.items,
-        Some(sel),
+        || {
+            let kind = sumi_core::texture::Kind::Paper;
+            let papers = app.assets.picker(&[tr("【无质感】")], &[(kind, "")]);
+            let sel = current.as_ref().and_then(|pp| papers.index(kind, &pp.name));
+            (papers, Some(sel.unwrap_or(0)))
+        },
         raster,
         &m,
     ) {

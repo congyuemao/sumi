@@ -692,6 +692,43 @@ impl Document {
     /// tiles (only tiles with something visible). This is the "merged image"
     /// the magic wand can sample, as in SAI.
     pub fn flattened_tiles(&self) -> Tiles {
+        // A single visible normal layer over transparency at opacity one
+        // has no blend rounding. Still normalize raw channels, drop empty
+        // tiles and keep the entire edge tiles, just like render_group.
+        // Do not apply this shortcut to a hidden clipping base or folder.
+        if let [layer] = self.layers.as_slice()
+            && layer.props.visible
+            && layer.props.opacity == 1.0
+            && layer.props.blend == crate::BlendMode::Normal
+            && !layer.is_folder()
+            && layer.grid.is_none()
+            && layer.symm.is_none()
+            && layer.active_mask().is_none()
+            && layer.props.paper.is_none()
+            && layer.props.fringe.is_none()
+            && layer.props.binary.is_none()
+        {
+            let (w, h) = self.tile_grid();
+            // Keys only live as long as the immutable layer borrow. A
+            // solid fill often reuses one buffer across most of the canvas.
+            let mut copies = HashMap::new();
+            let mut result = Tiles::new();
+            for (&(x, y), tile) in &layer.tiles {
+                if (0..w).contains(&x)
+                    && (0..h).contains(&y)
+                    && let Some(t) = copies
+                        .entry(tile.pixels_id())
+                        .or_insert_with(|| tile.normalized())
+                {
+                    result.insert((x, y), t.clone());
+                }
+            }
+            return result;
+        }
+        self.flattened_composite()
+    }
+
+    fn flattened_composite(&self) -> Tiles {
         let cx = Rcx {
             preview: None,
             fx: self.paper_fx(),
@@ -1265,15 +1302,19 @@ fn pixel_tile<'a>(layer: &'a Layer, key: TileKey, cx: &Rcx<'a>) -> Option<&'a Ti
         .or_else(|| layer.tiles.get(&key))
 }
 
-/// The enabled mask's tile at `key`, with the stroke preview.
 /// Whether two layer lists are composited the same way apart from their
-/// pixels and mask values; `each` gets every pair of non-folder layers.
+/// pixels and mask values; `each` gets every pair of layers. Folders are
+/// included: they have no pixels, but a mask of their own whose values can
+/// change while everything inside stays the same.
 fn same_layers(new: &[Layer], old: &[Layer], each: &mut impl FnMut(&Layer, &Layer)) -> bool {
     new.len() == old.len()
         && new.iter().zip(old).all(|(a, b)| {
             same_look(a, b)
                 && match (&a.children, &b.children) {
-                    (Some(a), Some(b)) => same_layers(a, b, each),
+                    (Some(inside), Some(old_inside)) => {
+                        each(a, b);
+                        same_layers(inside, old_inside, each)
+                    }
                     (None, None) => {
                         each(a, b);
                         true

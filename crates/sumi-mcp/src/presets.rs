@@ -148,19 +148,8 @@ impl UserPresets {
             .and_then(|v| v.get("presets").cloned())
             .and_then(|v| v.as_array().cloned())
             .filter(|v| v.len() <= 4096)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|p| {
-                let name = p.get("name")?.as_str()?.to_string();
-                let usage = p
-                    .get("use")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string();
-                let brush: BrushParams = serde_json::from_value(p.get("brush")?.clone()).ok()?;
-                Some((name, usage, brush))
-            })
-            .collect();
+            .map(Self::read)
+            .unwrap_or_default();
         UserPresets {
             file: Some(file),
             list,
@@ -170,33 +159,130 @@ impl UserPresets {
     pub(crate) fn json(&self) -> Vec<Value> {
         self.list
             .iter()
-            .map(|(name, usage, brush)| {
-                json!({ "name": name, "use": usage, "saved": true, "brush": complete_brush(brush) })
-            })
+            .map(|(name, usage, brush)| record(name, usage, brush))
             .collect()
     }
 
-    /// Write the file (if any).
-    pub(crate) fn store(&self) -> Result<(), String> {
-        let Some(file) = &self.file else {
+    /// Add or replace the brush `name` (`Some`), or forget it (`None`), here
+    /// and in the file.
+    ///
+    /// Several programs share the file (one server per AI client), so each
+    /// change is made to what the file holds *now*, under a lock, and never
+    /// writes this server's older list over it. Records this version cannot
+    /// read are carried along untouched. On an error neither the file nor
+    /// this list has changed.
+    pub(crate) fn change(
+        &mut self,
+        name: &str,
+        brush: Option<(String, BrushParams)>,
+    ) -> Result<(), String> {
+        let missing = || format!("no saved preset {name:?}");
+        let Some(file) = self.file.clone() else {
+            let before = self.list.len();
+            self.list.retain(|p| p.0 != name);
+            match brush {
+                Some((usage, brush)) => self.list.push((name.to_owned(), usage, brush)),
+                None if self.list.len() == before => return Err(missing()),
+                None => {}
+            }
             return Ok(());
         };
-        if file.exists() {
-            let bytes = sumi_core::io::read_small_file(file).map_err(|e| e.to_string())?;
-            if serde_json::from_slice::<Value>(&bytes)
-                .ok()
-                .and_then(|v| v.get("presets").and_then(Value::as_array).map(Vec::len))
-                .is_some_and(|n| n > 4096)
-            {
-                return Err("preset count exceeds 4096; original file was not overwritten".into());
+        let failed = |e: std::io::Error| format!("cannot write {}: {e}", file.display());
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(failed)?;
+        }
+        let _lock = lock(&file).map_err(failed)?;
+        let mut records = Self::records(&file)?;
+        let before = records.len();
+        records.retain(|p| p["name"] != *name);
+        match &brush {
+            Some((usage, brush)) => records.push(record(name, usage, brush)),
+            None if records.len() == before => return Err(missing()),
+            None => {}
+        }
+        let text = serde_json::to_string_pretty(&json!({ "presets": records }))
+            .map_err(|e| e.to_string())?;
+        // A whole new file under another name first: a program killed while
+        // it writes must not leave half a list.
+        let temp = file.with_extension("json.tmp");
+        std::fs::write(&temp, text)
+            .and_then(|()| std::fs::File::options().write(true).open(&temp)?.sync_all())
+            .and_then(|()| std::fs::rename(&temp, &file))
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&temp);
+                failed(e)
+            })?;
+        self.list = Self::read(records);
+        Ok(())
+    }
+
+    /// The file's records as they are; an absent file has none.
+    fn records(file: &std::path::Path) -> Result<Vec<Value>, String> {
+        if !file.exists() {
+            return Ok(Vec::new());
+        }
+        let bytes = sumi_core::io::read_small_file(file).map_err(|e| e.to_string())?;
+        let list = serde_json::from_slice::<Value>(&bytes)
+            .ok()
+            .and_then(|mut v| v.get_mut("presets").map(Value::take))
+            .and_then(|v| match v {
+                Value::Array(list) => Some(list),
+                _ => None,
+            });
+        match list {
+            Some(list) if list.len() > 4096 => {
+                Err("preset count exceeds 4096; original file was not overwritten".into())
+            }
+            Some(list) => Ok(list),
+            None => {
+                // Not ours to repair, but a user may want it back.
+                let kept = file.with_extension("json.damaged");
+                std::fs::copy(file, &kept)
+                    .map_err(|e| format!("cannot keep a copy of the damaged presets file: {e}"))?;
+                Ok(Vec::new())
             }
         }
-        if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+
+    /// The records this version understands.
+    fn read(records: Vec<Value>) -> Vec<(String, String, BrushParams)> {
+        records
+            .into_iter()
+            .filter_map(|mut p| {
+                let brush: BrushParams = serde_json::from_value(p.get_mut("brush")?.take()).ok()?;
+                let text = |key: &str| p.get(key).and_then(Value::as_str).map(str::to_owned);
+                Some((text("name")?, text("use").unwrap_or_default(), brush))
+            })
+            .collect()
+    }
+}
+
+fn record(name: &str, usage: &str, brush: &BrushParams) -> Value {
+    json!({ "name": name, "use": usage, "saved": true, "brush": complete_brush(brush) })
+}
+
+/// Hold the presets file for one change. The lock is a file beside it that
+/// Windows opens for one program at a time and frees when that program ends,
+/// however it ends; the empty file itself stays. A change takes milliseconds,
+/// so a busy lock is tried again for a while.
+fn lock(file: &std::path::Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(false);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(0);
+    }
+    let path = file.with_extension("json.lock");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        match options.open(&path) {
+            // ERROR_SHARING_VIOLATION
+            Err(e) if e.raw_os_error() == Some(32) && std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            result => return result,
         }
-        let text = serde_json::to_string_pretty(&json!({ "presets": self.json() }))
-            .map_err(|e| e.to_string())?;
-        std::fs::write(file, text).map_err(|e| format!("cannot write {}: {e}", file.display()))
     }
 }
 
@@ -206,24 +292,28 @@ mod tests {
 
     #[test]
     fn rejected_presets_are_empty_and_not_overwritten() {
+        let brush = || Some((String::new(), BrushParams::default()));
         let path =
             std::env::temp_dir().join(format!("sumi-preset-limits-{}.json", std::process::id()));
         let file = std::fs::File::create(&path).unwrap();
         file.set_len(sumi_core::io::MAX_SETTINGS_BYTES + 1).unwrap();
         drop(file);
-        let presets = UserPresets::load(path.clone());
+        let mut presets = UserPresets::load(path.clone());
         assert!(presets.list.is_empty());
-        assert!(presets.store().is_err());
+        assert!(presets.change("new", brush()).is_err());
+        assert!(presets.list.is_empty());
         assert_eq!(
             std::fs::metadata(&path).unwrap().len(),
             sumi_core::io::MAX_SETTINGS_BYTES + 1
         );
         let bytes = serde_json::to_vec(&json!({"presets": vec![json!({}); 4097]})).unwrap();
         std::fs::write(&path, &bytes).unwrap();
-        let presets = UserPresets::load(path.clone());
+        let mut presets = UserPresets::load(path.clone());
         assert!(presets.list.is_empty());
-        assert!(presets.store().is_err());
+        assert!(presets.change("new", brush()).is_err());
+        assert!(presets.list.is_empty());
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_file(path.with_extension("json.lock")).unwrap();
         std::fs::remove_file(path).unwrap();
     }
 }

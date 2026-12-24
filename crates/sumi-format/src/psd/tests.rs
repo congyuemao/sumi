@@ -455,6 +455,54 @@ fn external_record(section: u32, depth: u16, big: bool) -> (Vec<u8>, Vec<u8>) {
     (record, pixels)
 }
 #[test]
+fn parallel_layer_decoding_matches_serial_results_and_first_error() {
+    for big in [false, true] {
+        for depth in [8, 16] {
+            let (record, pixels) = external_record(0, depth, big);
+            let (close, _) = external_record(2, depth, big);
+            let check = |records: [&[u8]; 3], bytes: &[u8]| {
+                let mut info = 3u16.to_be_bytes().to_vec();
+                for rec in records {
+                    info.extend_from_slice(rec);
+                }
+                info.extend_from_slice(bytes);
+                let run = |threshold| {
+                    let mut budget = DecodeBudget(BASE_DECODED_BYTES);
+                    let result = read::read_layers_with(
+                        Reader { d: &info },
+                        depth,
+                        true,
+                        big,
+                        false,
+                        &mut budget,
+                        threshold,
+                    )
+                    .map_err(|err| err.to_string());
+                    (result, budget.0)
+                };
+                let old = run(usize::MAX);
+                let new = run(0);
+                assert_eq!(old, new);
+                new.0
+            };
+            let normal = [&record[..]; 3];
+            let mut data = pixels.repeat(3);
+            assert_eq!(check(normal, &data).unwrap().0.len(), 3);
+            // A broken first compression word wins even if later lengths
+            // run off the section. An earlier invalid folder wins over both.
+            data[..2].copy_from_slice(&99u16.to_be_bytes());
+            data.truncate(pixels.len() + 1);
+            assert!(check(normal, &data).unwrap_err().contains("compression 99"));
+            assert!(
+                check([&close, &record, &record], &data)
+                    .unwrap_err()
+                    .contains("group without")
+            );
+        }
+    }
+}
+
+#[test]
 fn psd_external_style_groups_masks_latin_names_and_lr16() {
     for big in [false, true] {
         for depth in [8, 16] {

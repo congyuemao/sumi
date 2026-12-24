@@ -53,8 +53,17 @@ mod thumbnail;
 pub use thumbnail::read_sai2_thumbnail;
 mod write;
 
+/// The harness is shared with the integration tests in `tests/`.
+#[cfg(test)]
+#[path = "../tests/fault/mod.rs"]
+mod fault;
 #[cfg(test)]
 mod tests;
+// `sumi_format::...` in the shared harness means this crate here.
+#[cfg(test)]
+extern crate self as sumi_format;
+#[cfg(test)]
+mod fault_tests;
 
 use std::path::Path;
 
@@ -231,6 +240,16 @@ fn move_new(tmp: &Path, path: &Path) -> std::io::Result<()> {
     }
 
     fn wide(path: &Path) -> io::Result<Vec<u16>> {
+        // Canonical paths have the `\\?\` prefix, without which this function
+        // stops at 260 characters. The standard library adds it by itself for
+        // its own calls. The file need not exist yet, so only its folder is
+        // resolved.
+        let folder = match path.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p,
+            _ => Path::new("."),
+        };
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        let path = std::fs::canonicalize(folder)?.join(name);
         let mut units: Vec<u16> = path.as_os_str().encode_wide().collect();
         if units.contains(&0) {
             return Err(io::Error::new(
@@ -284,10 +303,67 @@ fn concurrent_move_new_keeps_the_first_complete_file() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// A temporary file that is deleted when it goes out of scope: after an
+/// error, but also while a panic in an encoder unwinds. Once published the
+/// name no longer exists and deleting it does nothing.
+struct TempFile(std::path::PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 fn write_atomic_publish(
     path: &Path,
     replace: bool,
     write: impl FnOnce(&mut std::fs::File) -> Result<()>,
+) -> Result<()> {
+    // The rename can reach the disk before the data does. Without the sync a
+    // power cut right after saving can leave an empty or zero-filled file
+    // where the previous version of the drawing was.
+    write_atomic_steps(path, write, sync_if_possible, |tmp, path| {
+        if replace {
+            std::fs::rename(tmp, path)
+        } else {
+            publish_new(tmp, path)
+        }
+    })
+}
+
+/// Bring the file's data to the disk. Some network shares and virtual drives
+/// have no such operation; saving there must still work, only without the
+/// protection against a power cut. Any other failure (a full or dying disk)
+/// means that the data is not there, and the old file has to stay.
+fn sync_if_possible(file: &std::fs::File) -> std::io::Result<()> {
+    match file.sync_all() {
+        Err(e) if sync_missing(&e) => Ok(()),
+        result => result,
+    }
+}
+
+fn sync_missing(e: &std::io::Error) -> bool {
+    // ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED, ERROR_CALL_NOT_IMPLEMENTED
+    e.kind() == std::io::ErrorKind::Unsupported
+        || cfg!(windows) && matches!(e.raw_os_error(), Some(1 | 50 | 120))
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn only_a_missing_sync_is_forgiven() {
+    let code = std::io::Error::from_raw_os_error;
+    assert!([1, 50, 120].into_iter().all(|e| sync_missing(&code(e))));
+    // access denied, I/O device error, disk full
+    assert!([5, 1117, 112].into_iter().all(|e| !sync_missing(&code(e))));
+}
+
+/// [`write_atomic_publish`] with its last two steps passed in, so that tests
+/// can let each of them fail.
+fn write_atomic_steps(
+    path: &Path,
+    write: impl FnOnce(&mut std::fs::File) -> Result<()>,
+    sync: impl FnOnce(&std::fs::File) -> std::io::Result<()>,
+    publish: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
 ) -> Result<()> {
     use std::{
         fs,
@@ -314,20 +390,15 @@ fn write_atomic_publish(
             Err(e) => return Err(e.into()),
         }
     };
-    let written = write(&mut file);
-    drop(file);
-    let publish = |()| -> Result<()> {
-        if replace {
-            Ok(fs::rename(&tmp, path)?)
-        } else {
-            Ok(publish_new(&tmp, path)?)
-        }
+    // Declared before `file` is moved below, so on every path the handle is
+    // closed first: Windows does not delete a file that is still open.
+    let tmp = TempFile(tmp);
+    let write_and_close = move || -> Result<()> {
+        write(&mut file)?;
+        Ok(sync(&file)?)
     };
-    if let Err(err) = written.and_then(publish) {
-        let _ = fs::remove_file(tmp);
-        return Err(err);
-    }
-    Ok(())
+    write_and_close()?;
+    Ok(publish(&tmp.0, path)?)
 }
 
 /// Encode `doc` as the bytes of a `.sai2` file.
@@ -365,6 +436,38 @@ pub(crate) fn threads() -> usize {
     std::thread::available_parallelism().map_or(1, |n| n.get())
 }
 
+/// Runs `work` at the same time on the calling thread and on up to
+/// `workers - 1` more. `work` takes its next piece from something shared until
+/// nothing is left, so it does not matter how many threads there turn out to
+/// be: when the system cannot make another one, the rest do its share.
+/// (`Scope::spawn` would panic then, in the middle of a save.)
+///
+/// A panic in `work` is raised again here, with its own message.
+pub(crate) fn share_work(workers: usize, work: impl Fn() + Sync) {
+    share_work_with(workers, std::thread::Builder::new, work);
+}
+
+/// `builder` makes each thread's settings; a test passes impossible ones.
+fn share_work_with(
+    workers: usize,
+    builder: impl Fn() -> std::thread::Builder,
+    work: impl Fn() + Sync,
+) {
+    std::thread::scope(|scope| {
+        let helpers: Vec<_> = (1..workers)
+            .map_while(|_| builder().spawn_scoped(scope, &work).ok())
+            .collect();
+        work();
+        // Joined by hand: left to the scope, a helper's panic would arrive
+        // as "a scoped thread panicked".
+        for helper in helpers {
+            if let Err(panic) = helper.join() {
+                std::panic::resume_unwind(panic);
+            }
+        }
+    });
+}
+
 /// `f(0), f(1), …, f(count - 1)` computed on [`threads`] threads, in order.
 /// A panic in `f` is re-raised on the calling thread.
 pub(crate) fn par_map<T: Send>(count: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
@@ -373,26 +476,19 @@ pub(crate) fn par_map<T: Send>(count: usize, f: impl Fn(usize) -> T + Sync) -> V
         return (0..count).map(f).collect();
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let mut done: Vec<(usize, T)> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut mine = Vec::new();
-                    loop {
-                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if i >= count {
-                            break mine;
-                        }
-                        mine.push((i, f(i)));
-                    }
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
-            .collect()
+    let done = std::sync::Mutex::new(Vec::with_capacity(count));
+    share_work(workers, || {
+        let mut mine = Vec::new();
+        loop {
+            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if i >= count {
+                break;
+            }
+            mine.push((i, f(i)));
+        }
+        done.lock().unwrap_or_else(|e| e.into_inner()).extend(mine);
     });
+    let mut done = done.into_inner().unwrap_or_else(|e| e.into_inner());
     done.sort_unstable_by_key(|(i, _)| *i);
     done.into_iter().map(|(_, v)| v).collect()
 }

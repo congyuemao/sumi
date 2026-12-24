@@ -212,6 +212,9 @@ impl App {
         if self.mcp.paused && self.mcp.host.is_some() {
             return tr("AI 已暂停，可编辑画布").into();
         }
+        if let Some(error) = self.mcp.host.as_ref().and_then(Host::problem) {
+            return trf("⚠ 无法允许 AI 连接：{error}", &[("error", &error)]);
+        }
         let clients = self.mcp_clients_connected();
         let state: String = if clients > 1 {
             trf("{count} 个 AI 已连接", &[("count", &clients)])
@@ -231,6 +234,7 @@ impl App {
         format!("{state} · {last}")
     }
 
+    /// Journal what the running call did.
     fn journal_mcp(&mut self, edits: Vec<RecordedEdit>) {
         for edit in edits {
             self.journal(edit.into());
@@ -314,6 +318,10 @@ impl App {
     /// here stays in the recovery records, and a new recording starts from
     /// the canvas so the two cannot disagree.
     fn mcp_worker_lost(&mut self) {
+        // The editor on the canvas is a display copy: its state numbers
+        // start at 0 again and can match the saved one by chance. Whatever
+        // it shows exists nowhere else now, so closing has to ask.
+        self.doc.saved_state = super::docs::NEVER_SAVED;
         self.start_session(None);
         self.status =
             tr("⚠ AI 调用意外中断，撤销历史无法带回。此前的记录可从“文件 → 恢复文件”找回。").into();
@@ -478,7 +486,9 @@ impl App {
             live: live.clone(),
         });
         let wake = ctx.clone();
-        std::thread::spawn(move || {
+        let name = request.params.name.to_string();
+        // `thread::spawn` would panic here, on the window's own thread.
+        let started = std::thread::Builder::new().name("mcp call".into()).spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let rt = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
@@ -523,6 +533,20 @@ impl App {
             });
             wake.request_repaint();
         });
+        if let Err(error) = started {
+            // The closure is gone and its request answered as refused, but
+            // `doc.mcp_tools` shares the lent editor: take it back, with its
+            // undo history.
+            eprintln!("sumi: cannot start the AI call: {error}");
+            self.mcp.job = None;
+            let mut editor = self.doc.mcp_tools.take_editor();
+            editor.set_execution(None);
+            editor.take_recording();
+            editor.set_author(Author::User);
+            self.show_ai_document(editor);
+            self.mcp.last = Some(LastAction::Failed(name));
+            ctx.request_repaint();
+        }
     }
 
     /// Put `editor` on the canvas in place of the shown one, whose document
@@ -628,17 +652,15 @@ impl App {
             original.take_recording();
             original.set_author(Author::User);
             self.doc.editor = original;
-            self.install(
-                editor,
-                if name == "open_file" {
-                    path.clone()
-                } else {
-                    None
-                },
-                None,
-            );
-            if name == "open_file" {
-                self.doc.saved_state = self.doc.editor.state_id();
+            // The recording is told about the file as in `App::read_path`:
+            // only a native file is the document's own.
+            let opened = path.filter(|_| name == "open_file");
+            let own = opened
+                .clone()
+                .filter(|p| !super::documents::exchange_format(p));
+            self.install(editor, own, None);
+            if let Some(path) = opened {
+                self.doc.opened_by_client(path);
             }
             self.doc.editor.invalidate();
             self.gpu_display.reset_view();
@@ -647,10 +669,9 @@ impl App {
             if name == "save_file"
                 && success
                 && let Some(path) = path
+                && self.doc.saved_by_client(path.clone())
             {
-                self.doc.saved_state = self.doc.editor.state_id();
                 self.journal_saved(&path);
-                self.doc.file = Some(path);
             }
         }
         credit_batches(
@@ -684,6 +705,26 @@ mod tests {
         forget_mcp_batches(&mut clients, 10);
         assert_eq!(clients[&1], [(20, 1)].into());
         assert!(clients[&2].is_empty());
+    }
+
+    /// What `spawn_mcp_job` relies on when no thread can be made: the call's
+    /// copy of the tools is dropped, the editor lent to it is not.
+    #[test]
+    fn a_call_that_never_ran_leaves_the_editor_with_its_history() {
+        let mut editor = Editor::new(Document::new(4, 4, None).unwrap());
+        editor
+            .apply(Command::AddLayer {
+                name: None,
+                above: None,
+                parent: None,
+            })
+            .unwrap();
+        let mut tools = sumi_mcp::SumiServer::default();
+        tools.attach_editor(editor);
+        drop(tools.clone());
+        let mut back = tools.take_editor();
+        assert_eq!(back.document().layers.len(), 2);
+        assert!(back.undo().is_ok());
     }
 
     #[test]

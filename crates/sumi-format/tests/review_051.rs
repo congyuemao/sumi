@@ -102,6 +102,8 @@ fn review_bmp_roundtrip_preserves_print_resolution() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/codex")
         .join(format!("review-dpi-{}.bmp", std::process::id()));
+    // A fresh checkout has no such folder yet.
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     BitmapFormat::Bmp.export(&doc, &path, Some(false)).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     let loaded = BitmapFormat::Bmp.load(&path).unwrap();

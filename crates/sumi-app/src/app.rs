@@ -454,6 +454,15 @@ pub struct App {
     pub new_count: u32,
 }
 
+/// One line for the status bar from everything the start had to report.
+fn join_notes(notes: impl IntoIterator<Item = String>) -> String {
+    notes
+        .into_iter()
+        .filter(|note| !note.is_empty())
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
@@ -476,7 +485,9 @@ impl App {
         crate::ui::ensure_fonts(&cc.egui_ctx);
         crate::startup_timing::mark("ui fonts");
         let fallback_history = recovery::history_root();
-        let mut startup_status = String::new();
+        // What the user has to be told once the window is there. Several
+        // things can go wrong in one start; none may hide another.
+        let mut notes: Vec<String> = Vec::new();
         let history_root = match crate::environment::prepare_history_root(
             &mut ui_cfg,
             &ui_cfg_path,
@@ -484,29 +495,28 @@ impl App {
         ) {
             Ok(root) => root,
             Err(error) => {
-                startup_status = error;
+                notes.push(error);
                 crate::environment::selected_history_root(&ui_cfg, &fallback_history)
             }
         };
         sumi_core::parallelism::configure(ui_cfg.cpu_assignment, ui_cfg.cpu_cores);
         if let Err(error) = crate::environment::apply_priority(ui_cfg.process_priority) {
-            startup_status = error;
+            notes.push(error);
         }
         let book = &ui_cfg.scratch_books[ui_cfg.active_scratch_book];
         let scratch_pad = scratchpad::ScratchPad::load(&book.path(&ui_cfg_path), book.id == 0);
         if let Some(error) = scratch_pad.load_error_text() {
-            startup_status = error;
+            notes.push(error);
         }
         if let Some(log) = sumi_core::crashlog::take_unreported(&sumi_core::crashlog::log_dir()) {
-            let text = crate::i18n::trf(
-                "sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path}，报告问题时可附上该文件。",
-                &[("path", &log.display())],
+            // first: the other texts may be consequences of the crash
+            notes.insert(
+                0,
+                crate::i18n::trf(
+                    "sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path}，报告问题时可附上该文件。",
+                    &[("path", &log.display())],
+                ),
             );
-            startup_status = if startup_status.is_empty() {
-                text
-            } else {
-                format!("{text} | {startup_status}")
-            };
         }
         crate::startup_timing::mark("history, scratch pad");
         let doc = Document::new(1600, 1200, Some(Color::WHITE)).expect("valid default canvas");
@@ -575,7 +585,7 @@ impl App {
             tablet: Default::default(),
             collapse_unassigned: false,
             show_cursor_info: false,
-            status: startup_status,
+            status: String::new(),
             new_doc: None,
             settings: settings::SettingsDialog::on_startup(
                 &ui_cfg_path,
@@ -661,8 +671,19 @@ impl App {
         crate::startup_timing::mark("tools");
         app.apply_asset_roots();
         crate::startup_timing::mark("assets");
-        app.start_history();
-        app.restore_reference_images();
+        for step in [App::start_history, App::restore_reference_images] {
+            step(&mut app);
+            notes.push(std::mem::take(&mut app.status));
+        }
+        // Every settings file has been read by now.
+        let files = crate::settings_file::partly_read_names();
+        if !files.is_empty() {
+            notes.push(crate::i18n::trf(
+                "{files} 中有无法读取的设置，已使用默认值。原文件会保留，覆盖前将另存为同名的 .broken 文件。",
+                &[("files", &files.join(tr("、")))],
+            ));
+        }
+        app.status = join_notes(notes);
         crate::startup_timing::mark("history, references");
         if app.ui_cfg.mcp_enabled {
             app.set_mcp_enabled(true, &cc.egui_ctx);
