@@ -1138,7 +1138,11 @@ pub(super) fn rotate_layer_90(
         return result;
     }
     if super::pen::is_lines(doc, layer) {
-        let Some(b) = source_bounds(doc, doc.layer(layer)?) else {
+        // The lines' own bounds: a selection does not limit them, and what
+        // is off the canvas turns with the rest, so that turning back ends
+        // where it began.
+        let lines = doc.layer(layer)?.linework.as_ref();
+        let Some(b) = lines.and_then(|w| w.transform_bounds()) else {
             return Ok(no_change());
         };
         let m = canvas_ops::layer_rotate_matrix(b, clockwise);
@@ -1563,6 +1567,7 @@ pub(super) fn resample_canvas(
         .filter_map(|l| l.text.as_ref().map(|t| (l.id, t)))
         .map(|(id, t)| {
             t.resampled(sx, sy)
+                .filter(|t| crate::text::fits(&t.runs))
                 .map(|t| (id, Arc::new(t)))
                 .ok_or_else(|| invalid("invalid resampled text size or transform"))
         })

@@ -59,7 +59,7 @@ Every step is journaled to disk as you paint. After a crash, your picture comes 
 <td valign="top">
 
 ### 🌏 It speaks your language
-Simplified and Traditional Chinese, English, Japanese, Korean, Russian, Ukrainian, German, French, Spanish and Portuguese — chosen automatically, switchable any time.
+Simplified and Traditional Chinese, English, Japanese, Korean, Russian, Ukrainian, German, French, Spanish, Portuguese, Indonesian and Vietnamese — chosen automatically, switchable any time.
 
 </td>
 <td valign="top">
@@ -144,7 +144,7 @@ That generosity is what made sumi possible. A great deal of sumi grew directly o
 - 🗂️ **the layer tree** — folders, clipping, masks and how it all composites, including the GPU blend shader;
 - 💾 **the `.sai2` reader and writer**, the PSD support, file thumbnails and the file viewer;
 - ✂️ **selections, transforms, mesh warp and resampling**, with the tests that keep them honest;
-- 🌏 **the way sumi speaks other languages** — the design of its translation files, and the translations themselves. sumi offers the same ten languages GrazySAI does (plus Traditional Chinese) in honour of that work.
+- 🌏 **the way sumi speaks other languages** — the design of its translation files, and the translations themselves. sumi offers the same ten languages GrazySAI does (plus Traditional Chinese, Indonesian and Vietnamese) in honour of that work.
 
 Every file that came from GrazySAI says so in its header, and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists them all with GrazySAI's license.
 

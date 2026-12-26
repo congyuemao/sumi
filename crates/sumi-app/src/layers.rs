@@ -41,6 +41,7 @@ mod buttons;
 mod commands;
 mod effects;
 mod list;
+pub(crate) use list::step;
 mod menu;
 mod thumbs;
 pub mod visibility;
@@ -107,7 +108,8 @@ pub(crate) fn blend_mode_count(enabled: bool, current: BlendMode) -> usize {
         }
 }
 
-/// Undo-merge keys: one per (layer, property), so one slider drag is one step.
+/// Undo-merge keys: one per (layer, property). [`widgets::drag_key`] adds the
+/// drag, so that one slider drag is one step and the next drag another.
 fn merge_key(layer: LayerId, field: u32) -> u64 {
     (u64::from(layer) << 8) | u64::from(field)
 }
@@ -338,7 +340,7 @@ pub fn layer_panel(app: &mut App, ui: &mut Ui, rect: Rect) {
                         *o = Some(opacity);
                     }
                 }),
-                merge_key(info.id, 1),
+                widgets::drag_key(ui.ctx(), merge_key(info.id, 1)),
             );
         }
     }

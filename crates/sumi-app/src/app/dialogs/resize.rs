@@ -160,13 +160,15 @@ impl App {
     }
 }
 
-/// The 更改前 / 更改后 sections of the size dialogs.
 /// How much the before/after block's label column grows for a longer
-/// language (see `dlg::label_room`).
+/// language (see `dlg::label_room`). The column ends 75 px from the
+/// window's border, but 画布大小 has a tab frame 8 px inside it: measured
+/// from 69 px, the labels keep clear of that frame too.
 fn before_after_room(ctx: &egui::Context, m: &crate::ui::theme::Metrics) -> f32 {
-    dlg::left_labels(ctx, &[tr("像素大小："), tr("打印尺寸：")], 75.0, m)
+    dlg::left_labels(ctx, &[tr("像素大小："), tr("打印尺寸：")], 69.0, m)
 }
 
+/// The 更改前 / 更改后 sections of the size dialogs.
 fn before_after(
     ui: &Ui,
     c: egui::Rect,

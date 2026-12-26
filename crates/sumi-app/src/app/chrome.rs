@@ -978,6 +978,13 @@ impl App {
         let shown = Duration::from_millis(2500);
         if since.elapsed() > shown || self.notice_text.is_empty() {
             self.notice_since = None;
+            // Forget the message, so that the same one shows again the next
+            // time: painting on a locked layer must not seem to do nothing.
+            // The self-test reads `status` later than a person would.
+            if self.selftest.is_none() {
+                self.status.clear();
+                self.notice_text.clear();
+            }
             return;
         }
         p.ctx()

@@ -29,7 +29,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 pub use sumi_core::names::Lang;
 
 /// The translation files, one per language other than (Simplified) Chinese.
-pub const FILES: [(Lang, &str); 10] = [
+pub const FILES: [(Lang, &str); 12] = [
     (Lang::En, include_str!("lang/en.txt")),
     (Lang::ZhTw, include_str!("lang/zh-tw.txt")),
     (Lang::Ja, include_str!("lang/ja.txt")),
@@ -40,6 +40,8 @@ pub const FILES: [(Lang, &str); 10] = [
     (Lang::Fr, include_str!("lang/fr.txt")),
     (Lang::Es, include_str!("lang/es.txt")),
     (Lang::Pt, include_str!("lang/pt.txt")),
+    (Lang::Id, include_str!("lang/id.txt")),
+    (Lang::Vi, include_str!("lang/vi.txt")),
 ];
 
 /// Languages whose file must translate every key (the unit test checks
@@ -56,6 +58,8 @@ pub const COMPLETE: &[Lang] = &[
     Lang::Fr,
     Lang::Es,
     Lang::Pt,
+    Lang::Id,
+    Lang::Vi,
 ];
 
 /// 设置 → 首选项 → 语言: a language, or the system's. Stored in `ui.json`

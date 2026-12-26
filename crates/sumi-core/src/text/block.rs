@@ -26,7 +26,28 @@ pub(crate) const MAX_CHARS: usize = 65_536;
 const MAX_RASTER_WORK: f64 = (1u64 << 26) as f64;
 pub(crate) const MAX_RUNS: usize = 4096;
 const MAX_FONTS: usize = 256;
+/// Longest font name, in UTF-16 units.
+const MAX_FONT_NAME: usize = 256;
 const MAX_RECORDS: usize = 4096;
+
+/// Whether [`parse`] takes text of these runs back once it is saved: it
+/// bounds the characters, the runs, the fonts and the area of all glyphs.
+/// Every command that makes text asks this first, because a layer over a
+/// limit would draw and save, and then come back blank.
+pub(crate) fn fits(runs: &[TextRun]) -> bool {
+    let fonts: std::collections::HashSet<&str> = runs.iter().map(|r| r.font.as_str()).collect();
+    let chars = |r: &TextRun| r.text.chars().count();
+    let drawn = |r: &TextRun| r.text.chars().filter(|c| !c.is_whitespace()).count();
+    let work: f64 = runs
+        .iter()
+        .map(|r| f64::from(r.size).powi(2) * drawn(r) as f64)
+        .sum();
+    runs.len() <= MAX_RUNS
+        && runs.iter().map(chars).sum::<usize>() <= MAX_CHARS
+        && fonts.len() <= MAX_FONTS
+        && (fonts.iter()).all(|f| f.encode_utf16().count() <= MAX_FONT_NAME)
+        && work <= MAX_RASTER_WORK
+}
 
 struct Reader<'a>(&'a [u8]);
 impl<'a> Reader<'a> {
@@ -113,7 +134,7 @@ pub fn parse(data: &[u8]) -> Option<TextLayer> {
                 let mut fonts = Vec::new();
                 for _ in 0..count {
                     let n = u16::from_le_bytes(r.take(2)?.try_into().ok()?) as usize;
-                    if n > 256 {
+                    if n > MAX_FONT_NAME {
                         return None;
                     }
                     let units: Vec<_> = r

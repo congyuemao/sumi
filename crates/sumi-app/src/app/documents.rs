@@ -23,11 +23,16 @@ fn write_before_resuming(
 /// `.sai2` bytes to that path without asking, so it would replace someone's
 /// PSD with something no other program opens.
 pub(super) fn exchange_format(path: &std::path::Path) -> bool {
-    path.extension().is_some_and(|ext| {
-        ["psd", "psb", "sai", "bmp", "tga", "png", "jpg", "jpeg"]
-            .iter()
-            .any(|x| ext.eq_ignore_ascii_case(x))
-    })
+    has_extension(
+        path,
+        &["psd", "psb", "sai", "bmp", "tga", "png", "jpg", "jpeg"],
+    )
+}
+
+/// Whether `path` ends in one of `extensions` (any case).
+fn has_extension(path: &std::path::Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .is_some_and(|ext| extensions.iter().any(|x| ext.eq_ignore_ascii_case(x)))
 }
 
 impl super::docs::DocState {
@@ -176,23 +181,23 @@ impl App {
             .extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase());
         if matches!(ext.as_deref(), Some("png" | "jpg" | "jpeg")) {
-            let loaded = (|| -> Result<Editor, String> {
-                let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-                let (width, height, rgba) = io::decode_image(&bytes).map_err(|e| e.to_string())?;
-                let doc = Document::new(width, height, None).map_err(|e| e.to_string())?;
+            let loaded = (|| -> sumi_core::Result<Editor> {
+                let bytes = std::fs::read(path)?;
+                let (width, height, rgba) = io::decode_image(&bytes)?;
+                let doc = Document::new(width, height, None)?;
                 let mut editor = Editor::new(doc);
-                editor
-                    .apply(Command::PasteImage {
-                        name: path.file_stem().map(|s| s.to_string_lossy().into_owned()),
-                        above: None,
-                        x: 0,
-                        y: 0,
-                        width,
-                        height,
-                        rgba,
-                    })
-                    .map_err(|e| e.to_string())?;
-                Ok(editor)
+                editor.apply(Command::PasteImage {
+                    name: path.file_stem().map(|s| s.to_string_lossy().into_owned()),
+                    above: None,
+                    x: 0,
+                    y: 0,
+                    width,
+                    height,
+                    rgba,
+                })?;
+                // The picture is how this document starts, not an edit in
+                // it: undoing must not empty the canvas.
+                Ok(Editor::new(editor.document().clone()))
             })();
             match loaded {
                 Ok(editor) => {
@@ -203,7 +208,12 @@ impl App {
                     self.ui_cfg.add_recent(path);
                     self.opened(trf("已打开 {path}", &[("path", &path.display())]));
                 }
-                Err(e) => self.status = trf("⚠ 打开失败：{error}", &[("error", &e)]),
+                Err(e) => {
+                    self.status = trf(
+                        "⚠ 打开失败：{error}",
+                        &[("error", &crate::i18n::error_text(&e))],
+                    )
+                }
             }
             return;
         }
@@ -300,9 +310,7 @@ impl App {
     }
 
     fn native_save_path(&mut self, save_as: bool) -> Option<PathBuf> {
-        if self.doc.transform.is_some() {
-            self.finish_transform(true);
-        }
+        self.finish_document_edits();
         Some(match (&self.doc.file, save_as) {
             (Some(p), false) => p.clone(),
             _ => {
@@ -428,12 +436,13 @@ impl App {
         });
     }
 
-    fn export_flat(
+    fn export_flat<E: std::error::Error + 'static>(
         &mut self,
         label: &str,
         extensions: &[&str],
-        write: impl FnOnce(&Document, &std::path::Path) -> sumi_format::Result<()>,
+        write: impl FnOnce(&Document, &std::path::Path) -> Result<(), E>,
     ) {
+        self.finish_document_edits();
         let ext = extensions[0];
         let path = if let Some(dir) = std::env::var_os("SUMI_SELFTEST") {
             std::path::PathBuf::from(dir).join(format!("menu-export.{ext}"))
@@ -452,6 +461,9 @@ impl App {
                 path
             }
         };
+        if !self.export_name_fits(&path, extensions) {
+            return;
+        }
         self.remember_folder(&path, true);
         self.status = match write(self.doc.editor.document(), &path) {
             Ok(()) => {
@@ -466,25 +478,22 @@ impl App {
     }
 
     pub fn export_png(&mut self) {
-        let Some(path) = self
-            .file_dialog(true)
-            .add_filter("PNG", &["png"])
-            .set_file_name("sumi.png")
-            .save_file()
-        else {
-            return;
-        };
-        self.remember_folder(&path, true);
-        self.status = match io::write_png(self.doc.editor.document(), &path) {
-            Ok(()) => {
-                self.ui_cfg.add_recent(&path);
-                trf("已导出 {path}", &[("path", &path.display())])
-            }
-            Err(e) => trf(
-                "⚠ 导出失败：{error}",
-                &[("error", &crate::i18n::error_text(&e))],
-            ),
-        };
+        self.export_flat("PNG", &["png"], io::write_png);
+    }
+
+    /// Whether an export may be written to `path`; says why not in the
+    /// status line. The system's dialog lets a name keep any extension that
+    /// Windows knows, so typing the drawing's own `.sai2` name into 导出
+    /// PNG would replace the layered original with a flat picture.
+    pub(super) fn export_name_fits(&mut self, path: &std::path::Path, extensions: &[&str]) -> bool {
+        let fits = has_extension(path, extensions);
+        if !fits {
+            self.status = format!(
+                "⚠ {}",
+                trf("当前格式要求 .{ext} 扩展名", &[("ext", &extensions[0])])
+            );
+        }
+        fits
     }
 }
 
@@ -503,6 +512,16 @@ pub fn top_raster(doc: &Document) -> LayerId {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exports_take_only_names_of_their_own_format() {
+        let fits = |name: &str, ext: &[&str]| has_extension(std::path::Path::new(name), ext);
+        assert!(fits("a.PNG", &["png"]));
+        assert!(fits("a.jpeg", &["jpg", "jpeg"]));
+        assert!(!fits("drawing.sai2", &["png"]));
+        assert!(!fits("drawing", &["png"]));
+        assert!(!fits("a.psd", &["psb"]));
+    }
 
     #[test]
     fn choosing_a_path_writes_before_releasing_close() {

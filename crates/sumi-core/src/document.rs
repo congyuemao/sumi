@@ -21,9 +21,9 @@
 //!   clip to the layer below.
 //! - A pass-through folder composites its children straight onto a copy of
 //!   the backdrop and blends that copy into the backdrop by the folder's
-//!   opacity; its blend mode and its mask are not used (as in GrazySAI). A
-//!   pass-through folder with clipping layers above it is drawn like a
-//!   normal folder.
+//!   opacity × (1 − mask); its blend mode is not used. Nothing clips to it:
+//!   clipping layers right above it are drawn normally
+//!   (`Layer::takes_clips`).
 //! - A layer mask multiplies the layer's (or folder's) pixels by
 //!   `1 − value` before clipping layers and blending.
 
@@ -1461,6 +1461,16 @@ impl Drop for Scratch {
     }
 }
 
+/// How much of a pass-through folder's content shows at pixel `i`: its
+/// opacity × (1 − mask). The shader does the same (`composite.wgsl`, op 9).
+#[inline]
+fn pass_through_share(opacity: f32, mask: Option<&[f32]>, i: usize) -> f32 {
+    match mask {
+        Some(m) if m[i] > 0.0 => opacity * (1.0 - m[i].min(1.0)),
+        _ => opacity,
+    }
+}
+
 /// A layer's or folder's pixels at `key` with its mask applied.
 fn layer_source(layer: &Layer, key: TileKey, cx: &Rcx<'_>) -> Option<Scratch> {
     if layer.grid.is_some() || layer.symm.is_some() {
@@ -1494,11 +1504,10 @@ fn apply_effects(layer: &Layer, key: TileKey, cx: &Rcx<'_>, buf: &mut [Px]) {
             crate::layer_fx::apply_binary(buf, b.threshold);
         }
     }
-    // a pen layer's lines take the paper as they are drawn (SAI's
-    // 应用到钢笔线), not here
+    // Every kind of layer shows its paper here, pen, shape and text layers
+    // too, so rasterizing one does not change how it looks.
+    // 应用到钢笔线 comes on top: it also thins pen lines as they are drawn.
     if let Some(paper) = &layer.props.paper
-        && layer.linework.is_none()
-        && layer.text.is_none()
         && paper.strength > 0
         && let Some(vals) = paper_tile(&paper.name, paper.scale, key)
     {
@@ -1666,15 +1675,17 @@ fn render_layers(layers: &[Layer], key: TileKey, backdrop: &mut [Px], cx: &Rcx<'
         if !base.props.visible || base.props.opacity <= 0.0 {
             continue;
         }
-        if base.is_folder() && base.props.pass_through && clips.is_empty() {
+        if base.is_folder() && base.props.pass_through {
             if !touches(base, key, cx) {
                 continue;
             }
             flush_run(&mut run, backdrop, &cx.span);
             let mut inner = Scratch::copy_of(backdrop);
             render_group(base.children(), key, &mut inner, cx);
-            let k = base.props.opacity.clamp(0.0, 1.0);
-            for (dst, src) in backdrop.iter_mut().zip(inner.iter()) {
+            let opacity = base.props.opacity.clamp(0.0, 1.0);
+            let mask = mask_tile(base, key, cx).map(|m| &m[cx.span.clone()]);
+            for (i, (dst, src)) in backdrop.iter_mut().zip(inner.iter()).enumerate() {
+                let k = pass_through_share(opacity, mask, i);
                 for c in 0..4 {
                     dst[c] += (src[c] - dst[c]) * k;
                 }

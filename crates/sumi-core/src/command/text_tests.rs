@@ -369,3 +369,177 @@ fn text_placement_preserves_runs_and_spill_preserves_content() {
     assert_eq!(ed.document().render_rgba8(), before);
     assert!(ed.document().layer(id).unwrap().text.is_some());
 }
+
+/// Rasterizing a layer with a paper keeps its look. The paper
+/// shows on text, shape and pen layers as on raster ones; it used to
+/// appear only once the layer was rasterized.
+#[test]
+fn paper_shows_on_object_layers_and_rasterizing_keeps_the_look() {
+    let _guard = crate::texture::ROOT_TEST
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::texture::use_builtin(true);
+    crate::texture::set_roots(vec![]);
+    let paper = |flag| crate::layer::PaperTexture {
+        name: "图画纸".into(),
+        strength: 100,
+        scale: 100,
+        flag,
+    };
+    let size = || Document::new(300, 160, Some(Color::WHITE)).unwrap();
+
+    // text
+    let mut ed = Editor::new(size());
+    let id = add(&mut ed);
+    check_rasterize(&mut ed, id, paper(0));
+
+    // a pen line, without and with 应用到钢笔线
+    for flag in [0, 1] {
+        let mut ed = Editor::new(size());
+        let Outcome::LayerAdded { layer } =
+            ed.apply(command(json!({"op":"add_pen_layer"}))).unwrap()
+        else {
+            unreachable!()
+        };
+        ed.apply(Command::PenPath {
+            symmetry: None,
+            layer,
+            nodes: vec![
+                crate::linework::PenNode::at(30.0, 80.0),
+                crate::linework::PenNode::at(250.0, 80.0),
+            ],
+            closed: false,
+            style: crate::linework::PenStyle {
+                size: 40.0,
+                ..Default::default()
+            },
+            curve: Default::default(),
+        })
+        .unwrap();
+        check_rasterize(&mut ed, layer, paper(flag));
+    }
+    crate::texture::use_builtin(false);
+    crate::texture::set_roots(vec![]);
+}
+
+/// Give `layer` the paper, see that it shows, rasterize, see no change; then
+/// undo both.
+fn check_rasterize(ed: &mut Editor, layer: LayerId, paper: crate::layer::PaperTexture) {
+    let plain = ed.document().render_rgba8();
+    ed.apply(Command::SetPaper {
+        layer,
+        paper: Some(paper),
+    })
+    .unwrap();
+    let papered = ed.document().render_rgba8();
+    assert_ne!(plain, papered, "the paper shows");
+    ed.apply(Command::RasterizeLayer { layer }).unwrap();
+    assert!(ed.document().layer(layer).unwrap().is_raster());
+    assert!(papered == ed.document().render_rgba8(), "the look stays");
+    ed.undo().unwrap();
+    assert!(papered == ed.document().render_rgba8());
+    ed.undo().unwrap();
+    assert!(plain == ed.document().render_rgba8());
+}
+
+fn text_layer(ed: &mut Editor, text: &str, size: f32) -> crate::Result<LayerId> {
+    let cmd = serde_json::from_value(serde_json::json!({
+        "op": "add_text_layer", "x": 10, "y": 10, "text": text, "size": size
+    }))
+    .unwrap();
+    match ed.apply(cmd)? {
+        Outcome::LayerAdded { layer } => Ok(layer),
+        o => panic!("{o:?}"),
+    }
+}
+
+/// Text the file reader would refuse is refused when it is made, also by
+/// enlarging the picture; anything accepted reads back.
+#[test]
+fn accepted_text_can_be_read_back() {
+    let mut ed = Editor::new(Document::new(64, 64, None).unwrap());
+    assert!(text_layer(&mut ed, &"x".repeat(68), 1000.0).is_err());
+    let layer = text_layer(&mut ed, &"x".repeat(67), 1000.0).unwrap();
+    let text = ed.document().layer(layer).unwrap().text.clone().unwrap();
+    assert!(crate::text::parse(&crate::text::to_bytes(&text)).is_some());
+    ed.undo().unwrap();
+
+    text_layer(&mut ed, &"x".repeat(1000), 200.0).unwrap();
+    let before = ed.document().clone();
+    let grow = Command::ResampleCanvas {
+        width: 128,
+        height: 128,
+        mode: Default::default(),
+    };
+    assert!(ed.apply(grow).is_err());
+    assert_eq!((ed.document().width, ed.document().height), (64, 64));
+    assert_eq!(ed.document().render_rgba8(), before.render_rgba8());
+}
+
+#[test]
+fn windows_line_breaks_are_one_line_break_and_names_are_one_line() {
+    let mut ed = Editor::new(Document::new(64, 64, None).unwrap());
+    let layer = text_layer(&mut ed, "\r\nHello\r\nWorld\r!", 12.0).unwrap();
+    let l = ed.document().layer(layer).unwrap();
+    assert_eq!(l.props.name, "Hello");
+    assert_eq!(l.text.as_ref().unwrap().plain_text(), "\nHello\nWorld\n!");
+}
+
+/// A pen layer turns around its own lines: whatever is selected, and also
+/// with a part off the canvas, four turns (or one and back) change nothing.
+#[test]
+fn turning_a_pen_layer_ignores_the_selection_and_the_canvas_edge() {
+    let mut ed = Editor::new(Document::new(100, 100, None).unwrap());
+    let Outcome::LayerAdded { layer } = ed
+        .apply(Command::AddPenLayer {
+            name: None,
+            above: None,
+            parent: None,
+        })
+        .unwrap()
+    else {
+        panic!()
+    };
+    ed.apply(Command::PenPath {
+        symmetry: None,
+        layer,
+        nodes: vec![
+            crate::linework::PenNode::at(60.0, 40.0),
+            crate::linework::PenNode::at(140.0, 60.0),
+        ],
+        closed: false,
+        style: Default::default(),
+        curve: Default::default(),
+    })
+    .unwrap();
+    let nodes = |ed: &Editor| {
+        let w = ed
+            .document()
+            .layer(layer)
+            .unwrap()
+            .linework
+            .clone()
+            .unwrap();
+        (w.shapes[0].paths[0].points.iter())
+            .map(|p| p.point)
+            .collect::<Vec<_>>()
+    };
+    let before = nodes(&ed);
+    let turn = |clockwise| Command::RotateLayer90 { layer, clockwise };
+    ed.apply(turn(true)).unwrap();
+    let turned = nodes(&ed);
+    ed.undo().unwrap();
+    ed.apply(
+        serde_json::from_value(serde_json::json!({
+            "op": "select_rect", "x0": 0, "y0": 0, "x1": 10, "y1": 10
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    ed.apply(turn(true)).unwrap();
+    assert_eq!(nodes(&ed), turned, "the selection does not matter");
+    ed.apply(turn(false)).unwrap();
+    for (a, b) in nodes(&ed).iter().zip(&before) {
+        assert!((a[0] - b[0]).abs() <= 1.0 && (a[1] - b[1]).abs() <= 1.0);
+    }
+}

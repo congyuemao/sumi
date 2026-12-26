@@ -59,7 +59,9 @@ pub(super) fn languages(s: &mut Vec<Step>) {
             7 => |_| switch(7),
             8 => |_| switch(8),
             9 => |_| switch(9),
-            _ => |_| switch(10),
+            10 => |_| switch(10),
+            11 => |_| switch(11),
+            _ => |_| switch(12),
         }));
         s.extend((0..3).map(|_| Step::Wait));
         for (n, title) in MENUS.into_iter().enumerate() {
@@ -93,6 +95,7 @@ pub(super) fn languages(s: &mut Vec<Step>) {
                 Lang::Ja => ("yugothic-ui", "YuGothM.ttc"),
                 Lang::Ko => ("malgun-gothic", "malgun.ttf"),
                 Lang::ZhTw => ("jhenghei-ui", "msjh.ttc"),
+                Lang::Vi => ("segoe-ui", "segoeui.ttf"),
                 _ => ("yahei-ui", "msyh.ttc"),
             };
             check(

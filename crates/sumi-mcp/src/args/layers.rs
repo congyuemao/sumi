@@ -338,8 +338,8 @@ pub struct SetPaperArgs {
     /// 10..=500 percent (default 100).
     #[serde(default)]
     pub scale: Option<u16>,
-    /// 应用到钢笔线: on a pen layer the lines show the paper (default
-    /// false).
+    /// 应用到钢笔线: pen lines also take the paper while they are drawn, on
+    /// top of the paper the finished layer always shows (default false).
     #[serde(default)]
     pub apply_to_lines: bool,
 }
@@ -414,7 +414,8 @@ pub struct SetLayerArgs {
     /// layer has paint.
     #[serde(default)]
     pub clipping: Option<bool>,
-    /// Folders only: pass-through.
+    /// Folders only: pass-through. Nothing clips to a pass-through folder:
+    /// clipping layers above it show as ordinary layers.
     #[serde(default)]
     pub pass_through: Option<bool>,
     /// Layer locks, all four given together: {"alpha": keep each

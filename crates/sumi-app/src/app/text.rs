@@ -582,7 +582,7 @@ impl App {
             }
             self.doc.editor.end_history_batch();
             self.journal(Entry::EndBatch);
-            self.doc.fix_active_layer();
+            self.doc.fix_active_layer(&[]);
         }
     }
 

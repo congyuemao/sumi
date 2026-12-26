@@ -787,7 +787,7 @@ sumi 提供 26 个基础模式和 6 个额外模式（共 32 个）；已使用�
 空格键固定用于拖动平移、旋转和缩放视图 = Space is reserved for panning, rotating, and zooming the view
 带 Ctrl 的 Tab 组合固定用于切换画布 = Tab combinations with Ctrl are reserved for switching canvases
 ，{key} = , {key}
-“{name}” = "{name}"
+“{name}” = ""{name}""
 、“{name}” = , "{name}"
 {binding}（已从{owners}移至此处） = {binding} (moved from {owners})
 {key} 无法分配：空格键固定用于拖动平移、旋转和缩放视图。请选择其他键（Esc 取消） = Cannot assign {key}: Space is reserved for panning, rotating, and zooming. Try another key (Esc to cancel).
@@ -1001,7 +1001,6 @@ JPEG 保存 = Save JPEG
 已复制 {width}×{height} = Copied {width}×{height}
 已复制到 sumi 内部（系统剪贴板不可用：{error}） = Copied within sumi (system clipboard unavailable: {error})
 ⚠ 剪贴板中没有图像 = ⚠ The clipboard contains no image
-⚠ 读取 PNG 失败：{error} = ⚠ Could not read PNG: {error}
 已从剪贴板新建画布 = Created a canvas from the clipboard
 确认重新打开画布 = Reopen Canvas
 {path}\n该文件已打开。是否放弃当前修改并重新打开？ = {path}\nThis file is already open. Discard your changes and reopen it?
@@ -1828,3 +1827,5 @@ sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path
 椭圆选区 = Elliptical Selection
 新建形状图层 = New Shape Layer
 绘制图形 = Draw Shape
+没有可撤销的步骤 = Nothing to undo
+没有可重做的步骤 = Nothing to redo

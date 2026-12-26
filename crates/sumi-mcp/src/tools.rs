@@ -190,7 +190,7 @@ impl SumiServer {
     }
 
     #[tool(
-        description = "Merge layers, like the Layer menu. mode \"down\": `layer` onto the raster layer right below it in the same folder (the result keeps the lower layer's id and properties, so its opacity, blend mode and mask now also apply to the paint of `layer`, which is removed; set the lower layer to opacity 1 first to keep the look). \"transfer_down\": the same, but `layer` stays, emptied. \"visible\": all visible top-level layers and folders into one new layer where the lowest of them was (hidden ones stay); returns its id. \"flatten\": everything into one layer, hidden layers are deleted; returns its id. Layers that sumi cannot draw (linework, shape, text, rulers) are never merged away: such requests are refused."
+        description = "Merge layers, like the Layer menu. mode \"down\": `layer` onto the raster layer right below it in the same folder (the result keeps the lower layer's id and properties, so its opacity, blend mode and mask now also apply to the paint of `layer`, which is removed; set the lower layer to opacity 1 first to keep the look). \"transfer_down\": the same, but `layer` stays, emptied. \"visible\": all visible top-level layers and folders into one new layer where the lowest of them was (hidden ones stay); returns its id. \"flatten\": everything into one layer, hidden layers are deleted; returns its id. Pen, shape and text layers are merged as pixels and are no longer editable afterwards; rulers, perspective grids and vector layers sumi cannot draw are never merged away: such requests are refused."
     )]
     fn merge_layers(&self, Parameters(a): Parameters<MergeArgs>) -> ToolResult {
         let cmd = match (a.mode, a.layer) {

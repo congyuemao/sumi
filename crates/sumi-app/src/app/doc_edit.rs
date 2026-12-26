@@ -8,6 +8,33 @@ use super::docs::DocState;
 use super::*;
 use crate::i18n::tr;
 
+/// The layers that may become active when `layer` disappears, best first:
+/// its own layers (a dissolved folder leaves them in its place), then the
+/// next layers below it in the same folder, those above it, the folder
+/// itself, and the same again around that folder. Someone who deletes a
+/// layer goes on working where it was; jumping to the top of the document
+/// would put the next stroke on, say, the line art.
+pub(super) fn successors(doc: &Document, layer: LayerId) -> Vec<LayerId> {
+    let mut out = Vec::new();
+    if let Ok(children) = doc.siblings(Some(layer)) {
+        out.extend(children.iter().rev().map(|l| l.id));
+    }
+    let mut current = Some(layer);
+    while let Some(id) = current {
+        let Ok(loc) = doc.location(id) else { break };
+        let Ok(siblings) = doc.siblings(loc.parent) else {
+            break;
+        };
+        // siblings are listed bottom to top
+        let (below, above) = siblings.split_at(loc.index);
+        out.extend(below.iter().rev().map(|l| l.id));
+        out.extend(above.iter().skip(1).map(|l| l.id));
+        out.extend(loc.parent);
+        current = loc.parent;
+    }
+    out
+}
+
 impl DocState {
     /// Apply `cmd` to this document's editor: one undo step (merged with the
     /// previous one when `key` matches), the display caches, the journal and
@@ -36,6 +63,7 @@ impl DocState {
             _ => None,
         };
         let before = self.editor.state_id();
+        let successors = successors(self.editor.document(), self.active_layer);
         let result = match (key, prepared) {
             (Some(k), _) => self.editor.apply_merging(cmd, k),
             (None, Some(p)) => self.editor.apply_prepared(cmd, p),
@@ -60,7 +88,7 @@ impl DocState {
                         batch,
                     })
                 });
-                self.fix_active_layer();
+                self.fix_active_layer(&successors);
                 (Some(o), warning)
             }
             Err(e) => (None, Some(format!("⚠ {}", crate::i18n::error_text(&e)))),
@@ -102,11 +130,17 @@ impl DocState {
         spill
     }
 
-    /// Keep the active layer pointing at a layer that exists.
-    pub(super) fn fix_active_layer(&mut self) {
+    /// Keep the active layer pointing at a layer that exists: when it is
+    /// gone, the first of `successors` (see [`successors`], taken before the
+    /// change) that is still there, else the topmost raster layer.
+    pub(super) fn fix_active_layer(&mut self, successors: &[LayerId]) {
         let doc = self.editor.document();
         if doc.layer(self.active_layer).is_err() {
-            self.active_layer = top_raster(doc);
+            self.active_layer = successors
+                .iter()
+                .copied()
+                .find(|&id| doc.layer(id).is_ok())
+                .unwrap_or_else(|| top_raster(doc));
             self.edit_mask = false;
         }
         self.multi.retain(|&id| doc.layer(id).is_ok());
@@ -193,6 +227,7 @@ impl DocState {
                 if l.props.clipping
                     && let Ok(sibs) = doc.siblings(loc.parent)
                     && let Some(base) = sibs[..loc.index].iter().rev().find(|l| !l.props.clipping)
+                    && base.takes_clips()
                     && !base.props.visible
                 {
                     return Some(tr("⚠ 剪贴蒙版的基础图层已隐藏"));
@@ -232,7 +267,147 @@ impl DocState {
             | Command::LuminanceToOpacity { layer } => {
                 self.adjustment_problem(*layer, false, false, allow_hidden)
             }
+            // as for the brush: nobody can see what these do to a hidden
+            // layer
+            Command::BucketFill { layer, .. }
+            | Command::AddFigure { layer, .. }
+            | Command::AddFigurePath { layer, .. }
+            | Command::DeletePenPaths { layer, .. }
+            | Command::Fill {
+                layer,
+                target: Target::Pixels,
+                ..
+            }
+            | Command::Clear {
+                layer,
+                target: Target::Pixels,
+            } => self
+                .layer_edit_problem(*layer, false, false, false)
+                .or_else(|| {
+                    // with its opacity locked, clearing could change nothing
+                    let locked = matches!(cmd, Command::Clear { .. })
+                        && (self.editor.document().layer(*layer))
+                            .is_ok_and(|l| l.props.locks.alpha);
+                    locked.then(|| tr("⚠ 图层或其父文件夹已锁定此操作"))
+                }),
+            // 锁定编辑, on it, in it or around it, also protects from deletion
+            Command::DeleteLayer { layer } => {
+                let doc = self.editor.document();
+                let mut locked =
+                    (doc.layer(*layer)).is_ok_and(|l| l.walk().iter().any(|l| l.props.locks.all));
+                let mut current = doc.location(*layer).ok().and_then(|l| l.parent);
+                while let Some(id) = current {
+                    locked |= doc.layer(id).is_ok_and(|l| l.props.locks.all);
+                    current = doc.location(id).ok().and_then(|l| l.parent);
+                }
+                locked.then(|| tr("⚠ 图层或其父文件夹已锁定此操作"))
+            }
+            // the locks protect the layer's pixels, not its mask
+            Command::Fill {
+                layer,
+                target: Target::Mask,
+                ..
+            }
+            | Command::Clear {
+                layer,
+                target: Target::Mask,
+            } if !self.layer_shown(*layer) => Some(tr("⚠ 图层或其父文件夹已隐藏")),
             _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// a, folder f (b, c), d — from bottom to top.
+    fn tree() -> (DocState, [LayerId; 5]) {
+        let mut doc = DocState::new(Editor::new(Document::new(8, 8, None).unwrap()));
+        let a = doc.active_layer;
+        let mut add = |cmd| match doc.editor.apply(cmd).unwrap() {
+            Outcome::LayerAdded { layer } => layer,
+            o => panic!("{o:?}"),
+        };
+        let raster = |above, parent| Command::AddLayer {
+            name: None,
+            above,
+            parent,
+        };
+        let f = add(Command::AddFolder {
+            name: None,
+            above: Some(a),
+            parent: None,
+            pass_through: false,
+        });
+        let b = add(raster(None, Some(f)));
+        let c = add(raster(Some(b), Some(f)));
+        let d = add(raster(Some(f), None));
+        (doc, [a, b, c, f, d])
+    }
+
+    fn delete(doc: &mut DocState, layer: LayerId) -> LayerId {
+        doc.active_layer = layer;
+        let (done, why) = doc.apply_command(Command::DeleteLayer { layer }, None, None);
+        assert!(done.is_some(), "{why:?}");
+        doc.active_layer
+    }
+
+    #[test]
+    fn deleting_a_layer_keeps_the_place_in_the_stack() {
+        let (mut doc, [a, b, c, f, d]) = tree();
+        assert_eq!(delete(&mut doc, c), b, "the one below");
+        assert_eq!(delete(&mut doc, b), f, "the emptied folder");
+        assert_eq!(delete(&mut doc, a), f, "nothing below: the one above");
+        assert_eq!(delete(&mut doc, f), d);
+    }
+
+    #[test]
+    fn a_dissolved_folder_leaves_its_top_layer_active() {
+        let (mut doc, [_, _, c, f, _]) = tree();
+        doc.active_layer = f;
+        doc.apply_command(Command::Ungroup { folder: f }, None, None);
+        assert_eq!(doc.active_layer, c);
+    }
+
+    /// Bucket, fill, clear and shapes refuse a hidden or locked layer, also
+    /// when it is the folder around it; the mask only has to be visible.
+    #[test]
+    fn unseen_and_locked_layers_are_not_filled_or_cleared() {
+        let (mut doc, [_, b, _, f, _]) = tree();
+        let set = |visible, locks| Command::SetLayer {
+            layer: f,
+            name: None,
+            opacity: None,
+            visible: Some(visible),
+            blend: None,
+            clipping: None,
+            pass_through: None,
+            locks: Some(locks),
+            selection_source: None,
+        };
+        let clear = |target| Command::Clear { layer: b, target };
+        let fill = Command::Fill {
+            layer: b,
+            color: Color::BLACK,
+            opacity: 1.0,
+            target: Target::Pixels,
+        };
+        let open = sumi_core::layer::Locks::default();
+        let locked = sumi_core::layer::Locks {
+            paint: true,
+            ..open
+        };
+        for (visible, locks, pixels, mask) in [
+            (true, open, true, true),
+            (false, open, false, false),
+            (true, locked, false, true),
+        ] {
+            doc.editor.apply(set(visible, locks)).unwrap();
+            let allowed = |cmd: &Command| doc.command_adjustment_problem(cmd, false).is_none();
+            assert_eq!(allowed(&fill), pixels);
+            assert_eq!(allowed(&clear(Target::Pixels)), pixels);
+            assert_eq!(allowed(&clear(Target::Mask)), mask);
         }
     }
 }

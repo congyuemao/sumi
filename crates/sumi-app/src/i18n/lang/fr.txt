@@ -1000,7 +1000,6 @@ JPEG 保存 = Enregistrement JPEG
 已复制 {width}×{height} = Copié : {width}×{height}
 已复制到 sumi 内部（系统剪贴板不可用：{error}） = Copié dans sumi (presse-papiers système indisponible : {error})
 ⚠ 剪贴板中没有图像 = ⚠ Le presse-papiers ne contient aucune image
-⚠ 读取 PNG 失败：{error} = ⚠ Lecture du PNG impossible : {error}
 已从剪贴板新建画布 = Toile créée depuis le presse-papiers
 确认重新打开画布 = Rouvrir la toile
 {path}\n该文件已打开。是否放弃当前修改并重新打开？ = {path}\nCe fichier est déjà ouvert. Voulez-vous abandonner vos modifications et le rouvrir ?
@@ -1824,3 +1823,5 @@ sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path
 椭圆选区 = Sélection elliptique
 新建形状图层 = Nouveau calque de formes
 绘制图形 = Tracer une forme
+没有可撤销的步骤 = Rien à annuler
+没有可重做的步骤 = Rien à rétablir

@@ -8,6 +8,32 @@ use crate::ui::widgets::{self, DropItem};
 use eframe::egui::{self, Id, Ui, pos2};
 use sumi_core::{Command, LayerInfo, LayerKind};
 
+/// Which controls of the 特殊效果 section a layer can use. They follow what
+/// the engine draws (`apply_effects` in sumi-core's `document.rs`), so no
+/// control is offered that would change nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct EffectKinds {
+    /// 纸张质感: every layer with a picture of its own, and folders that
+    /// are composited as one picture (not pass-through ones).
+    paper: bool,
+    /// 颜色二值化: every layer with a picture of its own.
+    binary: bool,
+    /// 水彩边界: raster layers only.
+    fringe: bool,
+}
+
+impl EffectKinds {
+    fn of(info: &LayerInfo) -> Self {
+        let raster = info.kind == LayerKind::Raster;
+        let picture = raster || info.paths.is_some() || info.text.is_some();
+        Self {
+            paper: picture || (info.kind == LayerKind::Folder && !info.pass_through),
+            binary: picture,
+            fringe: raster,
+        }
+    }
+}
+
 /// The expanded 特殊效果 section: the layer's paper texture (drawn), and
 /// the layer effect (水彩边界 or 颜色二值化).
 /// Returns the bottom.
@@ -74,8 +100,7 @@ pub(super) fn effects(
             )
         },
     );
-    // raster and pen layers take a paper (pen lines when 应用到钢笔线)
-    let raster = info.kind == sumi_core::LayerKind::Raster || info.paths.is_some();
+    let kinds = EffectKinds::of(info);
     if let Some((k, papers)) = widgets::combo_lazy(
         ui,
         r(cx, y, cw, m.combo_h),
@@ -87,7 +112,7 @@ pub(super) fn effects(
             let sel = current.as_ref().and_then(|pp| papers.index(kind, &pp.name));
             (papers, Some(sel.unwrap_or(0)))
         },
-        raster,
+        kinds.paper,
         &m,
     ) {
         let paper = papers
@@ -131,17 +156,24 @@ pub(super) fn effects(
             } else {
                 pp.scale = (10.0 + f * 490.0).round() as u16;
             }
-            app.apply_merging(
-                Command::SetPaper {
-                    layer: info.id,
-                    paper: Some(pp),
-                },
-                0x5041_5045_5200 + u64::from(info.id) * 2 + i as u64,
-            );
+            // a click on the value it has is not a change
+            if current.as_ref() != Some(&pp) {
+                app.apply_merging(
+                    Command::SetPaper {
+                        layer: info.id,
+                        paper: Some(pp),
+                    },
+                    widgets::drag_key(
+                        ui.ctx(),
+                        0x5041_5045_5200 + u64::from(info.id) * 2 + i as u64,
+                    ),
+                );
+            }
         }
         y += m.bar_h + gap;
     }
-    // SAI: the paper flag (`ptex`) makes pen lines show the paper
+    // with the paper flag (`ptex`) pen lines also take the paper as they
+    // are drawn
     let to_lines = current.as_ref().is_some_and(|pp| pp.flag != 0);
     let (resp, size) = widgets::check_box_lines(
         ui,
@@ -165,8 +197,9 @@ pub(super) fn effects(
     }
     y += size.y.max(m.check) + gap + (4.0 * s).round();
     row(&p, trc("layer_effects", "特殊效果"), y, m.combo_h, true);
-    // SAI: one effect per raster layer — 水彩边界 (width 1..=15, strength)
-    // or 颜色二值化 (threshold); slider drags merge into one undo step
+    // one effect per layer — 水彩边界 (width 1..=15, strength; raster
+    // layers only) or 颜色二值化 (threshold); slider drags merge into one
+    // undo step
     let (fringe, binary) = app
         .doc
         .editor
@@ -174,6 +207,7 @@ pub(super) fn effects(
         .layer(info.id)
         .map(|l| (l.props.fringe.clone(), l.props.binary.clone()))
         .unwrap_or((None, None));
+    // index into `names`; a list without 水彩边界 is mapped below
     let sel = if fringe.is_some() {
         1
     } else if binary.is_some() {
@@ -182,18 +216,22 @@ pub(super) fn effects(
         0
     };
     let names = [tr("【无效果】"), tr("水彩边界"), tr("颜色二值化")];
-    let items: Vec<DropItem> = names.iter().map(|n| DropItem::Text((*n).into())).collect();
-    let raster = info.kind == LayerKind::Raster;
+    let offered: &[usize] = if kinds.fringe { &[0, 1, 2] } else { &[0, 2] };
+    let items: Vec<DropItem> = offered
+        .iter()
+        .map(|&n| DropItem::Text(names[n].into()))
+        .collect();
     if let Some(k) = widgets::combo(
         ui,
         r(cx, y, cw, m.combo_h),
         Id::unique("sumi-effect"),
         names[sel],
         &items,
-        Some(sel),
-        raster,
+        offered.iter().position(|&n| n == sel),
+        kinds.binary,
         &m,
-    ) && k != sel
+    ) && let Some(&k) = offered.get(k)
+        && k != sel
     {
         let (f, b) = match k {
             1 => (
@@ -271,16 +309,68 @@ pub(super) fn effects(
             } else if let Some(b) = &mut b {
                 b.threshold = (v * 100.0).round() as u32;
             }
-            app.apply_merging(
-                Command::SetLayerEffect {
-                    layer: info.id,
-                    fringe: f,
-                    binary: b,
-                },
-                0x0045_4646_4543_5400 + u64::from(info.id) * 2 + i as u64,
-            );
+            if (&f, &b) != (&fringe, &binary) {
+                app.apply_merging(
+                    Command::SetLayerEffect {
+                        layer: info.id,
+                        fringe: f,
+                        binary: b,
+                    },
+                    widgets::drag_key(
+                        ui.ctx(),
+                        0x0045_4646_4543_5400 + u64::from(info.id) * 2 + i as u64,
+                    ),
+                );
+            }
         }
         y += m.bar_h + gap;
     }
     y + (2.0 * s).round()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sumi_core::{Document, Editor};
+
+    /// The controls offered for each kind of layer, and that the command
+    /// behind each offered control is accepted for it.
+    #[test]
+    fn controls_match_what_each_kind_of_layer_takes() {
+        let mut ed = Editor::new(Document::new(32, 32, None).unwrap());
+        for cmd in [
+            Command::AddFolder {
+                name: None,
+                above: None,
+                parent: None,
+                pass_through: false,
+            },
+            Command::AddFolder {
+                name: None,
+                above: None,
+                parent: None,
+                pass_through: true,
+            },
+        ] {
+            ed.apply(cmd).unwrap();
+        }
+        let infos = ed.document().layer_infos();
+        let kinds: Vec<_> = infos.iter().map(|i| (i, EffectKinds::of(i))).collect();
+        for (info, k) in &kinds {
+            let folder = info.kind == LayerKind::Folder;
+            assert_eq!(k.paper, !info.pass_through, "{}", info.name);
+            assert_eq!(k.binary, !folder);
+            assert_eq!(k.fringe, !folder);
+        }
+        // a text layer: paper and 二值化, no 水彩边界
+        let mut text = infos[0].clone();
+        text.kind = LayerKind::Vector;
+        text.text = Some("a".into());
+        let k = EffectKinds::of(&text);
+        assert!(k.paper && k.binary && !k.fringe);
+        // a ruler has no picture
+        text.text = None;
+        let k = EffectKinds::of(&text);
+        assert!(!k.paper && !k.binary && !k.fringe);
+    }
 }

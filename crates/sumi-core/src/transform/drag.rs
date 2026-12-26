@@ -190,7 +190,12 @@ pub fn source_bounds(src: &Tiles, sel: &Mask, target: DragTarget<'_>) -> Option<
 impl DragSource {
     /// `bounds` from [`source_bounds`].
     pub fn new(src: &Tiles, sel: &Mask, bounds: Bounds) -> DragSource {
-        let whole = sel.tiles.is_empty();
+        // paint outside a grid stays, as in `gridwarp::warp_pixels`
+        let part = (sel.tiles.is_empty())
+            .then(|| gridwarp::part_inside(content_bounds(src)?, bounds))
+            .flatten();
+        let whole = sel.tiles.is_empty() && part.is_none();
+        let sel = part.as_ref().unwrap_or(sel);
         let base = if whole { Tiles::new() } else { kept(src, sel) };
         let mut base_touched: Vec<TileKey> = src
             .keys()

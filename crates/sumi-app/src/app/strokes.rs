@@ -214,8 +214,13 @@ impl App {
             Some(tr("⚠ 当前图层已隐藏，无法在其上绘画"))
         } else if target == Target::Pixels && (layer.props.locks.paint || layer.props.locks.all) {
             Some(tr("⚠ 当前图层已锁定，无法在其上绘画"))
+        } else if target == Target::Pixels {
+            // the folders around it, and the base of its clipping group
+            self.doc
+                .layer_edit_problem(self.doc.active_layer, false, false, false)
         } else {
-            None
+            // the locks protect the layer's pixels, not its mask
+            (!self.doc.layer_shown(self.doc.active_layer)).then(|| tr("⚠ 图层或其父文件夹已隐藏"))
         };
         if let Some(w) = why {
             self.status = w.into();

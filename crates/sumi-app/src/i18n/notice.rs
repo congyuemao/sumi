@@ -99,6 +99,15 @@ pub fn error_text(e: &(dyn std::error::Error + 'static)) -> String {
         {
             return trf("无效的 SAI Ver.1 工程：{detail}", &[("detail", detail)]);
         }
+        if let Some(sumi_core::Error::EmptyHistory(which)) = err.downcast_ref::<sumi_core::Error>()
+        {
+            return if *which == "redo" {
+                tr("没有可重做的步骤")
+            } else {
+                tr("没有可撤销的步骤")
+            }
+            .into();
+        }
         cause = err.source();
     }
     e.to_string()

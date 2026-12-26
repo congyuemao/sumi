@@ -217,20 +217,20 @@ impl eframe::App for App {
                 .filter(|p| !p.as_os_str().is_empty())
                 .collect::<Vec<_>>()
         });
-        for path in dropped {
-            if self.modal_open() || self.busy() {
-                break;
-            }
-            let png = path.extension().is_some_and(|e| {
-                ["png", "jpg", "jpeg"]
-                    .iter()
-                    .any(|x| e.eq_ignore_ascii_case(x))
+        if !dropped.is_empty() && !self.modal_open() && !self.busy() {
+            let (images, documents): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|path| {
+                path.extension().is_some_and(|e| {
+                    ["png", "jpg", "jpeg"]
+                        .iter()
+                        .any(|x| e.eq_ignore_ascii_case(x))
+                })
             });
-            if png {
+            // Pictures first: they go into the document that is open now.
+            for path in images {
                 self.paste_png_file(&path);
-            } else {
-                self.request(Pending::OpenPath(path));
             }
+            // A file that asks "reopen?" keeps the ones after it waiting.
+            self.open_paths(documents);
         }
 
         let call = self.mcp_running();

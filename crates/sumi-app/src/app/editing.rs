@@ -339,7 +339,11 @@ impl App {
             self.finish_transform(false);
             return;
         }
-        self.doc.sel_drag = None;
+        if self.undo_unfinished() {
+            return;
+        }
+        let successors =
+            super::doc_edit::successors(self.doc.editor.document(), self.doc.active_layer);
         let author = self.doc.editor.undo_step().map(|s| s.author);
         match self.doc.editor.undo() {
             Ok(label) => {
@@ -352,18 +356,44 @@ impl App {
                 self.doc.visibility.alone = None;
                 self.journal(Entry::Undo);
             }
-            Err(e) => self.status = e.to_string(),
+            Err(e) => self.status = crate::i18n::error_text(&e),
         }
-        self.doc.fix_active_layer();
+        self.doc.fix_active_layer(&successors);
+    }
+
+    /// Whether something waits on the canvas for its next click or 确定:
+    /// a gradient, a click-by-click lasso, a 曲线 or 折线.
+    fn unfinished(&self) -> bool {
+        self.doc.grad.is_some()
+            || self.doc.sel_drag.as_ref().is_some_and(|d| d.polygon)
+            || self.pen_clicks_pending()
+    }
+
+    /// Undo inside what is still being drawn: a pending gradient goes away,
+    /// a lasso, 曲线 or 折线 loses its last point. The finished steps before
+    /// it are not touched. False when nothing is unfinished.
+    fn undo_unfinished(&mut self) -> bool {
+        if self.doc.grad.is_some() {
+            self.finish_gradient(false);
+        } else if let Some(d) = self.doc.sel_drag.as_mut().filter(|d| d.polygon) {
+            d.points.pop();
+            if d.points.is_empty() {
+                self.doc.sel_drag = None;
+            }
+        } else {
+            return self.undo_pen_click();
+        }
+        true
     }
 
     pub fn redo(&mut self) {
         self.cancel_filter();
         self.finish_text(true);
-        if self.busy() || self.doc.transform.is_some() {
+        if self.busy() || self.doc.transform.is_some() || self.unfinished() {
             return;
         }
-        self.doc.sel_drag = None;
+        let successors =
+            super::doc_edit::successors(self.doc.editor.document(), self.doc.active_layer);
         let author = self.doc.editor.redo_step().map(|s| s.author);
         match self.doc.editor.redo() {
             Ok(label) => {
@@ -376,9 +406,9 @@ impl App {
                 self.doc.visibility.alone = None;
                 self.journal(Entry::Redo);
             }
-            Err(e) => self.status = e.to_string(),
+            Err(e) => self.status = crate::i18n::error_text(&e),
         }
-        self.doc.fix_active_layer();
+        self.doc.fix_active_layer(&successors);
     }
 
     pub(crate) fn history_batch(&mut self, redo: bool) {

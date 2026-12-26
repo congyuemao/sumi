@@ -5,7 +5,7 @@ mod fonts;
 #[cfg(windows)]
 mod gdi;
 mod layout;
-pub(crate) use block::{MAX_CHARS, MAX_RUNS};
+pub(crate) use block::{MAX_CHARS, MAX_RUNS, fits};
 pub use block::{parse, to_bytes};
 pub use fonts::{system_fonts, warm_up as warm_up_fonts};
 pub use layout::{bounds, caret_positions, render};

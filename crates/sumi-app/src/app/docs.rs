@@ -779,7 +779,10 @@ impl App {
         }
     }
 
-    fn finish_document_edits(&mut self) {
+    /// Apply what the canvas already shows but the document does not hold
+    /// yet: a free transform or gradient waiting for 确定. Before anything
+    /// that writes or copies the picture, so that it matches the screen.
+    pub(super) fn finish_document_edits(&mut self) {
         if self.doc.transform.is_some() {
             self.finish_transform(true);
         }

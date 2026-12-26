@@ -36,11 +36,14 @@ pub fn install_fonts(ctx: &egui::Context, lang: crate::i18n::Lang) {
     // Korean), first in Korean
     let yahei = ("yahei-ui", "msyh.ttc", 1);
     let malgun = ("malgun-gothic", "malgun.ttf", 0);
+    let segoe = ("segoe-ui", "segoeui.ttf", 0);
     let faces = match lang {
         Lang::Ja => vec![("yugothic-ui", "YuGothM.ttc", 1), yahei, malgun],
         // Traditional characters in Taiwan's glyph forms
         Lang::ZhTw => vec![("jhenghei-ui", "msjh.ttc", 1), yahei, malgun],
         Lang::Ko => vec![malgun, yahei],
+        // YaHei UI lacks most Vietnamese letters; a word must not mix fonts
+        Lang::Vi => vec![segoe, yahei, malgun],
         _ => vec![yahei, malgun],
     };
     let mut at = 0;
@@ -61,11 +64,34 @@ pub fn install_fonts(ctx: &egui::Context, lang: crate::i18n::Lang) {
         }
         at += 1;
     }
+    // Names of layers and files can be in any language. After every other
+    // font, so they only supply characters nothing above has: Vietnamese,
+    // Greek, Hebrew and Arabic letters (egui does not join or reorder the
+    // last two), and Thai.
+    for (name, file) in LAST_FACES {
+        if defs.font_data.contains_key(name) {
+            continue; // already in front
+        }
+        let Ok(bytes) = std::fs::read(dir.join(file)) else {
+            continue;
+        };
+        defs.font_data
+            .insert(name.into(), Arc::new(FontData::from_owned(bytes)));
+        for family in [FontFamily::Proportional, FontFamily::Monospace] {
+            defs.families.entry(family).or_default().push(name.into());
+        }
+    }
     ctx.set_fonts(defs);
     if let Ok(mut faces) = LOADED_FACES.lock() {
         *faces = loaded;
     }
 }
+
+/// The system fonts at the very end of the list ([`install_fonts`]).
+const LAST_FACES: [(&str, &str); 2] = [
+    ("segoe-ui", "segoeui.ttf"),
+    ("leelawadee-ui", "LeelawUI.ttf"),
+];
 
 static LOADED_FACES: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
 
@@ -87,5 +113,29 @@ pub fn ensure_fonts(ctx: &egui::Context) {
     if *installed != Some(lang) {
         install_fonts(ctx, lang);
         *installed = Some(lang);
+    }
+}
+
+#[cfg(test)]
+mod font_tests {
+    use super::*;
+
+    /// Letters YaHei UI and Malgun Gothic lack still have a glyph.
+    #[test]
+    fn names_in_other_languages_have_glyphs() {
+        let fonts = std::path::Path::new(r"C:\Windows\Fonts");
+        if LAST_FACES.iter().any(|(_, f)| !fonts.join(f).exists()) {
+            return; // not Windows, or a Windows without these fonts
+        }
+        let ctx = egui::Context::default();
+        install_fonts(&ctx, crate::i18n::Lang::Zh);
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            let id = egui::FontId::proportional(12.0);
+            for text in ["Lớp vẽ", "ชั้นภาพ", "שכבה", "طبقة", "图层", "레이어", "Ebene"]
+            {
+                let ok = ui.ctx().fonts_mut(|f| f.has_glyphs(&id, text));
+                assert!(ok, "{text}");
+            }
+        });
     }
 }

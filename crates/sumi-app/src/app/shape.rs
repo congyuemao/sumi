@@ -49,6 +49,18 @@ impl App {
         if (m.ctrl || m.command) && hit.is_none() {
             return;
         }
+        // Say it now rather than after the shape has been drawn. On another
+        // kind of layer the shape goes to a new layer.
+        let shapes = (self.doc.editor.document().layer(self.doc.active_layer))
+            .is_ok_and(|l| (l.linework.as_ref()).is_some_and(|w| w.kind == LineworkKind::Shape));
+        if shapes
+            && let Some(why) =
+                self.doc
+                    .layer_edit_problem(self.doc.active_layer, false, false, false)
+        {
+            self.status = why.into();
+            return;
+        }
         self.doc.shape_seq += 1;
         self.doc.drag = Some(Drag::Shape(ShapeDrag {
             layer: self.doc.active_layer,
@@ -138,18 +150,20 @@ impl App {
                 .is_some_and(|w| w.kind == LineworkKind::Shape)
         });
         if !shape {
-            let Some(Outcome::LayerAdded { layer: added }) = self.apply(Command::AddShapeLayer {
+            // the new layer and its first shape are one undo step
+            let add = Command::AddShapeLayer {
                 name: None,
                 above: Some(layer),
                 parent: None,
-            }) else {
+            };
+            let Some(Outcome::LayerAdded { layer: added }) = self.apply_merging(add, d.key) else {
                 return;
             };
             layer = added;
             self.set_active(layer, false);
         }
         self.note_color_used();
-        self.apply(Command::AddFigure {
+        let add = Command::AddFigure {
             layer,
             kind: d.kind,
             symmetry: d.symmetry,
@@ -160,7 +174,8 @@ impl App {
                 f64::from(d.rect.max.y),
             ],
             color: self.color,
-        });
+        };
+        self.apply_merging(add, d.key);
     }
 
     pub fn paint_shape(&self, painter: &egui::Painter, area: Rect) {

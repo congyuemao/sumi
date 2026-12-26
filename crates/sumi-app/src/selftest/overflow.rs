@@ -169,8 +169,8 @@ static SCREEN: AtomicUsize = AtomicUsize::new(0);
 /// Which of MODES: Chinese first (the baseline: SAI's sizes fit it), then
 /// the long test language and every other language.
 static MODE: AtomicUsize = AtomicUsize::new(0);
-const MODES: [&str; 12] = [
-    "zh", "pseudo", "en", "zh-tw", "ja", "ko", "ru", "uk", "de", "fr", "es", "pt",
+const MODES: [&str; 14] = [
+    "zh", "pseudo", "en", "zh-tw", "ja", "ko", "ru", "uk", "de", "fr", "es", "pt", "id", "vi",
 ];
 static REPORT: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Findings that fail the run (real languages only): text past its clip,

@@ -146,7 +146,8 @@ pub enum Command {
         parent: Option<LayerId>,
     },
     /// Add an empty folder, placed like `add_layer`. A pass-through folder
-    /// composites its layers straight onto what is below it; a normal one
+    /// composites its layers straight onto what is below it (nothing clips
+    /// to it: clipping layers above it show as ordinary ones); a normal one
     /// (default) composites them on their own first, then blends the result
     /// with its blend mode and opacity.
     AddFolder {

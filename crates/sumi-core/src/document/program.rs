@@ -270,8 +270,8 @@ pub enum Op {
         mode: BlendMode,
         opacity: f32,
     },
-    /// Pass-through end: `dst = kept + (dst − kept) × k`.
-    PopPass { k: f32 },
+    /// Pass-through end: `dst = kept + (dst − kept) × k × (1 − mask)`.
+    PopPass { k: f32, mask: Option<u32> },
     /// A folder's paper on its content: `texture::apply` with the values
     /// in `src`, `strength` 0..=100 and the document's effect color `fx`.
     Paper { src: u32, strength: u16, fx: u8 },
@@ -310,12 +310,10 @@ struct Gen<'a, 'c> {
     incoming: Option<Incoming>,
 }
 
-/// The layer's paper changes its pixels when composited (pen and text
-/// layers take it as their lines are drawn).
+/// The layer's paper changes its pixels when composited (any kind of
+/// layer, as in `apply_effects`).
 fn paper_applies(l: &Layer) -> bool {
     l.props.paper.as_ref().is_some_and(|p| p.strength > 0)
-        && l.linework.is_none()
-        && l.text.is_none()
 }
 
 fn has_effect(l: &Layer) -> bool {
@@ -403,7 +401,7 @@ impl<'a> Gen<'a, '_> {
         // the folder on the way down starts from this backdrop when it is a
         // pass-through folder of its own, from nothing otherwise
         let base = &layers[a];
-        self.incoming = if base.is_folder() && base.props.pass_through && e == a + 1 {
+        self.incoming = if base.is_folder() && base.props.pass_through {
             backdrop
         } else {
             Some(Incoming::Fill([0.0; 4]))
@@ -442,14 +440,16 @@ impl<'a> Gen<'a, '_> {
             if !base.props.visible || base.props.opacity <= 0.0 {
                 continue;
             }
-            if base.is_folder() && base.props.pass_through && clips.is_empty() {
+            if base.is_folder() && base.props.pass_through {
                 if !touches(base, key, cx) {
                     continue;
                 }
                 self.push(Op::PushCopy)?;
                 self.layers(base.children())?;
+                let mask = self.mask(base);
                 self.pop(Op::PopPass {
                     k: base.props.opacity.clamp(0.0, 1.0),
+                    mask,
                 });
                 continue;
             }
@@ -774,8 +774,14 @@ mod tests {
                                 c[1] * al + (1.0 - c[1]),
                             ];
                         }
-                        Op::PopPass { k } => {
+                        Op::PopPass { k, mask } => {
                             let (kept, ks) = stack.pop().unwrap();
+                            let hide = mask.map_or(0.0, |m| load(m)[0]);
+                            let k = if hide > 0.0 {
+                                k * (1.0 - hide.min(1.0))
+                            } else {
+                                k
+                            };
                             s = ks;
                             for c in 0..4 {
                                 dst[c] = kept[c] + (dst[c] - kept[c]) * k;

@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use serde::{Deserialize, Serialize};
 
 /// An interface language: GrazySAI's set of languages plus Traditional
-/// Chinese (Taiwan).
+/// Chinese (Taiwan), Indonesian and Vietnamese.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Lang {
@@ -34,11 +34,15 @@ pub enum Lang {
     Es,
     /// Brazilian Portuguese.
     Pt,
+    /// Indonesian.
+    Id,
+    /// Vietnamese.
+    Vi,
 }
 
 impl Lang {
     /// In the order of the language list.
-    pub const ALL: [Lang; 11] = [
+    pub const ALL: [Lang; 13] = [
         Lang::Zh,
         Lang::ZhTw,
         Lang::En,
@@ -50,6 +54,8 @@ impl Lang {
         Lang::Fr,
         Lang::Es,
         Lang::Pt,
+        Lang::Id,
+        Lang::Vi,
     ];
 
     /// The language for a BCP 47 tag such as `zh-CN`, `pt-BR` or `en-US`,
@@ -96,6 +102,8 @@ impl Lang {
             Lang::Fr => "fr",
             Lang::Es => "es",
             Lang::Pt => "pt",
+            Lang::Id => "id",
+            Lang::Vi => "vi",
         }
     }
 
@@ -113,6 +121,8 @@ impl Lang {
             Lang::Fr => "Français",
             Lang::Es => "Español",
             Lang::Pt => "Português (Brasil)",
+            Lang::Id => "Bahasa Indonesia",
+            Lang::Vi => "Tiếng Việt",
         }
     }
 
@@ -137,7 +147,7 @@ pub fn lang() -> Lang {
 }
 
 /// One name per language, in `Lang::ALL` order.
-type Names = [&'static str; 11];
+type Names = [&'static str; 13];
 
 fn pick(names: &Names) -> &'static str {
     names[lang().index() as usize]
@@ -157,6 +167,8 @@ pub fn layer(n: impl std::fmt::Display) -> String {
         "Calque",
         "Capa",
         "Camada",
+        "Layer",
+        "Lớp ",
     ];
     format!("{}{n}", pick(&NAMES))
 }
@@ -175,6 +187,8 @@ pub fn folder(n: impl std::fmt::Display) -> String {
         "Dossier",
         "Carpeta",
         "Pasta",
+        "Folder",
+        "Nhóm ",
     ];
     format!("{}{n}", pick(&NAMES))
 }
@@ -182,7 +196,19 @@ pub fn folder(n: impl std::fmt::Display) -> String {
 /// A new pen (linework) layer.
 pub fn pen_layer(n: impl std::fmt::Display) -> String {
     const NAMES: Names = [
-        "钢笔", "鋼筆", "Pen", "ペン", "펜", "Перо", "Перо", "Stift", "Plume", "Pluma", "Caneta",
+        "钢笔",
+        "鋼筆",
+        "Pen",
+        "ペン",
+        "펜",
+        "Перо",
+        "Перо",
+        "Stift",
+        "Plume",
+        "Pluma",
+        "Caneta",
+        "Pena",
+        "Bút nét ",
     ];
     format!("{}{n}", pick(&NAMES))
 }
@@ -201,6 +227,8 @@ pub fn shape_layer(n: impl std::fmt::Display) -> String {
         "Forme",
         "Forma",
         "Forma",
+        "Bentuk",
+        "Hình ",
     ];
     format!("{}{n}", pick(&NAMES))
 }
@@ -219,6 +247,8 @@ pub fn text_layer(n: impl std::fmt::Display) -> String {
         "Texte",
         "Texto",
         "Texto",
+        "Teks",
+        "Chữ ",
     ];
     format!("{}{n}", pick(&NAMES))
 }
@@ -237,6 +267,8 @@ pub fn background() -> String {
         "Arrière-plan",
         "Fondo",
         "Plano de fundo",
+        "Latar Belakang",
+        "Nền",
     ];
     pick(&NAMES).into()
 }
@@ -257,6 +289,8 @@ pub fn ver1_tools(kind: usize) -> String {
             "Outils de calque",
             "Herramientas de capa",
             "Ferramentas de camada",
+            "Alat Layer Biasa",
+            "Công cụ lớp thường",
         ],
         [
             "钢笔工具",
@@ -270,6 +304,8 @@ pub fn ver1_tools(kind: usize) -> String {
             "Outils de calque de tracé",
             "Herramientas de capa de trazos",
             "Ferramentas de camada de traços",
+            "Alat Layer Pena",
+            "Công cụ lớp bút nét",
         ],
         [
             "形状工具",
@@ -283,6 +319,8 @@ pub fn ver1_tools(kind: usize) -> String {
             "Outils de calque de formes",
             "Herramientas de capa de formas",
             "Ferramentas de camada de formas",
+            "Alat Layer Bentuk",
+            "Công cụ lớp hình",
         ],
     ];
     pick(&NAMES[kind.min(2)]).into()
@@ -302,6 +340,8 @@ pub fn perspective_grid() -> String {
         "Grille de perspective",
         "Cuadrícula de perspectiva",
         "Grade de perspectiva",
+        "Grid Perspektif",
+        "Lưới phối cảnh",
     ];
     pick(&NAMES).into()
 }
@@ -320,6 +360,8 @@ pub fn symmetry_ruler() -> String {
         "Règle de symétrie",
         "Regla de simetría",
         "Régua de simetria",
+        "Penggaris Simetri",
+        "Thước đối xứng",
     ];
     pick(&NAMES).into()
 }
@@ -338,6 +380,8 @@ pub fn perspective_ruler() -> String {
         "Règle de perspective",
         "Regla de perspectiva",
         "Régua de perspectiva",
+        "Penggaris Perspektif",
+        "Thước phối cảnh",
     ];
     pick(&NAMES).into()
 }
@@ -360,6 +404,8 @@ mod tests {
         assert_eq!(Lang::from_tag("uk-UA"), Lang::Uk);
         assert_eq!(Lang::from_tag("en-AU"), Lang::En);
         assert_eq!(Lang::from_tag("it-IT"), Lang::En);
+        assert_eq!(Lang::from_tag("id-ID"), Lang::Id);
+        assert_eq!(Lang::from_tag("vi-VN"), Lang::Vi);
         assert_eq!(Lang::from_tag(""), Lang::En);
     }
 

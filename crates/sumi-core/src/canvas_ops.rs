@@ -294,7 +294,9 @@ pub fn layer_flip_matrix(bounds: (i32, i32, i32, i32), horizontal: bool) -> [f64
 /// middle is a whole point so pixels land on the grid.
 pub fn layer_rotate_matrix(bounds: (i32, i32, i32, i32), cw: bool) -> [f64; 6] {
     let (x0, y0, x1, y1) = bounds;
-    let (cx, cy) = (((x0 + x1) / 2) as f64, ((y0 + y1) / 2) as f64);
+    // i64: the lines of a file can reach further than half of i32
+    let middle = |a: i32, b: i32| ((i64::from(a) + i64::from(b)) / 2) as f64;
+    let (cx, cy) = (middle(x0, x1), middle(y0, y1));
     // clockwise (y down): (dx, dy) → (−dy, dx)
     if cw {
         [0.0, -1.0, cx + cy, 1.0, 0.0, cy - cx]

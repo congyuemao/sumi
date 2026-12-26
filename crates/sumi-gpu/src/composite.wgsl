@@ -369,12 +369,19 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
                 pc += 4u;
             }
         } else if op == 9u {
-            // the end of a pass-through folder
+            // the end of a pass-through folder: its content shows by its
+            // opacity × (1 − mask) (sumi-core's `pass_through_share`)
             sp -= 1u;
             let kept = kept_dst[sp];
             s = kept_src[sp];
-            dst = kept + (dst - kept) * value(pc + 1u);
-            pc += 2u;
+            var k = value(pc + 1u);
+            let mask = word(pc + 2u);
+            if mask != NONE {
+                let v = load(mask, p).r;
+                if v > 0.0 { k = k * (1.0 - min(v, 1.0)); }
+            }
+            dst = kept + (dst - kept) * k;
+            pc += 3u;
         } else if op == 11u {
             // a kept composite of everything so far
             dst = load(word(pc + 1u), p);

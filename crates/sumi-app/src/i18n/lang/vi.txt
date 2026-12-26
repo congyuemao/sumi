@@ -1,0 +1,1830 @@
+# sumi — Tiếng Việt. Translated with AI, not yet reviewed by native speakers.
+
+# == 通用 ==
+跟随系统 = Theo hệ thống
+（无） = (Không có)
+正常 = Bình thường
+自动(&A) = Tự động(&A)
+大(&L) = Lớn(&L)
+中(&M) = Vừa(&M)
+小(&S) = Nhỏ(&S)
+白 = Trắng
+黑 = Đen
+模糊 = Làm mờ
+
+# == 菜单栏（app/menus/） ==
+
+# 文件
+文件(&F) = Tệp(&F)
+新建(&N) ... = Tạo mới(&N) ...
+打开(&O) ... = Mở(&O) ...
+从剪贴板创建画布(&B) = Tạo khung vẽ từ bảng tạm(&B)
+最近使用的文件(&T) = Tệp gần đây(&T)
+清除列表(&C) = Xóa danh sách(&C)
+保存(&S) ... = Lưu(&S) ...
+另存为(&A) ... = Lưu thành(&A) ...
+导出(&E) = Xuất(&E)
+总是使用文件查看器(&V) = Luôn dùng trình xem tệp(&V)
+在文件查看器中打开(&F) ... = Mở trong trình xem tệp(&F) ...
+在文件查看器中保存(&L) ... = Lưu trong trình xem tệp(&L) ...
+恢复文件(&R) ... = Khôi phục tệp(&R) ...
+关闭(&C) = Đóng(&C)
+退出(&X) = Thoát(&X)
+新建画布{n} = Khung vẽ mới {n}
+⚠ 文件不存在：{path} = ⚠ Không tìm thấy tệp: {path}
+⚠ PSD 最大 {max} 像素，请导出为 .psb = ⚠ PSD tối đa {max} pixel, hãy xuất thành .psb
+已导出 {path} = Đã xuất {path}
+已导出 {path}（{notes}） = Đã xuất {path} ({notes})
+⚠ 导出失败：{error} = ⚠ Xuất thất bại: {error}
+； = "; "
+
+# 编辑
+编辑(&E) = Chỉnh sửa(&E)
+还原(&U) = Hoàn tác(&U)
+撤销整批 = Hoàn tác cả loạt
+重做整批 = Làm lại cả loạt
+重做(&R) = Làm lại(&R)
+剪切(&T) = Cắt(&T)
+拷贝(&C) = Sao chép(&C)
+粘贴(&P) = Dán(&P)
+拷贝选区(&S) = Sao chép theo khung vùng chọn(&S)
+粘贴(不取消选区)(&W) = Dán mà không bỏ chọn(&W)
+全选(&A) = Chọn tất cả(&A)
+
+# 图像
+图像(&C) = Khung vẽ(&C)
+图像大小(&R) ... = Đổi độ phân giải khung vẽ(&R) ...
+画布大小(&S) ... = Đổi kích thước khung vẽ(&S) ...
+裁剪(&T) = Xén khung vẽ theo vùng chọn(&T)
+水平翻转画布(&H) = Lật ngang khung vẽ(&H)
+垂直翻转画布(&V) = Lật dọc khung vẽ(&V)
+逆时针旋转画布 90 度(&W) = Xoay khung vẽ 90° ngược chiều kim đồng hồ(&W)
+顺时针旋转画布 90 度(&G) = Xoay khung vẽ 90° theo chiều kim đồng hồ(&G)
+画布背景(&B) = Nền khung vẽ(&B)
+指定色 = Màu chỉ định
+透明(明亮格子) = Trong suốt (ô caro sáng)
+透明(深色格子) = Trong suốt (ô caro tối)
+透明(白) = Trong suốt (trắng)
+透明(黑) = Trong suốt (đen)
+透明(指定色) = Trong suốt (màu chỉ định)
+指定背景色 ... = Chỉ định màu nền ...
+特殊效果的显色(&E) = Màu của hiệu ứng lớp(&E)
+鲜艳 = Rực rỡ
+深沉 = Trầm
+正片叠底 = Multiply
+Ver.1风格 = Kiểu Ver.1
+
+# 图层
+图层(&L) = Lớp(&L)
+新建彩色图层(&N) = Lớp thường mới(&N)
+新建钢笔图层(&I) = Lớp bút nét mới(&I)
+新建图层组(&F) = Nhóm lớp mới(&F)
+新建一点透视尺 = Thước phối cảnh 1 điểm tụ mới
+新建二点透视尺 = Thước phối cảnh 2 điểm tụ mới
+新建三点透视尺 = Thước phối cảnh 3 điểm tụ mới
+新建二点透视网格 = Lưới phối cảnh 2 điểm tụ mới
+新建三点透视网格 = Lưới phối cảnh 3 điểm tụ mới
+新建对称尺 = Thước đối xứng mới
+复制图层(&C) = Nhân đôi lớp(&C)
+删除图层(&D) = Xóa lớp(&D)
+清除图层(&E) = Xóa nội dung lớp(&E)
+向下转写(&R) = Chuyển hình vẽ xuống lớp dưới(&R)
+合并图层(&M) = Gộp lớp(&M)
+合并可见图层(&V) = Gộp các lớp đang hiện(&V)
+拼合图像(&A) = Gộp toàn ảnh(&A)
+填充(&L) = Tô đầy(&L)
+描边(&U) ... = Tạo viền(&U) ...
+亮度转换到不透明度(&O) = Chuyển độ sáng thành độ mờ đục(&O)
+栅格化(&Z) = Chuyển thành điểm ảnh(&Z)
+对称实像转换为实体图形(&Y) = Chuyển hình đối xứng thành hình thường(&Y)
+自由变换(&T) = Biến đổi lớp(&T)
+水平翻转图层(&H) = Lật ngang lớp(&H)
+垂直翻转图层(&B) = Lật dọc lớp(&B)
+逆时针旋转图层 90 度(&W) = Xoay lớp 90° ngược chiều kim đồng hồ(&W)
+顺时针旋转图层 90 度(&G) = Xoay lớp 90° theo chiều kim đồng hồ(&G)
+图层属性(&P) ... = Thuộc tính lớp(&P) ...
+
+# 选择
+选择(&S) = Vùng chọn(&S)
+取消选择(&D) = Bỏ chọn(&D)
+反选(&I) = Đảo vùng chọn(&I)
+显示选区边缘(&H) = Hiện biên vùng chọn(&H)
+扩展选区(&L) ... = Mở rộng vùng chọn(&L) ...
+收缩选区(&O) ... = Thu hẹp vùng chọn(&O) ...
+扩展选区 1 像素(&X) = Mở rộng vùng chọn 1 px(&X)
+收缩选区 1 像素(&R) = Thu hẹp vùng chọn 1 px(&R)
+羽化选区（sumi）(&F) ... = Làm mềm biên vùng chọn (sumi)(&F) ...
+选择选区内的锚点(&P) = Chọn điểm neo trong vùng chọn(&P)
+选择与选区重叠的笔画(&T) = Chọn nét vẽ chạm vùng chọn(&T)
+取消选择所有锚点(&E) = Bỏ chọn mọi điểm neo(&E)
+
+# 尺子
+尺子(&R) = Thước(&R)
+显示尺子(&H) = Hiện thước(&H)
+直线(&S) = Đường thẳng(&S)
+椭圆(&E) = Hình elip(&E)
+平行线(&P) = Đường song song(&P)
+同心圆(&C) = Elip đồng tâm(&C)
+集中线(&V) = Đường hội tụ(&V)
+暂时禁用尺子(&D) = Tạm tắt thước(&D)
+固定旋转轴(&L) = Khóa tâm xoay(&L)
+重置尺子(&R) = Đặt lại thước(&R)
+移动透视网格 = Di chuyển lưới phối cảnh
+沿着绿轴后移透视网格 = Đẩy lưới phối cảnh ra xa theo trục lục
+沿着绿轴前移透视网格 = Kéo lưới phối cảnh lại gần theo trục lục
+沿着蓝轴后移透视网格 = Đẩy lưới phối cảnh ra xa theo trục lam
+沿着蓝轴前移透视网格 = Kéo lưới phối cảnh lại gần theo trục lam
+沿着红轴后移透视网格 = Đẩy lưới phối cảnh ra xa theo trục đỏ
+沿着红轴前移透视网格 = Kéo lưới phối cảnh lại gần theo trục đỏ
+不吸附网格 = Không bắt dính vào lưới
+吸附到网格的格线 = Bắt dính vào đường lưới
+吸附到网格的交点 = Bắt dính vào giao điểm lưới
+暂时禁用对称尺 = Tạm tắt thước đối xứng
+
+# 滤镜
+滤镜(&T) = Bộ lọc(&T)
+色调调整 = Điều chỉnh màu
+色相/饱和度 ... = Sắc độ/Độ bão hòa ...
+亮度/对比度 ... = Độ sáng/Độ tương phản ...
+高斯模糊 ... = Làm mờ Gauss ...
+
+# 视图
+视图(&V) = Khung nhìn(&V)
+新建视图(&N) = Khung nhìn mới(&N)
+新建浮动视图(&L) = Khung nhìn nổi mới(&L)
+关闭视图(&C) = Đóng khung nhìn(&C)
+关闭所有视图(&A) = Đóng tất cả khung nhìn(&A)
+放大(&I) = Phóng to(&I)
+缩小(&O) = Thu nhỏ(&O)
+逆时针旋转(&W) = Xoay ngược chiều kim đồng hồ(&W)
+顺时针旋转(&R) = Xoay theo chiều kim đồng hồ(&R)
+水平翻转(&V) = Lật ngang(&V)
+&100% 大小 = Kích thước &100%
+按窗口大小缩放视图(&F) = Thu phóng khung nhìn vừa cửa sổ(&F)
+重置视图的显示位置(&H) = Đặt lại vị trí khung nhìn(&H)
+重置视图的显示角度(&G) = Đặt lại góc khung nhìn(&G)
+关闭当前视图 = Đóng khung nhìn hiện tại
+关闭所有视图 = Đóng tất cả khung nhìn
+
+# 窗口
+窗口(&W) = Cửa sổ(&W)
+打开参考图… = Mở ảnh tham khảo...
+显示操作面板(&S) = Hiện bảng điều khiển(&S)
+显示导航器操作面板(&N) = Hiện bảng điều khiển bộ điều hướng(&N)
+显示图层操作面板(&L) = Hiện bảng điều khiển lớp(&L)
+显示颜色操作面板(&C) = Hiện bảng điều khiển màu(&C)
+显示工具操作面板(&T) = Hiện bảng điều khiển công cụ(&T)
+显示快捷栏(&Q) = Hiện thanh truy cập nhanh(&Q)
+显示视图选择栏(&I) = Hiện thanh chọn khung nhìn(&I)
+显示状态栏(&U) = Hiện thanh trạng thái(&U)
+显示视图滚动条(&V) = Hiện thanh cuộn khung nhìn(&V)
+显示色轮(&O) = Hiện vòng màu(&O)
+显示 &RGB 滑块 = Hiện thanh trượt &RGB
+显示 &HSV/HSL 滑块 = Hiện thanh trượt &HSV/HSL
+显示中间色条(&G) = Hiện thanh pha màu(&G)
+显示色板(&P) = Hiện bảng màu(&P)
+显示调色盘(&S) = Hiện bảng nháp(&S)
+显示光标位置信息 = Hiện thông tin vị trí con trỏ
+显示画笔预览(&B) = Hiện bản xem trước cọ(&B)
+分离操作面板(&P) = Tách bảng điều khiển(&P)
+分离导航器操作面板(&N) = Tách bảng điều khiển bộ điều hướng(&N)
+分离图层操作面板(&L) = Tách bảng điều khiển lớp(&L)
+分离颜色操作面板(&C) = Tách bảng điều khiển màu(&C)
+分离工具操作面板(&T) = Tách bảng điều khiển công cụ(&T)
+用户界面缩放(&A) = Tỷ lệ giao diện(&A)
+画笔工具显示画笔大小圆形(&Z) = Hiện vòng tròn cỡ cọ khi dùng công cụ cọ(&Z)
+画笔工具使用圆点光标(&D) = Dùng con trỏ dấu chấm cho công cụ cọ(&D)
+只用数值显示画笔大小列表的项目(&N) = Chỉ hiện số trong danh sách cỡ cọ(&N)
+在上面显示画笔大小列表(&U) = Hiện danh sách cỡ cọ ở phía trên(&U)
+显示所有的操作面板(&E) = Hiện tất cả bảng điều khiển(&E)
+全屏模式(&F) = Toàn màn hình(&F)
+靠右显示导航器和图层的操作面板(&L) = Đặt bảng bộ điều hướng và lớp ở bên phải(&L)
+靠右显示颜色和工具的面板(&T) = Đặt bảng màu sắc và công cụ ở bên phải(&T)
+HSV/HSL 模式(&M) = Chế độ HSV/HSL(&M)
+色板项目大小(&W) = Cỡ ô bảng màu(&W)
+
+# 其他
+其他(&O) = Khác(&O)
+允许 AI 连接（MCP） = Cho phép kết nối AI (MCP)
+素材/工具管理器(&A) ... = Quản lý tài nguyên/công cụ(&A) ...
+从当前图层制作素材 = Tạo tài nguyên từ lớp hiện tại
+图层纸张质感… = Chất giấy của lớp...
+笔刷形状… = Hình dạng cọ...
+散布图像… = Hình rải...
+笔刷纹理… = Kết cấu cọ...
+SAI 素材文件夹(&F) ... = Thư mục tài nguyên SAI(&F) ...
+导入 SAI 工具(&I) ... = Nhập công cụ SAI(&I) ...
+快捷键设置(&K) ... = Phím tắt(&K) ...
+设置(&O) ... = Tùy chọn(&O) ...
+系统 ID(&S) ... = ID hệ thống(&S) ...
+
+# == 工具名、重采样、撤销步骤（app/labels.rs） ==
+
+# 工具
+铅笔 = Bút chì
+喷枪 = Cọ phun
+笔 = Cọ
+水彩笔 = Cọ màu nước
+马克笔 = Bút dạ
+橡皮擦 = Tẩy
+涂抹 = Di màu
+二值笔 = Bút nhị phân
+像素画 = Bút pixel
+二值橡皮擦 = Tẩy nhị phân
+散布 = Rải
+特效笔 = Bút hiệu ứng
+
+# 重采样
+最近邻 = Lân cận gần nhất
+双线性 = Song tuyến tính
+双三次 = Song lập phương
+
+# 撤销步骤
+添加文字 = Thêm chữ
+修改文字 = Sửa chữ
+新建图层组 = Nhóm lớp mới
+新建钢笔图层 = Lớp bút nét mới
+修改对称尺 = Sửa thước đối xứng
+对称实像转换为实体图形 = Chuyển hình đối xứng thành hình thường
+新建透视尺 = Thước phối cảnh mới
+修改透视尺 = Sửa thước phối cảnh
+新建透视网格 = Lưới phối cảnh mới
+修改透视网格 = Sửa lưới phối cảnh
+钢笔线条 = Nét bút
+删除钢笔线条 = Xóa nét bút
+修改线条 = Sửa kiểu nét
+编辑路径 = Sửa đường dẫn
+修改笔压 = Sửa lực nhấn
+移动线条 = Di chuyển nét
+栅格化 = Chuyển thành điểm ảnh
+新建图层 = Lớp mới
+添加图层蒙版 = Thêm mặt nạ lớp
+应用图层蒙版 = Áp dụng mặt nạ lớp
+亮度/对比度 = Độ sáng/Độ tương phản
+油漆桶 = Đổ màu
+特殊效果的显色 = Màu của hiệu ứng lớp
+更改尺寸与打印设置 = Đổi kích thước và thiết lập in
+裁剪 = Xén khung vẽ
+更改图像大小 = Đổi độ phân giải khung vẽ
+更改画布大小 = Đổi kích thước khung vẽ
+清除图层 = Xóa nội dung lớp
+清除蒙版 = Xóa nội dung mặt nạ
+删除图层 = Xóa lớp
+删除图层蒙版 = Xóa mặt nạ lớp
+取消选择 = Bỏ chọn
+复制图层 = Nhân đôi lớp
+从其他画布复制图层 = Sao chép lớp từ khung vẽ khác
+填充蒙版 = Tô đầy mặt nạ
+填充 = Tô đầy
+拼合图像 = Gộp toàn ảnh
+翻转画布 = Lật khung vẽ
+翻转图层 = Lật lớp
+高斯模糊 = Làm mờ Gauss
+渐变 = Chuyển sắc
+图层编组 = Tạo nhóm từ các lớp
+扩展选区 = Mở rộng vùng chọn
+羽化选区 = Làm mềm biên vùng chọn
+色相/饱和度 = Sắc độ/Độ bão hòa
+反转蒙版 = Đảo mặt nạ
+反选 = Đảo vùng chọn
+图层属性 = Thuộc tính lớp
+纸张质感 = Chất giấy
+特殊效果 = Hiệu ứng lớp
+描边 = Tạo viền
+亮度转换到不透明度 = Chuyển độ sáng thành độ mờ đục
+蒙版开关 = Bật/tắt mặt nạ
+蒙版绘画 = Vẽ trên mặt nạ
+合并图层 = Gộp lớp
+合并剪贴蒙版 = Gộp nhóm cắt
+合并图层组 = Gộp nhóm lớp
+合并可见图层 = Gộp các lớp đang hiện
+移动图层 = Di chuyển lớp
+移动 = Di chuyển
+粘贴 = Dán
+旋转画布 = Xoay khung vẽ
+旋转图层 = Xoay lớp
+全选 = Chọn tất cả
+按不透明度选择 = Chọn theo độ mờ đục
+套索 = Thòng lọng
+选择框 = Khung chọn
+收缩选区 = Thu hẹp vùng chọn
+绘画 = Vẽ
+变换 = Biến đổi
+解除编组 = Rã nhóm
+
+# == 工具格子（app/tool_panel/cells.rs） ==
+画笔 = Cọ
+选区擦 = Tẩy vùng chọn
+钢笔 = Bút
+二值描线笔 = Bút nhị phân
+修正液 = Bút xóa
+二值修正液 = Bút xóa nhị phân
+修改线 = Sửa nét
+改颜色 = Đổi màu
+笔压 = Lực nhấn
+曲线 = Đường cong
+二值曲线 = Đường cong nhị phân
+折线 = Đường gấp khúc
+二值折线 = Đường gấp khúc nhị phân
+自由线 = Nét tự do
+创建路径 = Tạo đường dẫn
+画布＋丙烯 = Vải vẽ + acrylic
+图画纸＋丙烯 = Giấy vẽ + acrylic
+蜡笔 = Sáp màu
+水彩 = Màu nước
+油画 = Sơn dầu
+水粉 = Màu bột
+粉笔 = Phấn
+
+# == 工具面板（app/tool_panel*、tools.rs、sai_tools.rs） ==
+基本 = Cơ bản
+二值 = Nhị phân
+画具风 = Họa cụ
+更改前景色 = Đổi màu vẽ
+更改背景色 = Đổi màu nền
+复制(&C) = Sao chép(&C)
+创建链接到工具组 = Tạo liên kết trong nhóm công cụ
+删除(&D) = Xóa(&D)
+初始化设置(&I) = Đặt lại thiết lập ban đầu(&I)
+属性(&R) = Thuộc tính(&R)
+新建工具 = Công cụ mới
+更改形状 = Đổi hình dạng
+新建组(&N) = Nhóm mới(&N)
+删除组(&D) = Xóa nhóm(&D)
+组{n} = Nhóm {n}
+工具组属性 = Thuộc tính nhóm công cụ
+组名： = Tên nhóm:
+固定工具 = Công cụ cố định
+已记录工具的当前设置 = Đã ghi lại thiết lập hiện tại của công cụ
+此工具尚未记录设置 = Công cụ này chưa có thiết lập nào được ghi lại
+已还原记录的工具设置（再次单击可取消） = Đã khôi phục thiết lập công cụ đã ghi (nhấp lần nữa để hủy)
+已取消还原，恢复为还原前的工具设置 = Đã hủy khôi phục, trở về thiết lập công cụ trước đó
+{name}（{id}） = {name} ({id})
+{name}（钢笔工具组已满） = {name} (nhóm công cụ bút nét đã đầy)
+
+# == 工具首选项区（app/tool_panel/brush_area.rs、detail_rows.rs、vectorize.rs） ==
+不透明度 = Độ mờ đục
+保持不透明度 = Giữ độ mờ đục
+吸管方式 = Cách lấy màu
+图层 ARGB = ARGB của lớp
+强度 = Cường độ
+浓度 = Mật độ
+画笔大小 = Cỡ cọ
+最小大小 = Cỡ tối thiểu
+画笔浓度 = Mật độ cọ
+最小浓度 = Mật độ tối thiểu
+混色 = Trộn màu
+水分量 = Lượng nước
+色延伸 = Độ kéo màu
+模糊笔压 = Lực nhấn làm mờ
+硬度 {h}% = Độ cứng {h}%
+形状： = "Hình dạng: "
+鬃毛： = "Lông cọ: "
+形状：{name} = Hình dạng: {name}
+鬃毛：{name} = Lông cọ: {name}
+散布：{name} = Rải: {name}
+【常规的圆形】 = [Hình tròn thường]
+【无纹理】 = [Không có kết cấu]
+【图层纸张】 = [Giấy của lớp]
+显示或隐藏工具首选项 = Hiện hoặc ẩn tùy chọn công cụ
+记录工具的当前设置。 = Ghi lại thiết lập hiện tại của công cụ.
+还原已记录的工具设置。\n按钮图标显示为红色时，再次单击可撤销还原。 = Khôi phục thiết lập công cụ đã ghi.\nKhi biểu tượng nút có màu đỏ, nhấp lần nữa để hủy khôi phục.
+无 = Không
+自动 = Tự động
+笔尖方向 = Hướng bút
+随机 = Ngẫu nhiên
+角度控制 = Điều khiển góc
+角度 = Góc
+角度抖动 = Biến thiên góc
+比例 = Tỷ lệ
+大小抖动 = Biến thiên cỡ
+间距 = Khoảng cách
+长宽比 = Tỷ lệ rộng/cao
+WH抖动 = Biến thiên R/C
+数量 = Số lượng
+数抖动 = Biến thiên số lượng
+往全方向散布 = Rải ra mọi hướng
+高斯分布 = Phân bố Gauss
+绝对大小 = Cỡ tuyệt đối
+整数坐标 = Tọa độ nguyên
+高品质缩小 = Thu nhỏ chất lượng cao
+前景色到背景色抖动 = Biến thiên từ màu vẽ sang màu nền
+色相抖动 = Biến thiên sắc độ
+饱和度抖动 = Biến thiên độ bão hòa
+明度抖动 = Biến thiên độ sáng
+飞白笔压 = Lực nhấn nét xước
+翻转浓淡 = Đảo đậm nhạt
+透明色时翻转浓淡 = Đảo đậm nhạt khi vẽ màu trong suốt
+应用到每一个形状 = Áp dụng cho từng hình
+笔毛 = Sợi lông
+最小笔毛 = Sợi lông tối thiểu
+离散 = Độ rối
+方向 = Hướng
+检测折回 = Nhận biết nét quay lại
+清晰洇染 = Viền nước rõ nét
+模糊宽度 = Độ rộng làm mờ
+笔压控制模糊宽度 = Độ rộng làm mờ theo lực nhấn
+着色 = Lên màu
+着色量 = Lượng màu
+非着色笔压 = Lực nhấn không lên màu
+擦除目标 = Đối tượng tẩy
+当前图层 = Lớp hiện tại
+同组图层 = Các lớp cùng nhóm
+所有图层 = Tất cả các lớp
+扩大擦除 = Tẩy mở rộng
+到交点 = Đến giao điểm
+整条线 = Cả nét vẽ
+交点取样来源 = Tìm giao điểm trong
+纸张质感影响 = Mức chất giấy
+矢量化 = Vector hóa
+普通 = Thường
+贝塞尔曲线 = Đường cong Bezier
+Ver.1 兼容 = Tương thích Ver.1
+曲线的方式 = Kiểu đường cong
+容差 = Dung sai
+生成笔压控制点 = Tạo điểm điều khiển lực nhấn
+画面上的容差 = Dung sai trên màn hình
+消除线尾 = Khử móc cuối nét
+
+# == 工具选项（app/tool_options.rs） ==
+更改线宽的笔压 = Lực nhấn đổi độ rộng nét
+更改浓度的笔压 = Lực nhấn đổi mật độ
+矩形 = Hình chữ nhật
+椭圆 = Hình elip
+三角形 = Hình tam giác
+形状 = Hình dạng
+选择方法: = Cách chọn:
+手绘 = Vẽ tay
+多边形 = Đa giác
+多边形＋手绘 = Đa giác + vẽ tay
+消除锯齿 = Khử răng cưa
+忽略已选择的区域 = Bỏ qua vùng đã chọn
+忽略已填充的区域 = Bỏ qua vùng đã tô
+取样目标: = Lấy mẫu từ:
+取样|拼合图像 = Ảnh gộp
+变换方式|自由变换 = Biến đổi tự do
+拖动时也拾色 = Lấy màu cả khi kéo
+Ctrl+左键单击选择图层 = Ctrl + nhấp chuột trái để chọn lớp
+剪切和移动无需按修饰键 = Cắt và di chuyển không cần phím bổ trợ
+选择图层无需按修饰键 = Chọn lớp không cần phím bổ trợ
+拖动生效距离: = Ngưỡng kéo:
+拖动生效距离 = Ngưỡng kéo
+选择并移动 = Chọn và di chuyển
+单击时的操作: = Khi nhấp:
+放大 = Phóng to
+缩小 = Thu nhỏ
+拖动时的操作: = Khi kéo:
+框选放大 = Phóng to theo khung
+向左右拖动缩放 = Kéo ngang để thu phóng
+放大模式时启用 = Bật ở chế độ phóng to
+缩小模式时启用 = Bật ở chế độ thu nhỏ
+以拖动的开始位置为中心 = Lấy điểm bắt đầu kéo làm tâm
+改为向上下拖动进行缩放 = Thu phóng bằng cách kéo dọc thay vì kéo ngang
+缩放 = Co giãn
+扭曲 = Bóp méo
+旋转 = Xoay
+透视 = Phối cảnh
+确定 = OK
+中止 = Hủy
+水平翻转 = Lật ngang
+垂直翻转 = Lật dọc
+逆时针旋转 90 度 = Xoay 90° ngược chiều kim đồng hồ
+顺时针旋转 90 度 = Xoay 90° theo chiều kim đồng hồ
+重新取样: = Lấy mẫu lại:
+拖动时 = Khi kéo
+预览 = Xem trước
+确定时 = Khi áp dụng
+保持形状图层的线宽 = Giữ độ rộng nét của lớp hình
+网格变形（sumi） = Uốn lưới (sumi)
+列 = Cột
+行 = Hàng
+曲线方式 = Kiểu đường cong
+形状: = Hình dạng:
+直线 = Đường thẳng
+圆形 = Hình tròn
+颜色: = Màu:
+前景色到背景色 = Màu vẽ sang màu nền
+前景色到透明色 = Màu vẽ sang trong suốt
+翻转 = Đảo ngược
+S字曲线变化颜色 = Chuyển sắc theo đường cong chữ S
+选区取样模式: = Chế độ lấy mẫu:
+被线条包围的透明区域 = Vùng trong suốt được nét bao kín
+色差范围内的区域 = Vùng liền kề có màu tương tự
+色差范围内的全部像素 = Mọi pixel có màu tương tự
+透明容差范围: = Dung sai độ trong suốt:
+色差范围: = Dung sai màu:
+防止溢出范围: = Chống tràn qua khe hở:
+取样来源: = Nguồn lấy mẫu:
+指定为选区样本的图层 = Lớp đặt làm nguồn vùng chọn
+扩展 = Mở rộng
+
+# == 工具属性对话框（app/dialogs/tool.rs）、工具保存（app/tools_store.rs） ==
+确认操作 = Xác nhận thao tác
+是否记录当前工具设置？ = Ghi lại thiết lập hiện tại của công cụ?
+是 = Có
+否 = Không
+属性 - {name} = Thuộc tính - {name}
+， = ", "
+工具名： = Tên công cụ:
+（不超过 8 个半角字符或 4 个全角字符） = (tối đa 8 ký tự nửa độ rộng hoặc 4 ký tự toàn độ rộng)
+其他： = Khác:
+(显示在工具名下方) = (hiện bên dưới tên công cụ)
+快捷键： = Phím tắt:
+手抖修正方式： = Chế độ ổn định nét:
+正常方式 = Bình thường
+Ver.1方式 = Ver.1
+手抖修正强度： = Ổn định nét:
+继承 = Kế thừa
+曲线插值 = Nội suy đường cong
+笔刷细节（sumi） = Chi tiết cọ (sumi)
+间距： = Khoảng cách:
+锐利度： = Độ sắc nét:
+浓度增强： = Tăng cường mật độ:
+旧版笔压（浓度） = Lực nhấn kiểu cũ (mật độ)
+⚠ 无法保存工具设置：{error} = ⚠ Không thể lưu thiết lập công cụ: {error}
+工具编号重复，旧链接保留原编号，请核对链接目标。 = Một số công cụ bị trùng ID. Các liên kết cũ vẫn giữ ID ban đầu, hãy kiểm tra công cụ mà chúng trỏ tới.
+工具设置无法读取或超过 16 MiB，未覆盖原文件 = Thiết lập công cụ không đọc được hoặc vượt quá 16 MiB; tệp gốc không bị ghi đè
+工具集合超过数量限制，未覆盖原文件 = Số công cụ vượt quá giới hạn; tệp gốc không bị ghi đè
+
+# == 设置、快捷键 ==
+
+# app/settings.rs
+路径以“C:\文件夹\文件.sai2”的形式显示，而非“本地磁盘(C:) / 文件夹 / 文件.sai2”的形式。 = Hiện đường dẫn dạng "C:\Thư mục\Tệp.sai2" thay vì "Ổ đĩa cục bộ (C:) / Thư mục / Tệp.sai2".
+数位板控制 API = API bảng vẽ
+请选择数位板的控制 API。确定后立即生效。当前使用的 API 和回退原因显示在状态栏。 = Chọn API điều khiển bảng vẽ. Thay đổi có hiệu lực ngay khi nhấp OK. API đang dùng và lý do chuyển sang API dự phòng được hiện trên thanh trạng thái.
+使用 WinTab API = Dùng WinTab API
+主窗口使用 WinTab 数据包中的坐标、笔压和笔尖方位。驱动不可用时自动切换到 Windows Ink。 = Cửa sổ chính lấy tọa độ, lực nhấn và hướng bút từ gói dữ liệu WinTab. Khi trình điều khiển không khả dụng, sumi tự chuyển sang Windows Ink.
+使用和 Ver.1 一样方式的 WinTab API = Dùng WinTab API theo cách của Ver.1
+坐标控制模式 (WACOM 数位板主用) = Chế độ tọa độ (chủ yếu cho bảng vẽ Wacom)
+Ver.1 方式下，手写笔模式按板面位置定位，鼠标模式从当前光标位置开始相对移动。 = Với kiểu Ver.1, chế độ bút định vị theo vị trí trên mặt bảng vẽ, còn chế độ chuột di chuyển tương đối từ vị trí con trỏ hiện tại.
+使用 Windows API (Windows Vista 或更高版本) = Dùng Windows API (Windows Vista trở lên)
+默认使用 Windows Ink（WM_POINTER）笔压。 = Mặc định dùng lực nhấn của Windows Ink (WM_POINTER).
+绘制的最小笔压 = Lực nhấn tối thiểu để vẽ
+最小笔压： = Lực nhấn tối thiểu:
+笔压过于灵敏时，适当调高此值可降低灵敏度。低于此笔压时不绘制，高于此笔压的部分拉伸至完整范围。 = Nếu bút quá nhạy, hãy tăng nhẹ giá trị này. Lực nhấn dưới ngưỡng sẽ không vẽ; phần trên ngưỡng được kéo giãn ra toàn dải.
+笔尾（sumi） = Đuôi bút (sumi)
+使用笔尾时临时切换到橡皮擦 = Tạm chuyển sang tẩy khi dùng đuôi bút
+笔尖再次接触数位板时换回原来的工具。 = Công cụ trước đó được chọn lại khi đầu bút chạm vào bảng vẽ.
+画布修饰键（sumi） = Phím bổ trợ cho khung vẽ (sumi)
+按住 Space 拖动画布；Alt + Space 旋转 = Giữ Space và kéo để di chuyển khung vẽ; Alt + Space để xoay
+按住 Alt 临时拾取颜色 = Giữ Alt để tạm thời lấy màu
+工具和功能的快捷键变换操作 = Chuyển tạm thời bằng phím tắt của công cụ và chức năng
+按住工具或功能的快捷键期间，临时切换至该工具或功能；松开后恢复原先的状态。 = Giữ phím tắt của công cụ hoặc chức năng để tạm chuyển sang mục đó; thả phím để trở lại trạng thái trước.
+启用选择工具的快捷键变换操作 = Bật chuyển tạm thời cho phím tắt chọn công cụ
+启用选择工具分组的快捷键变换操作 = Bật chuyển tạm thời cho phím tắt chọn nhóm công cụ
+启用替换绘图色的快捷键变换操作 = Bật chuyển tạm thời cho phím tắt đổi màu vẽ
+启用部分功能的快捷键变换操作 = Bật chuyển tạm thời cho phím tắt của một số chức năng
+水平翻转视图、禁用尺子模式及绘制直线时均使用此设置。 = Áp dụng khi lật ngang khung nhìn, tắt thước và vẽ đường thẳng.
+按住快捷键时开始拖动即判定为变换操作 = Xem là chuyển tạm thời khi bắt đầu kéo trong lúc giữ phím tắt
+判断为变换操作的最短按键时间： = Thời gian giữ phím tối thiểu để chuyển tạm thời:
+毫秒 = ms
+工具及工具分组快捷键的切换操作 = Chuyển qua lại bằng phím tắt của công cụ và nhóm công cụ
+重复按相同的快捷键可返回到原来的工具 = Nhấn lại cùng phím tắt để trở về công cụ trước đó
+再次按下同一快捷键时返回先前的工具分组 = Nhấn lại cùng phím tắt để trở về nhóm công cụ trước đó
+移动： = Di chuyển:
+选择并移动： = Chọn và di chuyển:
+放大视图： = Thu phóng khung nhìn:
+抑制工具的意外操作 = Ngăn thao tác công cụ ngoài ý muốn
+快捷键按下后忽略拖动修饰键的时长： = Thời gian bỏ qua phím bổ trợ khi kéo sau một phím tắt:
+使用 Ctrl + Z 撤销后，若在 Ctrl 键尚未松开时开始绘画，该操作可能被判定为移动图层。此延迟用于防止此类误操作。 = Sau khi hoàn tác bằng Ctrl + Z, nếu bắt đầu vẽ khi chưa thả phím Ctrl, thao tác có thể bị hiểu là di chuyển lớp. Độ trễ này giúp tránh lỗi đó.
+历史记录和恢复 = Lịch sử và khôi phục
+撤销步数上限： = Số bước hoàn tác tối đa:
+步 = bước
+确定后立即应用；降低上限会移除最旧的撤销和重做记录。 = Có hiệu lực ngay khi nhấp OK. Giảm giới hạn sẽ xóa các bước hoàn tác và làm lại cũ nhất.
+历史记录内存预算： = Bộ nhớ dành cho lịch sử:
+内存预算和磁盘搬迁在下次新建或打开画布时生效；SUMI_HISTORY_MEMORY_MB 环境变量优先。 = Giới hạn bộ nhớ và việc chuyển sang đĩa có hiệu lực từ lần tạo hoặc mở khung vẽ tiếp theo. Biến môi trường SUMI_HISTORY_MEMORY_MB được ưu tiên.
+为未保存的画布保留恢复点和历史记录 = Giữ điểm khôi phục và lịch sử cho khung vẽ chưa lưu
+自下次新建或打开画布时起生效。 = Có hiệu lực từ lần tạo hoặc mở khung vẽ tiếp theo.
+已关联文件的历史记录保留期限： = Thời hạn giữ lịch sử của khung vẽ đã có tệp:
+天 = ngày
+将历史记录转存至本地磁盘以节省内存 = Chuyển lịch sử sang đĩa cục bộ để tiết kiệm bộ nhớ
+此项更改自下次新建或打开画布时起生效。 = Thay đổi này có hiệu lực từ lần tạo hoặc mở khung vẽ tiếp theo.
+保留未到期的恢复点与历史记录，供程序异常退出后恢复 = Giữ điểm khôi phục và lịch sử chưa hết hạn để khôi phục sau sự cố
+重新打开 SAI2 文件时恢复保存时保留的历史记录 = Khôi phục lịch sử đã lưu khi mở lại tệp SAI2
+打开 sumi 保存的 SAI2 文件时生效。 = Áp dụng khi mở tệp SAI2 do sumi lưu.
+未关联 SAI2 文件的恢复点与历史记录保留期限： = Thời hạn giữ điểm khôi phục và lịch sử chưa gắn với tệp SAI2:
+启动和退出时清理过期记录（活动画布除外）；0 表示永不清理。 = Bản ghi hết hạn được dọn khi khởi động và khi thoát, trừ khung vẽ đang mở; 0 nghĩa là không bao giờ dọn.
+渲染 = Kết xuất
+仅 CPU = Chỉ CPU
+省电（核显） = Tiết kiệm điện (GPU tích hợp)
+高性能（独显） = Hiệu năng cao (GPU rời)
+GPU 渲染为实验功能，确定后立即生效。实时笔迹使用 CPU；可选的显卡以系统中可用的设备为准。“自动”模式在软件使用过程中同步测试 CPU 与 GPU 的速度，并采用较快者。 = Kết xuất bằng GPU là tính năng thử nghiệm, có hiệu lực ngay khi nhấp OK. Nét đang vẽ dùng CPU; các GPU có thể chọn tùy theo thiết bị trong hệ thống. Chế độ "Tự động" đo tốc độ CPU và GPU trong lúc làm việc rồi dùng bên nhanh hơn.
+用户界面缩放 = Tỷ lệ giao diện
+程序响应速度缓慢时的应对 = Khi chương trình phản hồi chậm
+若出现响应缓慢、笔迹延迟等情况，可尝试更改以下设置。sumi 为每次图像任务创建工作线程，“CPU 分配方式”在确定后从下一次任务起生效。 = Nếu chương trình phản hồi chậm hoặc nét vẽ bị trễ, hãy thử đổi các thiết lập sau. sumi tạo luồng xử lý cho mỗi tác vụ ảnh; "Cách phân bổ CPU" có hiệu lực từ tác vụ tiếp theo sau khi nhấp OK.
+CPU 分配方式： = Cách phân bổ CPU:
+系统空闲时将拥有最快的响应速度 (默认) = Phản hồi nhanh nhất khi hệ thống rảnh (mặc định)
+系统高负载时也不会降低响应速度 = Giữ tốc độ phản hồi cả khi hệ thống tải nặng
+由系统分配处理器，避开高负载的核心 = Để hệ thống phân bổ bộ xử lý, tránh các nhân đang bận
+所用 CPU 核心数： = Số nhân CPU sử dụng:
+核 = nhân
+程序的优先级： = Mức ưu tiên của chương trình:
+正常 (默认) = Bình thường (mặc định)
+高于正常 = Trên bình thường
+高 = Cao
+确定后立即生效；核心数限制 CPU 图像处理任务，不影响 GPU 渲染。 = Có hiệu lực ngay khi nhấp OK. Giới hạn số nhân chỉ áp dụng cho xử lý ảnh bằng CPU, không ảnh hưởng đến kết xuất bằng GPU.
+历史记录、恢复数据与缩略图的存储文件夹 = Thư mục lưu lịch sử, dữ liệu khôi phục và ảnh thu nhỏ
+请选择本地磁盘上的文件夹。新位置将于下次启动时启用，现有数据将一并迁移至该位置。 = Chọn một thư mục trên ổ đĩa cục bộ. Vị trí mới được dùng từ lần khởi động sau, dữ liệu hiện có cũng được chuyển sang đó.
+当前存储位置： = Vị trí hiện tại:
+新的存储位置： = Vị trí mới:
+留空可取消待迁移路径。文件查看器的缩略图缓存在内存中。 = Để trống để hủy việc chuyển vị trí. Ảnh thu nhỏ của trình xem tệp được giữ trong bộ nhớ.
+语言 = Ngôn ngữ
+确定后立即生效。新建图层等的默认名称使用新建时的语言。 = Có hiệu lực ngay khi nhấp OK. Tên mặc định của lớp mới và các mục mới khác dùng ngôn ngữ tại thời điểm tạo.
+常规 = Chung
+按 Alt + Space 显示系统菜单 = Nhấn Alt + Space để hiện menu hệ thống
+启用后 Alt + Space 不再用于旋转画布。 = Khi bật, Alt + Space không còn dùng để xoay khung vẽ.
+禁用通过双击项目打开属性的操作 = Không mở thuộc tính khi nhấp đúp vào mục
+显示文件系统路径而非外壳命名空间路径 = Hiện đường dẫn hệ thống tệp thay cho đường dẫn không gian tên Shell
+在关闭“显示所有的操作面板”时仍继续显示分离出去的面板 = Vẫn hiện các bảng đã tách khi tắt "Hiện tất cả bảng điều khiển"
+文件查看器 = Trình xem tệp
+总是使用文件查看器 = Luôn dùng trình xem tệp
+总是在“打开”里打开最后选择的文件夹 = Luôn mở thư mục chọn lần cuối trong hộp thoại "Mở"
+总是在“导出”里打开最后选择的文件夹 = Luôn mở thư mục chọn lần cuối trong hộp thoại "Xuất"
+图层 = Lớp
+图层混合模式采用通用名称，而非 SAI 的特有名称 = Dùng tên thông dụng cho chế độ hòa trộn thay cho tên riêng của SAI
+仅更改名称；SAI 变体保留标记以区分额外模式。 = Chỉ thay đổi tên gọi; các biến thể của SAI vẫn giữ nhãn để phân biệt với chế độ bổ sung.
+增加相当于启用了透明形状图层的“八个特别的图层混合模式” = Thêm tám chế độ hòa trộn đặc biệt tương đương khi bật "Transparency Shapes Layer"
+新增八种图层混合模式：线性加深、线性减淡、线性光、颜色加深、颜色减淡、亮光、实色混合、差值，其效果接近 Photoshop 中启用“透明形状图层”时的对应模式。 = Thêm tám chế độ hòa trộn: Linear Burn, Linear Dodge, Linear Light, Color Burn, Color Dodge, Vivid Light, Hard Mix và Difference, cho kết quả gần giống các chế độ tương ứng của Photoshop khi bật "Transparency Shapes Layer".
+sumi 提供 26 个基础模式和 6 个额外模式（共 32 个）；已使用的额外模式始终可见。 = sumi có 26 chế độ cơ bản và 6 chế độ bổ sung (tổng cộng 32); chế độ bổ sung đang được dùng luôn hiển thị.
+允许调整不可见的图层 = Cho phép điều chỉnh lớp đang ẩn
+剪切、移动、变换、栅格化及色调调整均使用此设置。 = Áp dụng khi cắt, di chuyển, biến đổi, chuyển thành điểm ảnh và điều chỉnh màu.
+将剪贴图层向下合并，但不合并剪贴蒙版 = Gộp lớp bị cắt xuống dưới mà không gộp nhóm cắt
+视图 = Khung nhìn
+重置视图的显示位置时按窗口大小缩放 = Thu phóng vừa cửa sổ khi đặt lại vị trí khung nhìn
+切换鼠标滚轮放大和缩小的方向 = Đảo chiều thu phóng của con lăn chuột
+将视图的中心作为鼠标滚轮的缩放中心 = Lấy tâm khung nhìn làm tâm thu phóng của con lăn chuột
+使用和 Ver.1 一样的视图滚动范围 = Dùng phạm vi cuộn khung nhìn như Ver.1
+按窗口大小缩放视图时的页边距最小值： = Lề tối thiểu khi thu phóng khung nhìn vừa cửa sổ:
+导航器 = Bộ điều hướng
+分离时的最大尺寸 = Kích thước tối đa khi tách
+最大宽度： = Chiều rộng tối đa:
+最大高度： = Chiều cao tối đa:
+取值范围为 512～4096。实际显示的像素尺寸随“用户界面缩放”与“屏幕 DPI”而变化。 = Phạm vi giá trị là 512-4096. Kích thước thực tế tính bằng pixel thay đổi theo "Tỷ lệ giao diện" và DPI màn hình.
+不操作导航器时隐藏画布位置的参考线 = Ẩn đường chỉ vị trí khung vẽ khi không dùng bộ điều hướng
+画笔工具 = Công cụ cọ
+手抖修正为 1～15 时，画笔笔画的出入锋与 Ver.1 一致 = Khi ổn định nét ở mức 1-15, dùng độ thuôn đầu và cuối nét như Ver.1
+数位板使用“Windows API”模式时，在视图窗口外抬笔将立即结束笔画。各画笔工具在“其他”中设定的“修正方式”仍然有效。 = Khi bảng vẽ dùng "Windows API", nhấc bút ngoài cửa sổ khung nhìn sẽ kết thúc nét vẽ ngay. "Chế độ ổn định nét" đặt trong mục "Khác" của từng công cụ cọ vẫn có hiệu lực.
+在手抖修正后的位置显示画笔圆形 = Hiện vòng tròn cọ tại vị trí sau khi ổn định nét
+绘画时用实际大小显示画笔的圆形 = Hiện vòng tròn cọ theo kích thước thực khi vẽ
+以相对大小用“Ctrl + Alt + 拖动”更改画笔大小 = Đổi cỡ cọ theo mức tương đối bằng Ctrl + Alt + kéo
+关闭时从拖动的两端确定直径；开启时沿当前圆形调整半径。 = Khi tắt, hai đầu đường kéo xác định đường kính; khi bật, bán kính được điều chỉnh từ vòng tròn hiện tại.
+设置 = Tùy chọn
+数位板 = Bảng vẽ
+键盘操作 = Thao tác bàn phím
+环境 = Môi trường
+首选项 = Tùy chọn
+继承旧版设置… = Nhập thiết lập từ phiên bản cũ...
+手写笔模式 = Chế độ bút
+鼠标模式 = Chế độ chuột
+移动速度： = Tốc độ di chuyển:
+选择历史记录存储位置 = Chọn vị trí lưu lịch sử
+
+# keymap.rs
+显示所有的操作面板 = Hiện tất cả bảng điều khiển
+以光标位置为中心放大 = Phóng to tại vị trí con trỏ
+以光标位置为中心缩小 = Thu nhỏ tại vị trí con trỏ
+重置视图的显示位置 = Đặt lại vị trí khung nhìn
+向左滚动视图 = Cuộn khung nhìn sang trái
+向上滚动视图 = Cuộn khung nhìn lên trên
+向右滚动视图 = Cuộn khung nhìn sang phải
+向下滚动视图 = Cuộn khung nhìn xuống dưới
+将画笔浓度更改为 100 = Đổi mật độ cọ thành 100
+将画笔浓度更改为 10 = Đổi mật độ cọ thành 10
+将画笔浓度更改为 20 = Đổi mật độ cọ thành 20
+将画笔浓度更改为 30 = Đổi mật độ cọ thành 30
+将画笔浓度更改为 40 = Đổi mật độ cọ thành 40
+将画笔浓度更改为 50 = Đổi mật độ cọ thành 50
+将画笔浓度更改为 60 = Đổi mật độ cọ thành 60
+将画笔浓度更改为 70 = Đổi mật độ cọ thành 70
+将画笔浓度更改为 80 = Đổi mật độ cọ thành 80
+将画笔浓度更改为 90 = Đổi mật độ cọ thành 90
+向下转写 = Chuyển hình vẽ xuống lớp dưới
+交换前景色和背景色 = Hoán đổi màu vẽ và màu nền
+全屏模式 = Toàn màn hình
+切换前景色和透明色 = Chuyển giữa màu vẽ và màu trong suốt
+选择小一号的画笔大小 = Chọn cỡ cọ nhỏ hơn một bậc
+选择大一号的画笔大小 = Chọn cỡ cọ lớn hơn một bậc
+逆时针旋转 = Xoay ngược chiều kim đồng hồ
+顺时针旋转 = Xoay theo chiều kim đồng hồ
+重置视图的显示角度 = Đặt lại góc khung nhìn
+选择下一个视图 = Chọn khung nhìn kế tiếp
+剪切图像并向左移动 = Cắt hình và nhích sang trái
+剪切图像并向上移动 = Cắt hình và nhích lên trên
+剪切图像并向右移动 = Cắt hình và nhích sang phải
+剪切图像并向下移动 = Cắt hình và nhích xuống dưới
+按窗口大小缩放视图 = Thu phóng khung nhìn vừa cửa sổ
+从剪贴板创建画布 = Tạo khung vẽ từ bảng tạm
+拷贝 = Sao chép
+显示选区边缘 = Hiện biên vùng chọn
+新建 ... = Tạo mới ...
+打开 ... = Mở ...
+显示尺子 = Hiện thước
+保存 ... = Lưu ...
+自由变换 = Biến đổi lớp
+关闭视图 = Đóng khung nhìn
+剪切 = Cắt
+重做 = Làm lại
+还原 = Hoàn tác
+将图层的堆栈顺序前移一层 = Đưa lớp lên một bậc
+将图层的堆栈顺序后移一层 = Đưa lớp xuống một bậc
+选择上一个视图 = Chọn khung nhìn trước
+另存为 ... = Lưu thành ...
+将图层的堆栈顺序置为顶层 = Đưa lớp lên trên cùng
+将图层的堆栈顺序置为底层 = Đưa lớp xuống dưới cùng
+向左移动图层 = Nhích lớp sang trái
+向上移动图层 = Nhích lớp lên trên
+向右移动图层 = Nhích lớp sang phải
+向下移动图层 = Nhích lớp xuống dưới
+切换到上一个图层 = Chuyển sang lớp phía trên
+展开/折叠图层组 = Mở/thu gọn nhóm lớp
+切换到下一个图层 = Chuyển sang lớp phía dưới
+100% 大小 = Kích thước 100%
+选区笔 = Bút chọn
+选区橡皮 = Tẩy vùng chọn
+效果笔 = Bút hiệu ứng
+更改图层的可见性 = Ẩn/hiện lớp
+单独显示图层 = Chỉ hiện lớp này
+将图层组标记为更改可见性的目标 = Đánh dấu nhóm lớp để ẩn/hiện
+更改已标记的上级图层组的可见性 = Ẩn/hiện nhóm lớp cấp trên đã đánh dấu
+单独显示已标记的上级图层组 = Chỉ hiện nhóm lớp cấp trên đã đánh dấu
+新建视图 = Khung nhìn mới
+新建浮动视图 = Khung nhìn nổi mới
+打开参考图 = Mở ảnh tham khảo
+魔棒 = Đũa thần
+放大视图 = Thu phóng khung nhìn
+工具分组：基本 = Nhóm công cụ: Cơ bản
+工具分组：二值 = Nhóm công cụ: Nhị phân
+工具分组：Ver.1 = Nhóm công cụ: Ver.1
+工具分组：画具风 = Nhóm công cụ: Họa cụ
+上一个工具分组 = Nhóm công cụ trước
+下一个工具分组 = Nhóm công cụ kế tiếp
+暂时禁用尺子 = Tạm tắt thước
+选择选区内的锚点 = Chọn điểm neo trong vùng chọn
+选择与选区重叠的笔画 = Chọn nét vẽ chạm vùng chọn
+取消选择所有锚点 = Bỏ chọn mọi điểm neo
+重置透视尺 = Đặt lại thước phối cảnh
+将旋转轴对准透视尺的绿消失点 = Đưa tâm xoay đến điểm tụ lục của thước phối cảnh
+将旋转轴对准透视尺的蓝消失点 = Đưa tâm xoay đến điểm tụ lam của thước phối cảnh
+将旋转轴对准透视尺的红消失点 = Đưa tâm xoay đến điểm tụ đỏ của thước phối cảnh
+放置到透视尺的绿红轴平面 = Đặt vào mặt phẳng trục lục-đỏ của thước phối cảnh
+放置到透视尺的蓝红轴平面 = Đặt vào mặt phẳng trục lam-đỏ của thước phối cảnh
+放置到透视尺的绿蓝轴平面 = Đặt vào mặt phẳng trục lục-lam của thước phối cảnh
+切换为直线绘图模式 = Chuyển sang chế độ vẽ đường thẳng
+
+# app/keys_dialog.rs
+文件 = Tệp
+窗口 = Cửa sổ
+编辑 = Chỉnh sửa
+工具 = Công cụ
+工具组 = Nhóm công cụ
+颜色 = Màu
+选择 = Vùng chọn
+滤镜 = Bộ lọc
+尺子 = Thước
+自定义工具 = Công cụ tùy chỉnh
+按键查看分配，或单击动作后按键更改（Esc 取消） = Nhấn phím để xem chức năng được gán, hoặc nhấp vào thao tác rồi nhấn phím mới (Esc để hủy)
+空格键固定用于拖动平移、旋转和缩放视图 = Phím Space được dành riêng để kéo, xoay và thu phóng khung nhìn
+带 Ctrl 的 Tab 组合固定用于切换画布 = Các tổ hợp Tab với Ctrl được dành riêng để chuyển khung vẽ
+，{key} = , {key}
+“{name}” = ""{name}""
+、“{name}” = , "{name}"
+{binding}（已从{owners}移至此处） = {binding} (chuyển từ {owners} sang đây)
+{key} 无法分配：空格键固定用于拖动平移、旋转和缩放视图。请选择其他键（Esc 取消） = Không thể gán {key}: phím Space được dành riêng để kéo, xoay và thu phóng khung nhìn. Hãy chọn phím khác (Esc để hủy)
+{key} 无法分配：带 Ctrl 的 Tab 组合固定用于切换画布。请选择其他键（Esc 取消） = Không thể gán {key}: các tổ hợp Tab với Ctrl được dành riêng để chuyển khung vẽ. Hãy chọn phím khác (Esc để hủy)
+{key} 已分配给{owners}。再次按下 {key}、按 Enter 或单击“替换”可移至此处；按其他键可另选，按 Esc 取消 = {key} đã được gán cho {owners}. Nhấn lại {key}, nhấn Enter hoặc nhấp "Thay thế" để chuyển sang đây; nhấn phím khác để chọn lại, nhấn Esc để hủy
+栅格 · 第{set}组 第{cell}格 · {name} = Điểm ảnh · Bộ {set}, ô {cell} · {name}
+线稿 · 第{set}组 第{cell}格 · {name} = Bút nét · Bộ {set}, ô {cell} · {name}
+形状 · 第{set}组 第{cell}格 · {name} = Hình · Bộ {set}, ô {cell} · {name}
+已取消 = Đã hủy
+已选择 {key}，单击动作可更改绑定 = Đã chọn {key}. Nhấp vào thao tác để đổi phím tắt
+快捷键设置 = Phím tắt
+按下“{name}”的新快捷键（Esc 取消） = Nhấn phím tắt mới cho "{name}" (Esc để hủy)
+{key}（冲突） = {key} (xung đột)
+（请按要追加的键） = (Nhấn phím cần thêm)
+（请按键） = (Nhấn phím)
+已保存快捷键设置 = Đã lưu phím tắt
+⚠ 无法保存快捷键设置：{error} = ⚠ Không thể lưu phím tắt: {error}
+追加按键 = Thêm phím
+按下要追加给“{name}”的键（Esc 取消） = Nhấn phím cần thêm cho "{name}" (Esc để hủy)
+清除 = Xóa
+“{name}”已无快捷键 = "{name}" không còn phím tắt
+恢复默认 = Khôi phục mặc định
+“{name}”恢复为默认 = Đã khôi phục phím tắt mặc định cho "{name}".
+全部恢复默认 = Khôi phục mặc định tất cả
+全部恢复为 SAI 的默认快捷键 = Đã khôi phục tất cả phím tắt mặc định của SAI
+选择按键时折叠未分配的层级 = Thu gọn các mục chưa gán khi chọn phím
+只显示冲突 = Chỉ hiện xung đột
+替换 = Thay thế
+{note}（{count} 个按键冲突） = {note} (số phím xung đột: {count})
+
+# == 文件查看器、对话框 ==
+
+# app/file_viewer.rs
+新建文件夹 = Thư mục mới
+新建收藏夹目录 = Thư mục dấu trang mới
+所有支持的文件 = Tất cả tệp được hỗ trợ
+所有文件 = Tất cả tệp
+打开画布 = Mở khung vẽ
+保存画布 = Lưu khung vẽ
+另存画布 = Lưu khung vẽ thành
+导出 = Xuất
+目录读取线程已停止 = Luồng đọc thư mục đã dừng
+无法打开 {path}：{error} = Không thể mở {path}: {error}
+无法列出 {path}：{error} = Không thể liệt kê nội dung của {path}: {error}
+请选择文件或输入文件名 = Hãy chọn tệp hoặc nhập tên tệp
+当前格式要求 .{ext} 扩展名 = Định dạng hiện tại yêu cầu phần mở rộng .{ext}
+找不到文件：{path} = Không tìm thấy tệp: {path}
+
+# app/file_viewer/bookmarks.rs
+找不到收藏夹目录 = Không tìm thấy thư mục dấu trang
+请输入名称 = Hãy nhập tên
+
+# app/file_viewer/controls.rs
+重命名 = Đổi tên
+删除 = Xóa
+添加到收藏夹 = Thêm vào dấu trang
+刷新缩略图 = Làm mới ảnh thu nhỏ
+刷新全部缩略图 = Làm mới tất cả ảnh thu nhỏ
+file_viewer|位置： = Vị trí:
+转到 = Đến
+向上 = Lên
+文件夹 = Thư mục
+收藏夹 = Dấu trang
+缩略图 = Ảnh thu nhỏ
+详细 = Chi tiết
+排序 = Sắp xếp
+文件名 = Tên tệp
+扩展名 = Phần mở rộng
+修改日期 = Ngày sửa đổi
+扩展名和修改日期 = Phần mở rộng và ngày sửa đổi
+新建 = Mới
+改名 = Đổi tên
+收藏 = Dấu trang
+刷新 = Làm mới
+全刷 = Làm mới hết
+保存透明度（32 位） = Lưu độ trong suốt (32 bit)
+质量 = Chất lượng
+水平抽样 = Lấy mẫu ngang
+垂直抽样 = Lấy mẫu dọc
+文件名： = Tên tệp:
+保存格式： = Loại tệp:
+筛选： = Bộ lọc:
+打开 = Mở
+保存 = Lưu
+取消 = Hủy
+正在读取目录… = Đang đọc thư mục...
+像素 = Pixel
+大小 = Kích thước
+重命名文件夹 = Đổi tên thư mục
+重命名文件 = Đổi tên tệp
+将此项目移到回收站？\n{path} = Chuyển mục này vào Thùng rác?\n{path}
+确认覆盖 = Xác nhận ghi đè
+替换已有文件？\n{path} = Thay thế tệp đã có?\n{path}
+目标：{path} = Đích: {path}
+重命名收藏夹目录 = Đổi tên thư mục dấu trang
+重命名收藏夹 = Đổi tên dấu trang
+删除收藏夹 = Xóa dấu trang
+从收藏夹中移除“{name}”？ = Xóa "{name}" khỏi dấu trang?
+
+# app/file_viewer/filesystem.rs
+请输入有效的单个文件名或文件夹名 = Hãy nhập một tên tệp hoặc tên thư mục hợp lệ
+无法将项目移到回收站 = Không thể chuyển mục vào Thùng rác
+
+# app/file_viewer/filesystem/shell.rs
+外壳未返回项目 = Windows Shell không trả về mục nào
+Windows 外壳操作失败（0x{status}） = Thao tác Windows Shell thất bại (0x{status})
+外壳未返回名称 = Windows Shell không trả về tên
+
+# app/file_viewer/jpeg.rs
+JPEG 预览 = Xem trước JPEG
+原始图像 = Ảnh gốc
+JPEG 图像 = Ảnh JPEG
+返回 = Quay lại
+
+# app/file_viewer/sidebar.rs
+找不到收藏夹目标：{path} = Không tìm thấy đích của dấu trang: {path}
+
+# app/dialogs.rs
+两次线性 = Song tuyến tính
+两次立方 = Song lập phương
+
+# app/dialogs/export.rs
+导出 {format} = Xuất {format}
+JPEG 保存 = Lưu JPEG
+(1～100) = (1-100)
+色度抽样 = Lấy mẫu kênh màu
+水平方向 = Chiều ngang
+垂直方向 = Chiều dọc
+图像 = Ảnh
+
+# app/dialogs/layer_selection.rs
+羽化选区（sumi） = Làm mềm biên vùng chọn (sumi)
+半径： = Bán kính:
+宽度： = Chiều rộng:
+应用到画布边界线 = Áp dụng cả cho cạnh khung vẽ
+调整滑块时更新预览 = Cập nhật bản xem trước khi kéo thanh trượt
+图层名称： = Tên lớp:
+分割数： = Số phần chia:
+轴对称 = Đối xứng trục
+
+# app/dialogs/new_canvas.rs
+新画布 {width}×{height} = Khung vẽ mới {width}×{height}
+新建画布 = Khung vẽ mới
+预设尺寸： = Mẫu kích thước:
+（自定义） = (Tùy chỉnh)
+编辑预设尺寸 = Sửa mẫu kích thước
+登记新的预设尺寸 = Thêm mẫu kích thước mới
+高度： = Chiều cao:
+打印分辨率： = Độ phân giải in:
+背景： = Nền:
+透明 = Trong suốt
+像素大小： = Kích thước pixel:
+打印尺寸： = Kích thước in:
+确定后将删除所选预设。 = Mẫu đã chọn sẽ bị xóa khi nhấp OK.
+预设尺寸名： = Tên mẫu kích thước:
+宽度（像素）： = Chiều rộng (pixel):
+高度（像素）： = Chiều cao (pixel):
+分辨率： = Độ phân giải:
+像素/英寸 = pixel/inch
+撤销删除 = Hoàn tác xóa
+删除预设 = Xóa mẫu
+
+# app/dialogs/resize.rs
+英寸 = inch
+厘米 = cm
+毫米 = mm
+像素/厘米 = pixel/cm
+更改前 = Trước khi đổi
+更改后 = Sau khi đổi
+
+# app/dialogs/resize/canvas.rs
+画布大小 = Kích thước khung vẽ
+尺寸 = Kích thước
+请输入各边的扩展量，负值表示裁剪。 = Nhập lượng mở rộng cho từng cạnh, giá trị âm để xén.
+左 = Trái
+上 = Trên
+右 = Phải
+下 = Dưới
+每边调整量须在 ±999999 像素内，结果宽高须在 1 至 {max} 像素内。 = Mỗi cạnh chỉ được thay đổi trong khoảng ±999999 pixel; chiều rộng và chiều cao sau khi đổi phải từ 1 đến {max} pixel.
+定位： = Vị trí neo:
+
+# app/dialogs/resize/image.rs
+图像大小 = Độ phân giải khung vẽ
+重新取样： = Cách lấy mẫu lại:
+约束长宽比 = Giữ tỷ lệ rộng/cao
+锁定图像像素 = Giữ nguyên số pixel
+宽高显示单位： = Đơn vị hiển thị kích thước:
+打印分辨率显示单位： = Đơn vị hiển thị độ phân giải in:
+
+# app/docs.rs
+“{name}” 有未保存的更改。\n要在重新打开文件前保存吗？ = "{name}" có thay đổi chưa lưu.\nLưu trước khi mở lại tệp?
+“{name}” 有未保存的更改。\n要在关闭前保存吗？ = "{name}" có thay đổi chưa lưu.\nLưu trước khi đóng?
+不保存 = Không lưu
+
+# app/documents.rs
+图像 (PNG / JPEG / BMP / TGA) = Ảnh (PNG / JPEG / BMP / TGA)
+已打开 {path} = Đã mở {path}
+⚠ 打开失败：{error} = ⚠ Mở thất bại: {error}
+已打开 {path}（已恢复编辑历史，可撤销） = Đã mở {path} (đã khôi phục lịch sử chỉnh sửa, có thể hoàn tác)
+⚠ SAI Ver.1 工程为只读，请另存为 .sai2 = ⚠ Tệp SAI Ver.1 chỉ đọc, hãy lưu thành .sai2
+已保存 {path} = Đã lưu {path}
+⚠ 保存失败：{error} = ⚠ Lưu thất bại: {error}
+
+# app/extra.rs
+取色：透明 = Màu đã lấy: trong suốt
+⚠ 油漆桶暂不支持透明色（可先用魔棒选取再按 Delete） = ⚠ Công cụ đổ màu chưa hỗ trợ màu trong suốt (có thể chọn bằng đũa thần rồi nhấn Delete)
+⚠ 油漆桶需要普通图层 = ⚠ Công cụ đổ màu cần một lớp thường
+⚠ 请先合并此图层的剪贴蒙版，或启用无需合并剪贴蒙版 = ⚠ Hãy gộp nhóm cắt của lớp này trước, hoặc bật tùy chọn không cần gộp nhóm cắt
+⚠ 下一图层是剪贴蒙版，请先合并该组或启用无需合并剪贴蒙版 = ⚠ Lớp bên dưới thuộc một nhóm cắt. Hãy gộp nhóm đó trước, hoặc bật tùy chọn không cần gộp nhóm cắt
+⚠ 没有可复制的内容（文件夹和空图层不能复制） = ⚠ Không có gì để sao chép (không thể sao chép nhóm lớp và lớp trống)
+已复制 {width}×{height} = Đã sao chép {width}×{height}
+已复制到 sumi 内部（系统剪贴板不可用：{error}） = Đã sao chép trong nội bộ sumi (bảng tạm hệ thống không khả dụng: {error})
+⚠ 剪贴板中没有图像 = ⚠ Bảng tạm không có ảnh
+已从剪贴板新建画布 = Đã tạo khung vẽ mới từ bảng tạm
+确认重新打开画布 = Xác nhận mở lại khung vẽ
+{path}\n该文件已打开。是否放弃当前修改并重新打开？ = {path}\nTệp này đang mở. Bỏ các thay đổi hiện tại và mở lại?
+
+# app/editing.rs
+⚠ 图层或其父文件夹已隐藏，请先显示或启用允许调整不可见图层 = ⚠ Lớp hoặc nhóm chứa lớp đang ẩn. Hãy hiện lên hoặc bật tùy chọn cho phép điều chỉnh lớp đang ẩn
+⚠ 图层或其父文件夹已隐藏 = ⚠ Lớp hoặc nhóm chứa lớp đang ẩn
+⚠ 没有当前图层 = ⚠ Không có lớp hiện tại
+⚠ 图层或其父文件夹已锁定此操作 = ⚠ Lớp hoặc nhóm chứa lớp đã bị khóa đối với thao tác này
+⚠ 当前图层已锁定不透明度，不能剪切 = ⚠ Không thể cắt vì lớp hiện tại đã khóa độ mờ đục
+⚠ 剪贴蒙版的基础图层已隐藏 = ⚠ Lớp nền của nhóm cắt đang ẩn
+撤销：{label}（AI） = Hoàn tác: {label} (AI)
+撤销：{label}（用户） = Hoàn tác: {label} (người dùng)
+重做：{label}（AI） = Làm lại: {label} (AI)
+重做：{label}（用户） = Làm lại: {label} (người dùng)
+
+# app/filters.rs
+位置： = Vị trí:
+内侧 = Bên trong
+居中 = Chính giữa
+外侧 = Bên ngoài
+x0.1 (0.1～40.0) = x0.1 (0.1-40.0)
+x0.5 (0.5～200.0) = x0.5 (0.5-200.0)
+x5.0 (5.0～1000.0) = x5.0 (5.0-1000.0)
+采样选区外 = Lấy mẫu ngoài vùng chọn
+色相： = Sắc độ:
+饱和度： = Độ bão hòa:
+明度： = Độ sáng:
+亮度： = Độ sáng:
+对比度： = Độ tương phản:
+颜色浓度： = Độ đậm màu:
+({min}～{max}) = ({min} đến {max})
+色相饱和度|着色 = Nhuộm màu
+⚠ 预览失败：{error} = ⚠ Xem trước thất bại: {error}
+⚠ 无法启动预览线程：{error} = ⚠ Không thể khởi động luồng xem trước: {error}
+计算线程异常退出 = Luồng tính toán đã dừng bất thường
+计算线程已退出 = Luồng tính toán đã thoát
+
+# == 面板、图层、颜色 ==
+
+# panels.rs
+滤色 = Screen
+叠加 = Overlay
+阴影 = Shade
+发光 = Shine
+明暗 = Shade/Shine
+加深 = Burn
+减淡 = Dodge
+加深/减淡 = Burn/Dodge
+变暗 = Darken
+颜色加深 = Color Burn
+线性加深 = Linear Burn
+深色 = Darken Color
+变亮 = Lighten
+颜色减淡 = Color Dodge
+线性减淡（添加） = Linear Dodge (Add)
+浅色 = Lighten Color
+柔光 = Soft Light
+强光 = Hard Light
+亮光 = Vivid Light
+线性光 = Linear Light
+点光 = Pin Light
+实色混合 = Hard Mix
+[TS] 实色混合 = [TS] Hard Mix
+[TS] 差值 = [TS] Difference
+差值 = Difference
+排除 = Exclude
+减去 = Subtract
+划分 = Divide
+色相 = Sắc độ
+饱和度 = Độ bão hòa
+明度 = Độ sáng
+快捷键 {key} = Phím tắt: {key}
+任何工具下 Ctrl+拖动也可移动 = Ctrl + kéo để di chuyển với bất kỳ công cụ nào
+使用笔刷工具时，Alt+单击或右键也可取色 = Khi dùng công cụ cọ, Alt + nhấp hoặc nhấp chuột phải để lấy màu
+没有默认快捷键 = Không có phím tắt mặc định
+快捷键 无（X 用于交换颜色） = Không có phím tắt (X dùng để hoán đổi màu)
+拖动旋转视图 = Kéo để xoay khung nhìn
+拖动平移视图 = Kéo để di chuyển khung nhìn
+拖动以绘制渐变线，按 Enter 确定，按 Esc 中止 = Kéo để vẽ đường chuyển sắc, nhấn Enter để áp dụng, nhấn Esc để hủy
+单击以填充颜色相近的连续区域（有选区时仅填充选区内部） = Nhấp để tô vùng liền kề có màu tương tự (khi có vùng chọn, chỉ tô bên trong vùng chọn)
+单击或拖动以取色；使用任意笔刷工具时，Alt+单击或右键也可取色 = Nhấp hoặc kéo để lấy màu; với mọi công cụ cọ cũng có thể Alt + nhấp hoặc nhấp chuột phải
+color_picker|拼合图像 = Ảnh gộp
+重采样 = Lấy mẫu lại
+网格 = Lưới
+方式 = Kiểu
+格子 = Ô lưới
+grid_warp|曲线 = Đường cong
+应用 (Enter) = Áp dụng (Enter)
+取消 (Esc) = Hủy (Esc)
+拖动手柄缩放（Shift 保持比例），框外拖动旋转，框内拖动移动；Ctrl+拖动角点：自由变形；双击应用 = Kéo điểm điều khiển để co giãn (Shift để giữ tỷ lệ), kéo ngoài khung để xoay, kéo trong khung để di chuyển; Ctrl + kéo góc để biến dạng tự do; nhấp đúp để áp dụng
+拖动：移动选中部分（无选区时移动整个图层） = Kéo để di chuyển phần đã chọn (nếu không có vùng chọn thì di chuyển cả lớp)
+顺时针 90° = Xoay 90° theo chiều kim đồng hồ
+逆时针 90° = Xoay 90° ngược chiều kim đồng hồ
+变换 (Ctrl+T) = Biến đổi (Ctrl+T)
+自由变形 = Biến dạng tự do
+网格变形 = Uốn lưới
+拖动选择矩形；单击取消选择 = Kéo để chọn hình chữ nhật; nhấp để bỏ chọn
+拖动以圈选，或逐点单击；双击、按 Enter 或单击起点闭合，按 Esc 放弃 = Kéo để khoanh vùng chọn hoặc nhấp từng điểm; nhấp đúp, nhấn Enter hoặc nhấp điểm đầu để khép kín, nhấn Esc để hủy
+单击选择颜色相近的连续区域 = Nhấp để chọn vùng liền kề có màu tương tự
+Shift 添加　Alt 减去　Shift+Alt 交集 = Shift: thêm, Alt: bớt, Shift+Alt: lấy phần giao
+色差 = Dung sai màu
+闭合间隙 = Đóng khe hở
+将线条上小于此值 2 倍的缺口视为封闭 = Khe hở trên nét nhỏ hơn 2 lần giá trị này được xem là kín
+选区向线条下方扩展 = Mở rộng vùng chọn xuống dưới nét vẽ
+取样 = Nguồn lấy mẫu
+合成图像 = Ảnh gộp
+减少遗漏 = Giảm bỏ sót
+同时选中区域边缘的半透明小点（线条末端） = Chọn cả các chấm nhỏ bán trong suốt ở rìa vùng (đầu nét)
+前景 = Màu vẽ
+交换前景色和背景色（X） = Hoán đổi màu vẽ và màu nền (X)
+背景 = Màu nền
+透明色 = Màu trong suốt
+（正在用透明色画） = (Đang vẽ bằng màu trong suốt)
+输入十六进制颜色 = Nhập mã màu thập lục phân
+填充向线条下方扩展 = Mở rộng vùng tô xuống dưới nét vẽ
+笔压影响大小 = Lực nhấn điều khiển cỡ cọ
+笔压为 0 时的大小 = Cỡ cọ khi lực nhấn bằng 0
+笔压影响浓度 = Lực nhấn điều khiển mật độ
+笔压为 0 时的浓度 = Mật độ khi lực nhấn bằng 0
+硬度 = Độ cứng
+硬度 {percent}% = Độ cứng {percent}%
+画布颜色混入颜料的比例 = Tỷ lệ màu trên khung vẽ hòa vào màu cọ
+颜料吸收画布透明度的程度 = Mức độ cọ hút độ trong suốt của khung vẽ
+吸起的颜色沿笔画拖多远 = Khoảng cách cọ kéo theo màu đã hút dọc nét vẽ
+笔压→混色 = Lực nhấn cho trộn màu
+笔压低于阈值时仅晕开，不添加笔刷颜色 = Khi lực nhấn dưới ngưỡng, cọ chỉ làm loang màu, không thêm màu cọ
+阈值（模糊笔压） = Ngưỡng (lực nhấn làm mờ)
+高级 = Nâng cao
+锐利度 = Độ sắc nét
+细笔的边缘更锐利 = Làm biên của nét mảnh sắc hơn
+浓度增强 = Tăng cường mật độ
+旧版笔压 = Lực nhấn kiểu cũ
+SAI Ver1 Prs Spec.：笔压按旧版规则影响浓度 = SAI Ver1 Prs Spec.: lực nhấn điều khiển mật độ theo quy tắc của phiên bản cũ
+防抖 = Ổn định nét
+0 不平滑；1–15 取最近 N 个点的平均；S-1～S-7 更强的两级平滑 = 0: không làm mượt; 1-15: lấy trung bình N điểm gần nhất; S-1 đến S-7: làm mượt hai cấp, mạnh hơn
+打开文件时的提示 = Lưu ý khi mở tệp
+sumi 尚不支持以下内容，已作近似处理或跳过： = sumi chưa hỗ trợ các nội dung sau nên đã xử lý gần đúng hoặc bỏ qua:
+
+# layers.rs, layers/effects.rs, layers/list.rs
+线性加深 (SAI) = Linear Burn (SAI)
+线性减淡 (SAI) = Linear Dodge (SAI)
+线性光 (SAI) = Linear Light (SAI)
+颜色加深 (SAI) = Color Burn (SAI)
+颜色减淡 (SAI) = Color Dodge (SAI)
+亮光 (SAI) = Vivid Light (SAI)
+混合模式 = Chế độ hòa trộn
+穿透 = Xuyên qua
+锁定 = Khóa
+创建剪贴蒙版 = Tạo nhóm cắt
+指定为选区样本 = Nguồn vùng chọn
+【无质感】 = [Không có chất giấy]
+【{name}】 = [{name}]
+应用到钢笔线 = Áp dụng cho nét bút
+layer_effects|特殊效果 = Hiệu ứng
+【无效果】 = [Không có hiệu ứng]
+水彩边界 = Viền nước
+颜色二值化 = Nhị phân hóa màu
+宽度 = Độ rộng
+阈值 = Ngưỡng
+（只保留） = (Chỉ giữ lại)
+{n}分割 = Số phần chia: {n}
+
+# layers/menu.rs
+取消(&X) = Hủy(&X)
+取消标记为可见性目标 = Bỏ đánh dấu nhóm lớp để ẩn/hiện
+标记为可见性目标 = Đánh dấu nhóm lớp để ẩn/hiện
+上移 = Đưa lên
+下移 = Đưa xuống
+组合 = Tạo nhóm
+解散图层组 = Rã nhóm lớp
+图层蒙版 = Mặt nạ lớp
+新建（全部显示） = Tạo mới (hiện tất cả)
+新建（全部隐藏） = Tạo mới (ẩn tất cả)
+从选区新建 = Tạo mới từ vùng chọn
+删除蒙版 = Xóa mặt nạ
+应用蒙版 = Áp dụng mặt nạ
+停用蒙版 = Tắt mặt nạ
+启用蒙版 = Bật mặt nạ
+改为编辑图层 = Chuyển sang sửa lớp
+改为编辑蒙版 = Chuyển sang sửa mặt nạ
+
+# ui/color_assets.rs, ui/swatch.rs
+asset_manager|色板 = Bảng màu
+便签薄 = Bảng nháp
+名称 = Tên
+新建便签薄 = Bảng nháp mới
+新建色板 = Bảng màu mới
+便签薄名称已存在。 = Tên bảng nháp này đã tồn tại.
+色板名称已存在。 = Tên bảng màu này đã tồn tại.
+色板数量已达上限。 = Số bảng màu đã đạt giới hạn.
+导入色板… = Nhập bảng màu...
+SAI 2 色板 = Bảng màu SAI 2
+移动到分组 = Chuyển vào nhóm
+【未整理】 = [Chưa phân loại]
+删除便签薄“{name}”？ = Xóa bảng nháp "{name}"?
+删除色板“{name}”？ = Xóa bảng màu "{name}"?
+确认删除 = Xác nhận xóa
+分组名称 = Tên nhóm
+新建分组 = Nhóm mới
+重命名分组 = Đổi tên nhóm
+删除分组 = Xóa nhóm
+删除分组并将组内素材移回【未整理】？ = Xóa nhóm này và đưa tài nguyên trong nhóm về [Chưa phân loại]?
+确认删除分组 = Xác nhận xóa nhóm
+便签薄：{name} = Bảng nháp: {name}
+新建便签薄… = Bảng nháp mới...
+管理便签薄… = Quản lý bảng nháp...
+找不到便签薄。 = Không tìm thấy bảng nháp.
+请输入未使用的便签薄名称。 = Hãy nhập tên chưa dùng cho bảng nháp nào.
+便签薄数量已达上限。 = Số bảng nháp đã đạt giới hạn.
+便签薄编号已用尽。 = Đã hết ID cho bảng nháp.
+至少保留一本便签薄。 = Phải giữ lại ít nhất một bảng nháp.
+已移除便签薄，无法删除图像文件：{error} = Đã xóa bảng nháp nhưng không thể xóa tệp ảnh: {error}
+色板文件过大 = Tệp bảng màu quá lớn
+无法读取此版本或格式的色板 = Không thể đọc bảng màu thuộc phiên bản hoặc định dạng này
+
+# app/color_panel/
+背景色 = Màu nền
+前景色 = Màu vẽ
+设置画布的背景颜色 = Đặt màu nền của khung vẽ
+十六进制 = Mã hex
+hsl|亮度 = Độ sáng
+hsv|明度 = Độ sáng
+红 = Đỏ
+绿 = Lục
+蓝 = Lam
+请输入十六进制数字 = Hãy nhập số thập lục phân
+色轮 = Vòng màu
+RGB 滑块 = Thanh trượt RGB
+HSV/HSL 滑块 = Thanh trượt HSV/HSL
+中间色条 = Thanh pha màu
+色板 = Bảng màu
+调色盘 = Bảng nháp
+撤销调色盘 = Hoàn tác trên bảng nháp
+重做调色盘 = Làm lại trên bảng nháp
+清除调色盘 = Xóa nội dung bảng nháp
+读取失败，单击以重试 = Đọc thất bại, nhấp để thử lại
+新建色板… = Bảng màu mới...
+管理色板… = Quản lý bảng màu...
+存入前景色 = Lưu màu vẽ vào đây
+颜色名称… = Tên màu...
+删除颜色 = Xóa màu
+颜色名称 = Tên màu
+
+# app/navigator.rs, app/scratchpad.rs
+缩放比例 = Tỷ lệ thu phóng
+显示角度 = Góc hiển thị
+便签薄宽高不能超过 4096 像素。 = Chiều rộng và chiều cao của bảng nháp không được vượt quá 4096 pixel.
+便签薄读取失败：{error} = Không thể đọc bảng nháp: {error}
+
+# 键里的“ = ”会和文件格式冲突，这几句的中文改用全角“＝”
+0＝双线性变形（默认），100＝透视 = 0 = biến dạng song tuyến tính (mặc định), 100 = phối cảnh
+与单击处颜色的最大差异（0＝完全相同） = Chênh lệch tối đa so với màu tại điểm nhấp (0 = giống hệt)
+以透明色绘制＝以当前笔刷擦除（-） = Vẽ bằng màu trong suốt = tẩy bằng cọ hiện tại (-)
+相邻笔印的距离，占笔刷直径的比例。0＝自动 = Khoảng cách giữa các vết cọ liền nhau, tính theo tỷ lệ đường kính cọ. 0 = tự động
+便签薄{n} = Bảng nháp {n}
+色板{n} = Bảng màu {n}
+
+# == 素材管理器、继承 SAI 设置 ==
+
+# app/asset_manager.rs
+笔刷纹理 = Kết cấu cọ
+笔刷形状(渗化) = Hình dạng cọ (loang)
+鬃毛 = Lông cọ
+笔刷形状 = Hình dạng cọ
+未分组 = Chưa phân nhóm
+没有可写的素材文件夹，请先设置 SAI 素材文件夹。 = Không có thư mục tài nguyên nào ghi được. Hãy đặt thư mục tài nguyên SAI trước.
+ARGB 散布选项已确认，未生成素材文件 = Đã xác nhận tùy chọn rải ARGB, chưa tạo tệp tài nguyên
+已保存素材：{path} = Đã lưu tài nguyên: {path}
+新建图层纸张质感 = Chất giấy mới cho lớp
+新建散布图像 = Hình rải mới
+新建笔刷纹理 = Kết cấu cọ mới
+新建笔刷形状 = Hình dạng cọ mới
+笔形 = Hình dạng
+渗化 = Loang
+63 × 63 像素，1 至 63 个黑色毛点 = 63 × 63 pixel, 1 đến 63 chấm lông màu đen
+取样方式 = Cách lấy mẫu
+黑色背景上的白色 = Trắng trên nền đen
+白色背景上的黑色 = Đen trên nền trắng
+图层图像（仅 Alpha） = Ảnh của lớp (chỉ alpha)
+图层图像（ARGB） = Ảnh của lớp (ARGB)
+请选择有效的 8 位 BMP 素材。 = Hãy chọn tài nguyên BMP 8 bit hợp lệ.
+无效文件名 = Tên tệp không hợp lệ
+同名素材已存在，请先重命名文件。 = Tài nguyên cùng tên đã tồn tại, hãy đổi tên tệp trước.
+素材不存在 = Tài nguyên không tồn tại
+找不到素材所属文件夹 = Không tìm thấy thư mục chứa tài nguyên này.
+只能删除当前素材文件夹里的素材。 = Chỉ có thể xóa tài nguyên trong thư mục tài nguyên hiện tại.
+{error}；恢复素材失败：{undo} = {error}; không thể khôi phục tài nguyên: {undo}
+素材/工具管理器 = Quản lý tài nguyên/công cụ
+打开文件夹 = Mở thư mục
+从图层制作… = Tạo từ lớp...
+添加… = Thêm...
+8 位 BMP = BMP 8 bit
+已添加素材 = Đã thêm tài nguyên
+重新扫描 = Quét lại
+将素材“{name}”移入 deleted 文件夹？ = Chuyển tài nguyên "{name}" vào thư mục deleted?
+已移至 {path} = Đã chuyển đến {path}
+分组 = Nhóm
+组名 = Tên nhóm
+新建组 = Nhóm mới
+移至分组 = Chuyển vào nhóm
+此组没有素材 = Nhóm này không có tài nguyên
+完成 = Xong
+普通图层 = Lớp thường
+Ver.1 = Ver.1
+钢笔图层 = Lớp bút nét
+形状图层 = Lớp hình
+重命名组 = Đổi tên nhóm
+删除组 = Xóa nhóm
+此组没有自定义工具 = Nhóm này không có công cụ tùy chỉnh.
+asset_manager|工具 = Công cụ
+
+# app/assets.rs
+SAI 素材：{path}（形状 {shapes}，笔刷纹理 {textures}，纸张 {papers}） = Tài nguyên SAI: {path} (hình dạng: {shapes}, kết cấu cọ: {textures}, chất giấy: {papers})
+选择 SAI 工具文件夹（custool、nrm 或 ink） = Chọn thư mục công cụ SAI (custool, nrm hoặc ink)
+⚠ {path} 中没有可导入的 SAI 工具 = ⚠ Không có công cụ SAI nào để nhập trong {path}
+已导入 {added} 个 SAI 工具（{groups} 组） = Đã nhập {added} công cụ SAI ({groups} nhóm)
+已导入 {added} 个 SAI 工具（{groups} 组）；{unreadable} 个文件无法读取 = Đã nhập {added} công cụ SAI ({groups} nhóm); {unreadable} tệp không đọc được
+已导入 {added} 个 SAI 工具（{groups} 组）；已跳过 sumi 尚不支持的工具 {count} 个：{names} = Đã nhập {added} công cụ SAI ({groups} nhóm); đã bỏ qua {count} công cụ mà sumi chưa hỗ trợ: {names}
+、 = ", "
+已导入 {added} 个 SAI 工具（{groups} 组）；已跳过 sumi 尚不支持的工具 {count} 个：{names}；{unreadable} 个文件无法读取 = Đã nhập {added} công cụ SAI ({groups} nhóm); đã bỏ qua {count} công cụ mà sumi chưa hỗ trợ: {names}; {unreadable} tệp không đọc được
+选择 SAI 素材文件夹（SAIv2\settings） = Chọn thư mục tài nguyên SAI (SAIv2\settings)
+
+# app/migrate.rs
+选择要继承的设置 = Chọn thiết lập cần nhập
+不继承设置 = Không nhập thiết lập
+继承 SAI Ver.1(Ver.1.0.2 或更新) 的设置 = Nhập thiết lập từ SAI Ver.1 (Ver.1.0.2 trở lên)
+继承 SAI Ver.2 2015-04-24～2019-08-12 进度报告版的设置 = Nhập thiết lập từ bản thử nghiệm SAI Ver.2 (2015-04-24 đến 2019-08-12)
+SAI Ver.1 安装目录 = Thư mục cài đặt SAI Ver.1
+SAI Ver.2 设置目录 = Thư mục thiết lập SAI Ver.2
+请选择包含旧设置的目录。只还原操作习惯时可留空并勾选下方选项。 = Chọn thư mục chứa thiết lập cũ. Nếu chỉ khôi phục cách thao tác, có thể để trống và đánh dấu tùy chọn bên dưới.
+旧版安装目录（素材，可选） = Thư mục cài đặt phiên bản cũ (tài nguyên, không bắt buộc)
+可从 settings2.ssd 读取工具和全局快捷键，也可读取独立工具文件和笔刷素材。 = Có thể đọc công cụ và phím tắt chung từ settings2.ssd, cũng như tệp công cụ riêng lẻ và tài nguyên cọ.
+可继承支持的工具和笔刷素材。选择本机安装目录时也可继承输入设置，最小笔压支持 0～50%。 = Có thể nhập các công cụ và tài nguyên cọ được hỗ trợ. Khi chọn thư mục cài đặt trên máy này, thiết lập đầu vào cũng được nhập; lực nhấn tối thiểu hỗ trợ từ 0 đến 50%.
+尽可能还原从Ver.1 升级到 Ver.2 后被改动的行为和操作 = Khôi phục tối đa các hành vi và thao tác đã thay đổi khi nâng cấp từ Ver.1 lên Ver.2
+设置目录　{path} = Thư mục thiết lập: {path}
+素材目录　{path} = Thư mục tài nguyên: {path}
+确认后，工具会加入 sumi 的工具组，素材会复制到 sumi 的素材目录。源目录始终只读。 = Sau khi xác nhận, công cụ được thêm vào nhóm công cụ của sumi và tài nguyên được sao chép vào thư mục tài nguyên của sumi. Thư mục nguồn luôn chỉ đọc.
+工具（{n}） = Công cụ ({n})
+快捷键（{n}） = Phím tắt ({n})
+素材（{n}） = Tài nguyên ({n})
+还原 Ver.1 操作 = Khôi phục thao tác của Ver.1
+启用选择工具的快捷键变换操作（250 毫秒）；组合键后抑制修饰键拖动 300 毫秒。 = Bật chuyển tạm thời cho phím tắt chọn công cụ (250 ms); bỏ qua phím bổ trợ khi kéo trong 300 ms sau một tổ hợp phím.
+启用反向滚轮缩放及 Ver.1 视图滚动范围。 = Đảo chiều thu phóng của con lăn và dùng phạm vi cuộn khung nhìn của Ver.1.
+手抖修正为 1～15 时，画笔笔画的出入锋与 Ver.1 一致。 = Khi ổn định nét ở mức 1-15, dùng độ thuôn đầu và cuối nét như Ver.1.
+本机 SAI Ver.1 用户设置（优先使用已保存的值） = Thiết lập người dùng SAI Ver.1 trên máy này (ưu tiên giá trị đã lưu)
+选择工具的快捷键变换操作：开 = Chuyển tạm thời bằng phím tắt chọn công cụ: bật
+选择工具的快捷键变换操作：关 = Chuyển tạm thời bằng phím tắt chọn công cụ: tắt
+最短按键时间：{ms} 毫秒 = Thời gian giữ phím tối thiểu: {ms} ms
+按住快捷键时拖动即临时切换：开 = Chuyển tạm thời khi kéo trong lúc giữ phím tắt: bật
+按住快捷键时拖动即临时切换：关 = Chuyển tạm thời khi kéo trong lúc giữ phím tắt: tắt
+最小笔压：{percent}% = Lực nhấn tối thiểu: {percent}%
+组合键后抑制修饰键拖动：{ms} 毫秒 = Bỏ qua phím bổ trợ khi kéo sau một tổ hợp phím: {ms} ms
+移动拖动生效距离：{px} px = Ngưỡng kéo để di chuyển: {px} px
+缩放拖动生效距离：{px} px = Ngưỡng kéo để thu phóng: {px} px
+Ctrl＋单击选择图层：开 = Ctrl + nhấp để chọn lớp: bật
+Ctrl＋单击选择图层：关 = Ctrl + nhấp để chọn lớp: tắt
+手抖修正：{level} = Ổn định nét: {level}
+吸管启动时取样：拼合图像 = Nguồn lấy màu của ống hút khi khởi động: ảnh gộp
+吸管启动时取样：当前图层 = Nguồn lấy màu của ống hút khi khởi động: lớp hiện tại
+选择目录… = Chọn thư mục...
+继承旧版设置 = Nhập thiết lập từ phiên bản cũ
+确认继承设置 = Xác nhận nhập thiết lập
+确认导入 = Xác nhận nhập
+重试保存 = Thử lưu lại
+关闭 = Đóng
+设置尚未全部写入，将继续自动重试保存。 = Thiết lập chưa được ghi hết, sumi sẽ tiếp tục tự động thử lưu lại.
+未找到设置目录。请选择目录后再预览。 = Không tìm thấy thư mục thiết lập. Hãy chọn thư mục rồi xem trước.
+已使用 sumi 默认设置 = Đã dùng thiết lập mặc định của sumi
+已还原支持的 Ver.1 操作。已继承 Ver.1 输入设置 = Đã khôi phục các thao tác Ver.1 được hỗ trợ. Đã nhập thiết lập đầu vào của Ver.1
+已还原支持的 Ver.1 操作 = Đã khôi phục các thao tác Ver.1 được hỗ trợ
+已继承 Ver.1 输入设置 = Đã nhập thiết lập đầu vào của Ver.1
+无法保存 sumi 设置：{error} = Không thể lưu thiết lập sumi: {error}
+
+# app/migrate_import.rs
+{path}：{error} = {path}: {error}
+{path}：跳过文件系统链接 = {path}: đã bỏ qua liên kết hệ thống tệp
+{path}：工具超过 4096 个 = {path}: có hơn 4096 công cụ
+不是普通文件 = Không phải tệp thông thường
+工具行数过多 = Tệp công cụ có quá nhiều dòng
+缺少 tidstr = Thiếu tidstr
+{path}：工具编号重复 = {path}: ID công cụ bị trùng
+Ver.1 普通工具 = Công cụ lớp thường Ver.1
+Ver.1 钢笔工具 = Công cụ bút nét Ver.1
+Ver.2 普通工具 = Công cụ lớp thường Ver.2
+Ver.2 钢笔工具 = Công cụ bút nét Ver.2
+Ver.2 工具 = Công cụ Ver.2
+/keycfg [{slot}]：sumi 无法映射命令 {name} = /keycfg [{slot}]: sumi không có lệnh tương ứng với {name}
+/keycfg [{slot}]：不支持的键位（{name}） = /keycfg [{slot}]: tổ hợp phím không được hỗ trợ ({name})
+{path}：sumi 无法读取此 BMP，已跳过 = {path}: sumi không đọc được tệp BMP này nên đã bỏ qua
+{folder} / {name} 已存在，保留现有素材 = {folder} / {name} đã tồn tại, giữ lại tài nguyên hiện có
+{path} 已存在，保留现有参数 = {path} đã tồn tại, giữ lại thông số hiện có
+{path}：请选择目录 = {path}: hãy chọn một thư mục
+{path}：请选择素材目录 = {path}: hãy chọn thư mục tài nguyên
+{group} / {name}（{id}）：sumi 无法映射此工具 = {group} / {name} ({id}): sumi không có công cụ tương ứng
+{path}：找不到设置目录 = {path}: không tìm thấy thư mục thiết lập
+{path}：sumi 的写入目标与 SAI 来源重叠，请选择独立的来源目录。 = {path}: nơi sumi ghi dữ liệu trùng với nguồn SAI, hãy chọn một thư mục nguồn riêng.
+{action}：跳过快捷键 {key}，空格键固定用于拖动平移、旋转和缩放视图 = {action}: đã bỏ qua phím tắt {key} vì phím Space được dành riêng để kéo, xoay và thu phóng khung nhìn
+{action}：跳过快捷键 {key}，带 Ctrl 的 Tab 组合固定用于切换画布 = {action}: đã bỏ qua phím tắt {key} vì các tổ hợp Tab với Ctrl được dành riêng để chuyển khung vẽ
+{action}：快捷键 {key} 已被占用，保留原绑定 = {action}: phím tắt {key} đã được dùng, giữ nguyên chức năng đang gán
+{name}：不支持的工具热键 {vk} = {name}: phím tắt công cụ {vk} không được hỗ trợ
+{name}：跳过热键 {key}，空格键固定用于拖动平移、旋转和缩放视图 = {name}: đã bỏ qua phím tắt {key} vì phím Space được dành riêng để kéo, xoay và thu phóng khung nhìn
+{name}：跳过热键 {key}，带 Ctrl 的 Tab 组合固定用于切换画布 = {name}: đã bỏ qua phím tắt {key} vì các tổ hợp Tab với Ctrl được dành riêng để chuyển khung vẽ
+{name}：热键 {key} 已被占用，保留原绑定 = {name}: phím tắt {key} đã được dùng, giữ nguyên chức năng đang gán
+此目录没有可新增的工具、素材或快捷键。 = Thư mục này không có công cụ, tài nguyên hay phím tắt mới nào để thêm.
+找不到素材来源 = Không tìm thấy nguồn của tài nguyên
+{path}：素材自预览后已改变，请重新预览 = {path}: tài nguyên đã thay đổi kể từ lần xem trước, hãy xem trước lại
+{path}：复制时素材改变，请重新预览 = {path}: tài nguyên thay đổi trong lúc sao chép, hãy xem trước lại
+{path}：回滚失败：{error} = {path}: không thể hoàn nguyên: {error}
+{error}；{message} = {error}; {message}
+{path}：不是目录 = {path}: không phải thư mục
+合并后超出 4096 个自定义工具的上限。 = Sau khi nhập sẽ vượt quá giới hạn 4096 công cụ tùy chỉnh.
+快捷键自预览后已改变，请重新预览。 = Phím tắt đã thay đổi kể từ lần xem trước, hãy xem trước lại.
+合并后超出 64 个素材目录的上限。 = Sau khi nhập sẽ vượt quá giới hạn 64 thư mục tài nguyên.
+合并后的界面设置超过 16 MiB。 = Sau khi nhập, thiết lập giao diện sẽ vượt quá 16 MiB.
+未能导入：{names} = Không thể nhập: {names}
+合并后超出 256 个自定义工具组的上限。 = Sau khi nhập sẽ vượt quá giới hạn 256 nhóm công cụ tùy chỉnh.
+合并后的工具设置超过 16 MiB。 = Sau khi nhập, thiết lập công cụ sẽ vượt quá 16 MiB.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。 = Đã nhập {tools} công cụ, {files} tệp tài nguyên và {shortcuts} phím tắt.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已还原支持的 Ver.1 操作 = Đã nhập {tools} công cụ, {files} tệp tài nguyên và {shortcuts} phím tắt. Đã khôi phục các thao tác Ver.1 được hỗ trợ
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已继承 Ver.1 输入设置 = Đã nhập {tools} công cụ, {files} tệp tài nguyên và {shortcuts} phím tắt. Đã nhập thiết lập đầu vào của Ver.1
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已还原支持的 Ver.1 操作。已继承 Ver.1 输入设置 = Đã nhập {tools} công cụ, {files} tệp tài nguyên và {shortcuts} phím tắt. Đã khôi phục các thao tác Ver.1 được hỗ trợ. Đã nhập thiết lập đầu vào của Ver.1
+
+# app/migrate_v1.rs
+工具 INI 过大 = Tệp INI công cụ quá lớn
+无法按当前 Windows 代码页解码工具 INI = Không thể giải mã tệp INI công cụ theo bảng mã Windows hiện tại
+无效的工具 INI 编码 = Bảng mã của tệp INI công cụ không hợp lệ
+此工具 INI 需要 Windows 本地代码页，请使用 UTF-8 或带 BOM 的 UTF-16LE 副本 = Tệp INI công cụ này cần bảng mã Windows cục bộ, hãy dùng bản sao lưu ở dạng UTF-8 hoặc UTF-16LE có BOM
+UTF-16LE 工具 INI 长度无效 = Độ dài tệp INI công cụ UTF-16LE không hợp lệ
+无效的 UTF-16LE 工具 INI = Tệp INI công cụ UTF-16LE không hợp lệ
+无效的 UTF-8 工具 INI = Tệp INI công cụ UTF-8 không hợp lệ
+无效的工具 INI = Tệp INI công cụ không hợp lệ
+缺少有效的 [ToolParam] id = Thiếu [ToolParam] id hợp lệ
+未支持的 Ver.1 工具类型 {id} = Loại công cụ Ver.1 {id} chưa được hỗ trợ
+缺少对应 Ver.1 原厂工具 = Không có công cụ gốc Ver.1 tương ứng
+工具参数无效 = Thông số công cụ không hợp lệ
+
+# == 其余文件 ==
+
+# app.rs
+旋转视图 = Xoay khung nhìn
+抓手 = Bàn tay
+文字 = Chữ
+吸管 = Ống hút màu
+
+# app/chrome.rs
+手抖修正 = Ổn định nét
+磁盘使用量 = Dung lượng đĩa đã dùng
+内存使用量 = Bộ nhớ đã dùng
+停止 = Dừng
+继续 = Tiếp tục
+直线模式  |  {status} = Chế độ đường thẳng  |  {status}
+
+# app/floating.rs
+色 = Màu
+工具首选项 = Tùy chọn công cụ
+锐化 = Độ sắc nét
+浓度增幅 = Tăng mật độ
+禁用笔压浓度辅助 = Tắt hỗ trợ mật độ theo lực nhấn
+禁用根据笔压调节浓度的辅助功能 = Tắt chức năng hỗ trợ điều chỉnh mật độ cọ theo lực nhấn
+降低扁平画笔的波纹 = Giảm gợn sóng của cọ dẹt
+笔压感应 = Độ nhạy lực nhấn
+
+# app/frame.rs
+AI 正在作画，请先单击“停止”再关闭 = AI đang vẽ, hãy nhấp "Dừng" trước khi đóng
+
+# app/layout.rs
+⚠ 无法保存界面设置：{error} = ⚠ Không thể lưu thiết lập giao diện: {error}
+
+# app/mcp.rs
+已暂停，等待当前步骤完成 = Đã tạm dừng, đang chờ bước hiện tại hoàn tất
+已继续 = Đã tiếp tục
+等待连接 = Đang chờ kết nối
+⚠ 无法允许 AI 连接：{error} = ⚠ Không thể cho phép kết nối AI: {error}
+已关闭 = Đã tắt
+AI 正在作画：第 {step}/{total} 步 = AI đang vẽ: bước {step}/{total}
+AI 已暂停，可编辑画布 = AI đã tạm dừng, có thể chỉnh sửa khung vẽ
+AI 已连接 = AI đã kết nối
+{count} 个 AI 已连接 = {count} AI đã kết nối
+AI 等待连接 = Đang chờ AI kết nối
+AI 未连接 = AI chưa kết nối
+上次操作：{name} = Thao tác gần nhất: {name}
+操作失败：{name} = Thao tác thất bại: {name}
+
+# app/pen.rs
+添加／移动锚点 (Ctrl) = Thêm/di chuyển điểm neo (Ctrl)
+删除锚点／曲线 (Alt) = Xóa điểm neo/đường cong (Alt)
+宏变形 (Shift) = Biến dạng đường dẫn (Shift)
+切换变形支点 = Bật/tắt điểm tựa biến dạng
+移动路径 = Di chuyển đường dẫn
+复制移动路径 = Nhân đôi và di chuyển đường dẫn
+删除路径 = Xóa đường dẫn
+连接路径 = Nối đường dẫn
+切换锐角点 = Bật/tắt điểm góc nhọn
+移动图形 = Di chuyển hình
+路径编辑|选择 = Chọn
+
+# app/pen/tools.rs
+已读取线条：大小 {size}，浓度 {density} = Đã lấy mẫu nét: cỡ {size}, mật độ {density}
+
+# app/persgrid.rs
+三点透视网格 = Lưới phối cảnh 3 điểm tụ
+二点透视网格 = Lưới phối cảnh 2 điểm tụ
+绿轴分割数 = Số phần chia trục lục
+蓝轴分割数 = Số phần chia trục lam
+红轴分割数 = Số phần chia trục đỏ
+吸附 = Bắt dính
+格线 = Đường lưới
+交点 = Giao điểm
+检测消失点 = Dò điểm tụ
+固定消失点 = Khóa điểm tụ
+暂停吸附 = Tạm dừng bắt dính
+当前面 = Mặt hiện tại
+对面 = Mặt đối diện
+绿轴起始面 = Mặt đầu trục lục
+绿轴末端面 = Mặt cuối trục lục
+蓝轴起始面 = Mặt đầu trục lam
+蓝轴末端面 = Mặt cuối trục lam
+切换网格表面 = Chuyển mặt lưới
+
+# app/persruler.rs
+一点透视尺 = Thước phối cảnh 1 điểm tụ
+二点透视尺 = Thước phối cảnh 2 điểm tụ
+三点透视尺 = Thước phối cảnh 3 điểm tụ
+
+# app/symmruler.rs
+对称尺 = Thước đối xứng
+将对称尺中心对齐到像素中心 = Căn tâm thước đối xứng vào tâm pixel
+将对称尺中心对齐到像素边界 = Căn tâm thước đối xứng vào biên pixel
+
+# app/text.rs
+大小 {size} px = Cỡ {size} px
+粗体 = Đậm
+斜体 = Nghiêng
+竖排 = Chữ dọc
+将轮廓对齐到像素边界 = Căn đường viền vào biên pixel
+
+# app/transforms.rs
+⚠ 文件夹不能直接移动或变换，请选择其中的图层 = ⚠ Không thể di chuyển hay biến đổi trực tiếp nhóm lớp, hãy chọn một lớp bên trong
+⚠ 此图层含未解析的数据，无法移动或变换 = ⚠ Lớp này chứa dữ liệu chưa nhận dạng được nên không thể di chuyển hay biến đổi
+钢笔和形状图层可使用自由变换来平移、缩放和旋转 = Dùng biến đổi tự do để di chuyển, co giãn và xoay lớp bút nét và lớp hình
+所选控制点已失效，请重新选择 = Các điểm điều khiển đã chọn không còn hợp lệ, hãy chọn lại
+⚠ 图层上没有可变换的内容 = ⚠ Lớp không có nội dung nào để biến đổi
+拖动边或角缩放，Shift 保持比例。Enter 应用，Esc 取消 = Kéo cạnh hoặc góc để co giãn, giữ Shift để giữ tỷ lệ. Enter để áp dụng, Esc để hủy
+拖动边、角或框外区域旋转。Enter 应用，Esc 取消 = Kéo cạnh, góc hoặc vùng ngoài khung để xoay. Enter để áp dụng, Esc để hủy
+拖动手柄缩放（Shift 保持比例），框外旋转，框内移动。Enter 应用，Esc 取消 = Kéo điểm điều khiển để co giãn (Shift để giữ tỷ lệ), kéo ngoài khung để xoay, kéo trong khung để di chuyển. Enter để áp dụng, Esc để hủy
+变换：拖动手柄缩放（Shift 保持比例），框外拖动旋转，框内拖动移动，Ctrl+角点自由变形；Enter／双击应用，Esc 取消 = Biến đổi: kéo điểm điều khiển để co giãn (Shift để giữ tỷ lệ), kéo ngoài khung để xoay, kéo trong khung để di chuyển, Ctrl + kéo góc để biến dạng tự do; Enter hoặc nhấp đúp để áp dụng, Esc để hủy
+缩放：Enter 应用，Esc 取消 = Co giãn: Enter để áp dụng, Esc để hủy
+旋转：Enter 应用，Esc 取消 = Xoay: Enter để áp dụng, Esc để hủy
+自由变换：Enter 应用，Esc 取消 = Biến đổi tự do: Enter để áp dụng, Esc để hủy
+变换已取消 = Đã hủy biến đổi
+变换已应用 = Đã áp dụng biến đổi
+变换未改变图层 = Phép biến đổi không làm thay đổi lớp
+
+# app/selection.rs
+⚠ 文件夹不含自身的像素，请选择普通图层 = ⚠ Nhóm lớp không có pixel riêng, hãy chọn một lớp thường
+
+# app/strokes.rs
+⚠ 当前选中的是文件夹，无法直接在其上绘画 = ⚠ Đang chọn một nhóm lớp, không thể vẽ trực tiếp lên đó
+⚠ 无法在对称尺上绘画，请选择普通或钢笔图层 = ⚠ Không thể vẽ trên thước đối xứng, hãy chọn lớp thường hoặc lớp bút nét
+⚠ 无法在透视尺上绘画，请选择普通或钢笔图层 = ⚠ Không thể vẽ trên thước phối cảnh, hãy chọn lớp thường hoặc lớp bút nét
+⚠ 无法在透视网格上绘画，请选择普通或钢笔图层 = ⚠ Không thể vẽ trên lưới phối cảnh, hãy chọn lớp thường hoặc lớp bút nét
+⚠ sumi 尚无法编辑钢笔、形状、文字和尺子图层（将原样保存） = ⚠ sumi chưa thể chỉnh sửa các lớp bút nét, hình, chữ và thước này (sẽ được lưu nguyên trạng)
+⚠ 当前图层已隐藏，无法在其上绘画 = ⚠ Lớp hiện tại đang ẩn, không thể vẽ lên đó
+⚠ 当前图层已锁定，无法在其上绘画 = ⚠ Lớp hiện tại đang khóa, không thể vẽ lên đó
+
+# app/recovery.rs
+刚刚 = Vừa xong
+{n} 分钟前 = {n} phút trước
+{n} 小时前 = {n} giờ trước
+{n} 天前 = {n} ngày trước
+未知 = Không rõ
+本地时间 = Giờ địa phương
+未命名画布 = Khung vẽ chưa đặt tên
+未保存 = Chưa lưu
+已保存 = Đã lưu
+保存位置无效 = Mất vị trí lưu
+工作中 = Đang mở
+强制退出 = Thoát đột ngột
+删除目标 = Sẽ được dọn
+部分锁定 = Khóa một phần
+画布：{name}\n创建日期：{created}\n修改日期：{updated}\n原文件路径：{file}\n恢复目录：{dir}\n记录条数：{entries} = Khung vẽ: {name}\nNgày tạo: {created}\nNgày sửa đổi: {updated}\nTệp gốc: {file}\nThư mục khôi phục: {dir}\nSố bản ghi: {entries}
+关联 SAI2 文件的记录：前 {n} 条 = Bản ghi gắn với tệp SAI2: {n} bản ghi đầu tiên
+记录无法读取，只能恢复开始编辑时的画布。 = Không đọc được các bản ghi, chỉ có thể khôi phục khung vẽ tại thời điểm bắt đầu chỉnh sửa.
+记录从第 {n} 条起损坏，此后的步骤可能无法恢复。 = Các bản ghi bị hỏng từ bản ghi thứ {n}, những bước sau đó có thể không khôi phục được.
+记录损坏 = Bản ghi bị hỏng
+状态：{state}　保护：{protection}（已保护，跳过自动清理） = Trạng thái: {state}  Bảo vệ: {protection} (được bảo vệ, bỏ qua khi tự động dọn)
+状态：{state}　保护：{protection} = Trạng thái: {state}  Bảo vệ: {protection}
+确认删除恢复数据 = Xác nhận xóa dữ liệu khôi phục
+删除“{name}”的恢复数据？\n恢复目录：{dir} = Xóa dữ liệu khôi phục của "{name}"?\nThư mục khôi phục: {dir}
+恢复记录详情 = Chi tiết bản ghi khôi phục
+⚠ 撤销历史写盘失败，已保留在内存中：{error} = ⚠ Không thể ghi lịch sử hoàn tác vào đĩa, đã giữ lại trong bộ nhớ: {error}
+⚠ AI 调用意外中断，撤销历史无法带回。此前的记录可从“文件 → 恢复文件”找回。 = ⚠ Lệnh gọi AI bị gián đoạn bất ngờ nên không thể đưa lịch sử hoàn tác trở lại. Các bản ghi trước đó có thể tìm trong "Tệp → Khôi phục tệp".
+已清理 {removed} 个过期的恢复记录 = Đã dọn {removed} bản ghi khôi phục hết hạn
+⚠ 无法记录恢复信息：{error} = ⚠ Không thể ghi thông tin khôi phục: {error}
+⚠ 写入恢复记录失败：{error} = ⚠ Ghi bản ghi khôi phục thất bại: {error}
+已恢复。请尽快保存。 = Đã khôi phục. Hãy lưu lại sớm.
+⚠ 已恢复到能够读取的最后一步，之后的步骤无法恢复：{error}。请尽快保存。 = ⚠ Đã khôi phục đến bước cuối cùng đọc được, không thể khôi phục các bước sau đó: {error}. Hãy lưu lại sớm.
+⚠ 恢复失败：{error} = ⚠ Khôi phục thất bại: {error}
+⚠ 无法删除恢复记录：{error} = ⚠ Không thể xóa bản ghi khôi phục: {error}
+上次没有正常退出 = Lần trước thoát không bình thường
+恢复文件 = Khôi phục tệp
+以下画布未正常关闭，可恢复到最后一次修改： = Các khung vẽ sau không được đóng bình thường, có thể khôi phục đến lần sửa cuối:
+最近的编辑记录（包括崩溃及关闭时未保存的画布）： = Các bản ghi chỉnh sửa gần đây (gồm cả khung vẽ bị sự cố hoặc đóng mà chưa lưu):
+没有可恢复的记录。 = Không có bản ghi nào để khôi phục.
+{name}　{age}　{steps} 步　{state}　{protection} = {name}  {age}  {steps} bước  {state}  {protection}
+同时恢复全部撤销历史（从头重放，较慢） = Khôi phục cả toàn bộ lịch sử hoàn tác (phát lại từ đầu, chậm hơn)
+保护记录（跳过自动清理） = Bảo vệ bản ghi (bỏ qua khi tự động dọn)
+⚠ 无法更改恢复记录保护：{error} = ⚠ Không thể đổi trạng thái bảo vệ của bản ghi khôi phục: {error}
+查看详情 = Xem chi tiết
+删除记录 = Xóa bản ghi
+以后再说 = Để sau
+恢复 = Khôi phục
+恢复记录保护|锁定 = Đã khóa
+
+# app/reference_images.rs
+参考图 – {name} = Ảnh tham khảo - {name}
+适合窗口 = Vừa cửa sổ
+水平翻转 (H) = Lật ngang (H)
+灰度 = Thang độ xám
+置顶 = Luôn ở trên cùng
+图像 (PNG / JPEG) = Ảnh (PNG / JPEG)
+⚠ 无法打开参考图：{error} = ⚠ Không thể mở ảnh tham khảo: {error}
+最多同时打开 16 张参考图 = Chỉ mở được tối đa 16 ảnh tham khảo cùng lúc
+
+# app/reference_views.rs
+视图 – {name} = Khung nhìn - {name}
+视图 – {name}（非当前画布 · 只读） = Khung nhìn - {name} (không phải khung vẽ hiện tại · chỉ đọc)
+滚轮缩放 · 中键/空格拖动 · H 镜像 = Con lăn để thu phóng · Kéo bằng nút giữa hoặc Space để di chuyển · H để lật gương
+当前工具请在主视图中编辑 = Với công cụ hiện tại, hãy chỉnh sửa trong khung nhìn chính
+
+# environment.rs
+无法更改程序优先级：{error} = Không thể đổi mức ưu tiên của chương trình: {error}
+当前系统不支持更改程序优先级 = Hệ thống này không hỗ trợ đổi mức ưu tiên của chương trình
+存储位置尚未更改，无法保存设置：{error} = Vị trí lưu trữ chưa thay đổi vì không thể lưu thiết lập: {error}
+已切换到新的存储位置；部分旧副本无法清理：{error} = Đã chuyển sang vị trí lưu trữ mới; không thể dọn một số bản sao cũ: {error}
+请选择本地磁盘上的文件夹，不能使用磁盘根目录 = Hãy chọn một thư mục trên ổ đĩa cục bộ, không dùng thư mục gốc của ổ đĩa
+存储路径不能包含上级目录符号（..） = Đường dẫn lưu trữ không được chứa ký hiệu thư mục cha (..)
+恢复记录只支持本地磁盘路径 = Bản ghi khôi phục chỉ hỗ trợ đường dẫn trên ổ đĩa cục bộ
+选择的存储位置不是文件夹 = Vị trí lưu trữ đã chọn không phải thư mục
+历史记录存储位置尚未更改：{error} = Vị trí lưu lịch sử chưa thay đổi: {error}
+无法解析存储路径 = Không thể phân giải đường dẫn lưu trữ
+新的存储位置不能包含原位置，也不能位于原位置内 = Vị trí lưu trữ mới không được chứa vị trí cũ hoặc nằm trong vị trí cũ
+目标存储位置仍有画布正在使用，请关闭其他 sumi 窗口后重试 = Vẫn có khung vẽ đang dùng vị trí lưu trữ đích, hãy đóng các cửa sổ sumi khác rồi thử lại
+存储位置包含链接，未移动任何数据 = Vị trí lưu trữ có chứa liên kết, chưa di chuyển dữ liệu nào
+仍有画布正在使用历史记录，请关闭其他 sumi 窗口后重试 = Vẫn có khung vẽ đang dùng lịch sử, hãy đóng các cửa sổ sumi khác rồi thử lại
+目标位置包含链接 = Vị trí đích có chứa liên kết
+历史记录包含链接 = Lịch sử có chứa liên kết
+目标中已有不同内容：{path} = Vị trí đích đã có nội dung khác: {path}
+无法设置系统菜单：{error} = Không thể thiết lập menu hệ thống: {error}
+
+# gpu_display.rs
+GPU 已回退到 CPU：滤镜预览 = GPU đã chuyển về CPU: đang xem trước bộ lọc
+GPU 已回退到 CPU：可见图块超出显示缓存预算 = GPU đã chuyển về CPU: các ô ảnh đang hiện vượt quá bộ nhớ đệm hiển thị
+GPU 已回退到 CPU：文件夹嵌套过深 = GPU đã chuyển về CPU: nhóm lớp lồng nhau quá sâu
+GPU 已回退到 CPU：没有可用的 GPU 适配器 = GPU đã chuyển về CPU: không có GPU khả dụng
+GPU 已回退到 CPU：图层超出 GPU 缓存或设备限制 = GPU đã chuyển về CPU: lớp vượt quá bộ nhớ đệm GPU hoặc giới hạn của thiết bị
+GPU 已回退到 CPU：设备错误或设备已丢失（切换渲染设置可重试） = GPU đã chuyển về CPU: thiết bị gặp lỗi hoặc bị mất (đổi thiết lập kết xuất để thử lại)
+
+# tablet.rs
+WTInfoW 返回无效笔压范围 {min}..{max} = WTInfoW trả về phạm vi lực nhấn không hợp lệ {min}..{max}
+数位板：Windows Ink（WinTab 回退：{reason}） = Bảng vẽ: Windows Ink (thay cho WinTab: {reason})
+数位板：WinTab Ver.1（独立输入窗口） = Bảng vẽ: WinTab Ver.1 (cửa sổ nhập riêng)
+数位板：WinTab（主窗口） = Bảng vẽ: WinTab (cửa sổ chính)
+数位板：Windows Ink = Bảng vẽ: Windows Ink
+此平台不支持 WinTab = Nền tảng này không hỗ trợ WinTab
+
+# tablet/legacy.rs
+无法创建 WinTab Ver.1 输入窗口 = Không thể tạo cửa sổ nhập WinTab Ver.1
+无法取得相对模式的光标起点 = Không thể lấy vị trí ban đầu của con trỏ cho chế độ tương đối
+无法取得虚拟桌面坐标范围 = Không thể lấy phạm vi tọa độ của màn hình ảo
+WinTab Ver.1 无法发送系统指针事件 = WinTab Ver.1 không thể gửi sự kiện con trỏ hệ thống
+
+# tablet/wintab.rs
+WTGetW 返回空坐标范围 = WTGetW trả về phạm vi tọa độ trống
+无法加载 wintab32.dll：{error} = Không thể tải wintab32.dll: {error}
+wintab32.dll 缺少 {symbol} = wintab32.dll thiếu {symbol}
+WTInfoW 无法读取数位板上下文 = WTInfoW không đọc được ngữ cảnh bảng vẽ
+WinTab 设备编号无效 = ID thiết bị WinTab không hợp lệ
+WTInfoW 无法读取笔压范围 = WTInfoW không đọc được phạm vi lực nhấn
+WTGetW 无法确认数据包布局 = WTGetW không xác nhận được cấu trúc gói dữ liệu
+无法取得主窗口 HWND：{error} = Không thể lấy HWND của cửa sổ chính: {error}
+主窗口不是 Win32 窗口 = Cửa sổ chính không phải cửa sổ Win32
+WTOpenW 失败：驱动无法打开数位板上下文 = WTOpenW thất bại: trình điều khiển không thể mở ngữ cảnh bảng vẽ
+无法取得主窗口坐标 = Không thể lấy tọa độ cửa sổ chính
+WTPacketsGet 返回无效数据包数量 = WTPacketsGet trả về số gói dữ liệu không hợp lệ
+WTPacketsGet 队列持续溢出 = Hàng đợi WTPacketsGet liên tục bị tràn
+WTEnable 失败 = WTEnable thất bại
+WTOverlap 失败 = WTOverlap thất bại
+
+# ui/config.rs
+{width} × {height} - {dpi}ppi = {width} × {height} - {dpi}ppi
+便签薄1 = Bảng nháp 1
+色板1 = Bảng màu 1
+设置文件无法读取或超过 16 MiB，未覆盖原文件 = Tệp thiết lập không đọc được hoặc vượt quá 16 MiB; tệp gốc không bị ghi đè
+设置集合超过数量限制，未覆盖原文件 = Số mục thiết lập vượt quá giới hạn; tệp gốc không bị ghi đè
+设置超过 16 MiB，未覆盖原文件 = Thiết lập vượt quá 16 MiB; tệp gốc không bị ghi đè
+
+# xform/worker.rs
+变换范围过大，无法预览（确定时也将被拒绝），请选择较小的区域 = Vùng biến đổi quá lớn, không thể xem trước (cũng không thể áp dụng), hãy chọn vùng nhỏ hơn
+
+# == 工具格子的短名（格子最多 8 个半角字符；别处仍用全称） ==
+格子|喷枪 = Cọ phun
+格子|水彩笔 = M.nước
+格子|选区笔 = B.chọn
+格子|选区擦 = T.chọn
+格子|渐变 = Ch.sắc
+格子|特效笔 = H.ứng
+格子|二值笔 = Bút NP
+格子|二值橡皮擦 = Tẩy NP
+格子|二值描线笔 = Bút NP
+格子|二值修正液 = Xóa NP
+格子|修改线 = Sửa
+格子|改颜色 = Màu
+格子|二值曲线 = Cong NP
+格子|二值折线 = Gấp NP
+格子|创建路径 = Tạo
+格子|编辑路径 = Sửa
+格子|像素画 = Pixel
+格子|铅笔 = B.chì
+格子|模糊 = Mờ
+格子|马克笔 = Bút dạ
+格子|油漆桶 = Đổ màu
+格子|散布 = Rải
+标签页|基本 = Cơ bản
+标签页|二值 = Nhị phân
+标签页|画具风 = Họa cụ
+
+# == sumi-core / sumi-format 的问题和说明（i18n/notice.rs） ==
+内存不足。请缩小处理区域。 = Không đủ bộ nhớ. Hãy thu nhỏ vùng xử lý.
+内存不足。重采样后的图层或蒙版过大。 = Không đủ bộ nhớ. Lớp hoặc mặt nạ sau khi lấy mẫu lại quá lớn.
+内存不足。预览超过 16777216 像素。 = Không đủ bộ nhớ. Bản xem trước vượt quá 16777216 pixel.
+内存不足。位图解码需要完整像素缓冲。 = Không đủ bộ nhớ. Giải mã ảnh bitmap cần bộ đệm pixel đầy đủ.
+内存不足。图层实际展开的瓦片超过了解码像素上限。 = Không đủ bộ nhớ. Các ô ảnh khi bung ra của lớp vượt quá giới hạn pixel giải mã.
+内存不足。合成预览超过了解码像素上限。 = Không đủ bộ nhớ. Bản xem trước ảnh gộp vượt quá giới hạn pixel giải mã.
+画布宽度超出上限（{max} 像素）。 = Chiều rộng khung vẽ vượt quá giới hạn ({max} pixel).
+画布高度超出上限（{max} 像素）。 = Chiều cao khung vẽ vượt quá giới hạn ({max} pixel).
+画布宽度和高度必须大于零。 = Chiều rộng và chiều cao khung vẽ phải lớn hơn 0.
+图层数量将超出上限（{max} 个）。 = Số lớp sẽ vượt quá giới hạn ({max} lớp).
+每边调整量须在 ±{max} 像素内。 = Mỗi cạnh chỉ được thay đổi trong khoảng ±{max} pixel.
+{format} 格式的宽度及高度必须大于零。 = Chiều rộng và chiều cao của ảnh {format} phải lớn hơn 0.
+{format} 格式的宽度及高度的上限是 {max} 像素。 = Chiều rộng và chiều cao của ảnh {format} tối đa là {max} pixel.
+BMP 文件大小超过了 32 位长度字段的上限。 = Kích thước tệp BMP vượt quá giới hạn của trường độ dài 32 bit.
+图层记录总量超过 256 MiB。 = Tổng bản ghi lớp vượt quá 256 MiB.
+“{layer}”有画布外的像素，已保留 = "{layer}" có pixel nằm ngoài khung vẽ, đã được giữ lại
+“{layer}”的{what}未导出 = "{layer}": {what} không được xuất
+“{layer}”按像素导出，重新打开后无法再编辑路径或文字 = "{layer}" được xuất dưới dạng pixel, sau khi mở lại không thể sửa đường dẫn hay chữ nữa
+“{layer}”为尺子或 sumi 无法绘制的图层，未导出 = "{layer}" là thước hoặc lớp mà sumi không vẽ được, không được xuất
+跳过 SAI Ver.1 虚拟文件 {path} = Đã bỏ qua tệp ảo SAI Ver.1 {path}
+无效的 SAI Ver.1 工程：{detail} = Tệp SAI Ver.1 không hợp lệ: {detail}
+
+# == sumi-core / sumi-format 用 Notice::keyed 写的句子（英文和代码里的一致，测试会核对） ==
+跳过文件系统链接 = Đã bỏ qua liên kết hệ thống tệp
+工具设置不是普通文件 = Thiết lập công cụ không phải tệp thông thường
+请先设置素材文件夹。 = Hãy đặt thư mục tài nguyên trước.
+找不到可用的素材文件夹。 = Không tìm thấy thư mục tài nguyên dùng được.
+素材“{name}”已存在 = Tài nguyên "{name}" đã tồn tại
+素材分组文件过大。 = Tệp nhóm tài nguyên quá lớn.
+素材分组文件损坏：{path} = Tệp nhóm tài nguyên bị hỏng: {path}
+请输入 1 至 31 个 UTF-16 字符的组名。 = Hãy nhập tên nhóm từ 1 đến 31 ký tự UTF-16.
+素材分组已满。 = Số nhóm tài nguyên đã đầy.
+无法修改素材分组：{error} = Không thể sửa nhóm tài nguyên: {error}
+素材分组文件已满。 = Tệp nhóm tài nguyên đã đầy.
+分组保存失败（{error}），无法恢复 {path}：{undo} = Lưu nhóm thất bại ({error}), không thể khôi phục {path}: {undo}
+同名素材分组已存在。 = Nhóm tài nguyên cùng tên đã tồn tại.
+找不到目标素材分组。 = Không tìm thấy nhóm tài nguyên đích.
+鬃毛素材的尺寸必须为 63 × 63 像素 = Tài nguyên lông cọ phải có kích thước 63 × 63 pixel
+素材每边必须在 1 至 1024 像素之间，当前为 {width} × {height} = Mỗi cạnh của tài nguyên phải từ 1 đến 1024 pixel, hiện tại là {width} × {height}
+鬃毛素材需要 1 至 63 个完全不透明的黑色毛点，当前为 {hairs} 个 = Tài nguyên lông cọ cần 1 đến 63 chấm lông màu đen hoàn toàn mờ đục, hiện có {hairs}
+散布图案只支持 8 位覆盖率位图，不能使用 ARGB 图像 = Hình rải chỉ hỗ trợ ảnh bitmap độ phủ 8 bit, không dùng được ảnh ARGB
+鬃毛定义使用不透明的黑色毛点 = Lông cọ được xác định bằng các chấm lông màu đen mờ đục
+请选择带有绘画内容的图层 = Hãy chọn lớp có hình vẽ
+图层没有绘画内容 = Lớp không có hình vẽ
+素材超出画布范围 = Tài nguyên nằm ngoài khung vẽ
+取样范围内没有绘画内容 = Không có hình vẽ trong vùng lấy mẫu
+保留的图层像素矩形无效，未保存 = Khung pixel của lớp được giữ lại không hợp lệ, chưa lưu
+图层“{layer}”的像素块与矩形不一致，未保存：{error} = Lớp "{layer}": các khối pixel không khớp với khung, chưa lưu: {error}
+图层“{layer}”的蒙版过大，超出 sumi 可重新打开的上限，未保存 = Lớp "{layer}": mặt nạ quá lớn, vượt giới hạn để sumi mở lại, chưa lưu
+图层“{layer}”的像素数据过大，超出 sumi 可重新打开的上限，未保存 = Lớp "{layer}": dữ liệu pixel quá lớn, vượt giới hạn để sumi mở lại, chưa lưu
+文件目录项超出 sumi 可重新打开的上限，未保存 = Số mục thư mục trong tệp vượt giới hạn để sumi mở lại, chưa lưu
+图层 {id} 的记录超过 1 MiB，未保存 = Bản ghi của lớp {id} vượt quá 1 MiB, chưa lưu
+图层记录总量超过 256 MiB，未保存 = Tổng bản ghi lớp vượt quá 256 MiB, chưa lưu
+图层数量超过 {max} 层，未保存 = Có hơn {max} lớp, chưa lưu
+
+# Default asset names (built-in assets)
+素材名|图画纸 = Giấy vẽ
+素材名|画布 = Vải vẽ
+素材名|水彩1 = Màu nước 1
+素材名|水彩2 = Màu nước 2
+素材名|渗化 = Loang
+素材名|渗化和杂色 = Loang và nhiễu
+素材名|圆笔 = Cọ tròn
+素材名|平笔 = Cọ dẹt
+素材名|平面 = Mặt phẳng
+素材名|水彩洇染 = Vết loang màu nước
+素材名|星 = Ngôi sao
+素材名|sumi 石墨 = sumi than chì
+素材名|sumi 棉纸 = sumi giấy cotton
+素材名|sumi 砂纸 = sumi giấy nhám
+素材名|sumi 湿边 = sumi viền ướt
+素材名|sumi 榛形 = sumi cọ lưỡi mèo
+素材名|sumi 斜头 = sumi cọ đầu vát
+
+# About window
+关于 sumi(&B) ... = Giới thiệu sumi(&B) ...
+关于 sumi = Giới thiệu sumi
+可读写 PaintTool SAI 2 文件的绘画软件。 = Phần mềm vẽ có thể đọc và ghi tệp PaintTool SAI 2.
+sumi 是独立开发的开源软件，并非 SYSTEMAX 的产品，与 PaintTool SAI 官方无关。 = sumi là phần mềm mã nguồn mở được phát triển độc lập, không phải sản phẩm của SYSTEMAX và không có liên hệ chính thức với PaintTool SAI.
+以 MIT 许可证发布。以下为 sumi 及其所用第三方代码的许可证。 = Phát hành theo giấy phép MIT. Dưới đây là giấy phép của sumi và của mã bên thứ ba được sử dụng.
+Rust 库（{count} 个） = Thư viện Rust ({count})
+sumi 的许可证 = Giấy phép của sumi
+移植的代码 = Mã được chuyển thể
+
+# Crash log
+sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path}，报告问题时可附上该文件。 = Lần trước sumi đã thoát bất ngờ. Nhật ký lỗi (không chứa thông tin cá nhân) đã được lưu tại {path}, có thể đính kèm tệp này khi báo lỗi.
+{files} 中有无法读取的设置，已使用默认值。原文件会保留，覆盖前将另存为同名的 .broken 文件。 = Một số thiết lập trong {files} không đọc được nên đã dùng giá trị mặc định. Tệp gốc được giữ lại; trước khi ghi đè, tệp sẽ được sao lưu thành tệp cùng tên có thêm đuôi .broken.
+
+# Importing the same SAI tools again
+{path} 中的 SAI 工具已导入，未重复添加 = Công cụ SAI trong {path} đã được nhập trước đó, không thêm lại
+
+# Saving a new name another program took meanwhile
+⚠ 保存期间 {path} 已被其他程序创建，未将其覆盖。请重新保存。 = ⚠ Trong lúc lưu, {path} đã được một chương trình khác tạo ra nên không bị ghi đè. Hãy lưu lại.
+画布背景 = Nền khung vẽ
+椭圆选区 = Vùng chọn hình elip
+新建形状图层 = Lớp hình mới
+绘制图形 = Vẽ hình
+没有可撤销的步骤 = Không có bước nào để hoàn tác
+没有可重做的步骤 = Không có bước nào để làm lại

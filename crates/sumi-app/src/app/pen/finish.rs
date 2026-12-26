@@ -206,15 +206,32 @@ impl App {
             self.pen.gestures.clicks = None;
             return;
         }
-        if back && let Some((_, pts, _)) = &mut self.pen.gestures.clicks {
+        if back {
+            self.undo_pen_click();
+        }
+        if enter || double_click {
+            self.finish_clicks();
+        }
+    }
+
+    /// A 曲线 or 折线 on the active layer waits for its next click.
+    pub(in crate::app) fn pen_clicks_pending(&self) -> bool {
+        (self.pen.gestures.clicks.as_ref())
+            .is_some_and(|(layer, _, _)| *layer == self.doc.active_layer)
+    }
+
+    /// Take back the last click of a 曲线 or 折线; false when there is none.
+    pub(in crate::app) fn undo_pen_click(&mut self) -> bool {
+        if !self.pen_clicks_pending() {
+            return false;
+        }
+        if let Some((_, pts, _)) = &mut self.pen.gestures.clicks {
             pts.pop();
             if pts.is_empty() {
                 self.pen.gestures.clicks = None;
             }
         }
-        if enter || double_click {
-            self.finish_clicks();
-        }
+        true
     }
 
     fn finish_clicks(&mut self) {

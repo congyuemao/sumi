@@ -1265,6 +1265,14 @@ fn gradient_preview_lifecycle(s: &mut Vec<Step>) {
     use crate::ui::config::Rendering;
     const ORIGIN: Pos2 = pos2(0., 0.);
     const END: Pos2 = pos2(256., 0.);
+    /// Selects the left tile only.
+    const LEFT: Command = Command::SelectRect {
+        x0: 0.,
+        y0: 0.,
+        x1: 256.,
+        y1: 8.,
+        combine: sumi_core::selection::Combine::Replace,
+    };
     fn alpha(tiles: &crate::canvas::TileTextures, x: i32) -> Option<u8> {
         tiles.pixels.get(&(x, 0))?.get(3).copied()
     }
@@ -1294,13 +1302,7 @@ fn gradient_preview_lifecycle(s: &mut Vec<Step>) {
                 && app.doc.editor.undo_label().is_none(),
             "",
         );
-        app.apply(Command::SelectRect {
-            x0: 0.,
-            y0: 0.,
-            x1: 256.,
-            y1: 8.,
-            combine: sumi_core::selection::Combine::Replace,
-        });
+        app.apply(LEFT);
         app.begin_gradient(ORIGIN);
         app.drag_gradient(END);
         app.release_gradient();
@@ -1325,14 +1327,16 @@ fn gradient_preview_lifecycle(s: &mut Vec<Step>) {
             alpha(app.canvas_tiles(), 0) == Some(255),
             "",
         );
-        app.undo();
+        // The selection changes under the waiting gradient. (Undo cannot do
+        // this: it takes the gradient away first, checked at the end.)
+        app.apply(Command::Deselect);
     }));
     // The preview is computed after this frame's canvas was brought up to
     // date, so the new extent shows in the frame after it.
     s.push(Step::Wait);
     s.push(Step::Do(|app| {
         check(
-            "selection undo extends pending gradient",
+            "deselecting extends pending gradient",
             alpha(app.canvas_tiles(), 1) == Some(255),
             format!(
                 "alpha {:?} / {:?}, pending {}, selected {}, undo {:?}, status {}",
@@ -1344,20 +1348,36 @@ fn gradient_preview_lifecycle(s: &mut Vec<Step>) {
                 app.status,
             ),
         );
-        app.redo();
+        app.apply(LEFT);
     }));
+    s.push(Step::Wait);
     s.push(Step::Do(|app| {
         check(
-            "selection redo removes old gradient extent",
+            "selecting again removes old gradient extent",
             alpha(app.canvas_tiles(), 0) == Some(255) && alpha(app.canvas_tiles(), 1) == Some(0),
             "",
         );
         app.finish_gradient(true);
         let layer = &app.doc.editor.document().layers[0];
         check(
-            "confirmed gradient matches restored selection",
+            "confirmed gradient matches the selection",
             layer.pixel(0, 0)[3] == 1. && layer.pixel(256, 0)[3] == 0.,
             "",
+        );
+        // Undo while a gradient waits takes only the gradient away.
+        let steps = app.doc.editor.state_id();
+        app.begin_gradient(END);
+        app.drag_gradient(ORIGIN);
+        app.release_gradient();
+        let waiting = app.doc.grad.is_some();
+        app.undo();
+        check(
+            "undo drops a pending gradient and keeps the steps before it",
+            waiting
+                && app.doc.grad.is_none()
+                && app.doc.editor.state_id() == steps
+                && app.doc.editor.document().selection_bounds().is_some(),
+            format!("waiting {waiting}, undo {:?}", app.doc.editor.undo_label()),
         );
     }));
     s.push(Step::Context(|app, ctx| {

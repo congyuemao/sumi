@@ -1001,7 +1001,6 @@ JPEG 保存 = JPEG speichern
 已复制 {width}×{height} = Kopiert: {width}×{height}
 已复制到 sumi 内部（系统剪贴板不可用：{error}） = In sumi kopiert (Systemzwischenablage nicht verfügbar: {error})
 ⚠ 剪贴板中没有图像 = ⚠ Die Zwischenablage enthält kein Bild.
-⚠ 读取 PNG 失败：{error} = ⚠ PNG konnte nicht gelesen werden: {error}
 已从剪贴板新建画布 = Leinwand aus Zwischenablage erstellt
 确认重新打开画布 = Leinwand erneut öffnen
 {path}\n该文件已打开。是否放弃当前修改并重新打开？ = {path}\nDiese Datei ist bereits geöffnet. Änderungen verwerfen und Datei erneut öffnen?
@@ -1825,3 +1824,5 @@ sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path
 椭圆选区 = Elliptische Auswahl
 新建形状图层 = Neue Formebene
 绘制图形 = Form zeichnen
+没有可撤销的步骤 = Nichts zum Rückgängigmachen
+没有可重做的步骤 = Nichts zum Wiederholen

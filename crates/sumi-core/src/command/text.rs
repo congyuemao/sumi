@@ -7,6 +7,16 @@ use crate::{
     text::{self, TextLayer, TextRun},
 };
 
+/// Windows (`\r\n`) and old Mac (`\r`) line breaks as `\n`. The layout takes
+/// every control character for a line break, so a pair would make two.
+pub(super) fn line_breaks(text: String) -> String {
+    if text.contains('\r') {
+        text.replace("\r\n", "\n").replace('\r', "\n")
+    } else {
+        text
+    }
+}
+
 fn validate(t: &TextLayer) -> Result<()> {
     // The file reader gives up on longer text, so a layer over the limit would
     // be saved and not come back. Every way to set text passes here.
@@ -18,6 +28,13 @@ fn validate(t: &TextLayer) -> Result<()> {
             text::MAX_CHARS,
             text::MAX_RUNS,
         )));
+    }
+    if !text::fits(&t.runs) {
+        return Err(Error::Invalid(
+            "too much text at this size: the squared sizes of all characters may add up to \
+             67108864 (for example 6710 characters of size 100), with at most 256 fonts"
+                .into(),
+        ));
     }
     if t.origin.iter().any(|v| !v.is_finite() || v.abs() > 1e7)
         || t.runs
@@ -40,8 +57,10 @@ pub(super) fn add(
 ) -> Result<(Outcome, Revert)> {
     validate(&content)?;
     let name = name.or_else(|| {
+        // the first line that shows something: a layer name is one line
         let plain = content.plain_text();
-        (!plain.is_empty()).then(|| plain.chars().take(16).collect())
+        let line = plain.lines().find(|l| !l.trim().is_empty())?;
+        Some(line.chars().take(16).collect())
     });
     let named = name.is_some();
     let drawn = text::render(&content, (doc.width, doc.height));

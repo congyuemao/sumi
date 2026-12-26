@@ -724,6 +724,7 @@ impl App {
     /// 导出 → .psd / .psb: Photoshop layers (8 bits per channel). Things
     /// PSD cannot hold are listed in the status line.
     pub fn export_psd(&mut self, big: bool) {
+        self.finish_document_edits();
         let ext = if big { "psb" } else { "psd" };
         let doc = self.doc.editor.document();
         if !big && doc.width.max(doc.height) > sumi_format::PSD_MAX_SIDE {
@@ -746,6 +747,9 @@ impl App {
         } else {
             path
         };
+        if !self.export_name_fits(&path, &[ext]) {
+            return;
+        }
         self.remember_folder(&path, true);
         self.status = match sumi_format::save_psd(self.doc.editor.document(), &path, big) {
             Ok(notes) => {
@@ -771,6 +775,7 @@ impl App {
 
     /// 导出 → .sai2: write a copy without changing the open file.
     pub fn export_sai2(&mut self) {
+        self.finish_document_edits();
         let Some(path) = self
             .file_dialog(true)
             .add_filter("SAI 2", &["sai2"])
@@ -784,6 +789,9 @@ impl App {
         } else {
             path
         };
+        if !self.export_name_fits(&path, &["sai2"]) {
+            return;
+        }
         self.remember_folder(&path, true);
         self.status = match sumi_format::save(self.doc.editor.document(), &path) {
             Ok(()) => {

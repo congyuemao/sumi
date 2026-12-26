@@ -395,6 +395,8 @@ fn live_range(siblings: &[Layer], j: usize) -> (usize, usize) {
 
 /// The groups (a layer with the clipping layers right above it) of
 /// `layers` from `from` on, as `(base, end)`, as `render_layers` takes them.
+/// A pass-through folder is always a group of its own
+/// ([`Layer::takes_clips`]), and so is every clipping layer right above it.
 pub(super) fn groups(layers: &[Layer], from: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
     let mut i = from;
     std::iter::from_fn(move || {
@@ -403,7 +405,7 @@ pub(super) fn groups(layers: &[Layer], from: usize) -> impl Iterator<Item = (usi
         }
         let base = i;
         let mut end = i + 1;
-        if !layers[base].props.clipping {
+        if layers[base].takes_clips() {
             while end < layers.len() && layers[end].props.clipping {
                 end += 1;
             }
@@ -425,11 +427,11 @@ fn threshold(mode: BlendMode) -> bool {
 
 /// Only a pass-through folder exposes its incoming backdrop to its children.
 fn reads_threshold(layers: &[Layer]) -> bool {
-    groups(layers, 0).any(|(b, e)| {
+    groups(layers, 0).any(|(b, _)| {
         let base = &layers[b];
         base.props.visible
             && base.props.opacity > 0.0
-            && if base.is_folder() && base.props.pass_through && e == b + 1 {
+            && if base.is_folder() && base.props.pass_through {
                 reads_threshold(base.children())
             } else {
                 threshold(base.props.blend)
@@ -449,15 +451,15 @@ fn linear_mode(mode: BlendMode) -> bool {
     )
 }
 
-/// The group `layers[base..end]` changes any backdrop linearly.
-fn linear_group(layers: &[Layer], base: usize, end: usize) -> bool {
+/// The group with the base `layers[base]` changes any backdrop linearly.
+fn linear_group(layers: &[Layer], base: usize) -> bool {
     let l = &layers[base];
     if !l.props.visible || l.props.opacity <= 0.0 {
         return true;
     }
-    if l.is_folder() && l.props.pass_through && end == base + 1 {
+    if l.is_folder() && l.props.pass_through {
         let children = l.children();
-        return groups(children, 0).all(|(b, e)| linear_group(children, b, e));
+        return groups(children, 0).all(|(b, _)| linear_group(children, b));
     }
     linear_mode(l.props.blend)
 }
@@ -466,7 +468,7 @@ fn linear_group(layers: &[Layer], base: usize, end: usize) -> bool {
 /// starts: after the last group that is not linear.
 fn kept_from(siblings: &[Layer], e: usize) -> usize {
     groups(siblings, e)
-        .filter(|&(b, end)| !linear_group(siblings, b, end))
+        .filter(|&(b, _)| !linear_group(siblings, b))
         .last()
         .map_or(e, |(_, end)| end)
 }
@@ -514,14 +516,16 @@ fn map_layers(layers: &[Layer], key: TileKey, map: &mut [Affine], cx: &Rcx<'_>) 
         if !base.props.visible || base.props.opacity <= 0.0 {
             continue;
         }
-        if base.is_folder() && base.props.pass_through && clips.is_empty() {
+        if base.is_folder() && base.props.pass_through {
             if !touches(base, key, cx) {
                 continue;
             }
             let mut inner = map.to_vec();
             map_layers(base.children(), key, &mut inner, cx);
-            let k = base.props.opacity.clamp(0.0, 1.0);
-            for (d, s) in map.iter_mut().zip(&inner) {
+            let opacity = base.props.opacity.clamp(0.0, 1.0);
+            let mask = super::mask_tile(base, key, cx).map(|m| &m[cx.span.clone()]);
+            for (i, (d, s)) in map.iter_mut().zip(&inner).enumerate() {
+                let k = super::pass_through_share(opacity, mask, i);
                 for c in 0..10 {
                     d[c] += (s[c] - d[c]) * k;
                 }

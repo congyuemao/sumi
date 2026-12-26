@@ -125,7 +125,8 @@ pub struct PaperTexture {
     pub strength: u16,
     /// 10..=500 %
     pub scale: u16,
-    /// A flag SAI stores with it (0 or 1; meaning not confirmed, only kept).
+    /// 应用到钢笔线 (0 or 1): a pen layer's lines also take the paper while
+    /// they are drawn. The paper on the finished layer shows either way.
     #[serde(default)]
     pub flag: u16,
 }
@@ -513,6 +514,17 @@ impl Layer {
     /// The children of a folder (empty for a raster layer).
     pub fn children(&self) -> &[Layer] {
         self.children.as_deref().unwrap_or(&[])
+    }
+
+    /// The clipping layers right above this one are clipped to it. Not when
+    /// it is a clipping layer itself, and not when it is a pass-through
+    /// folder: that has no picture of its own to clip to, so clipping layers
+    /// above it are drawn like ordinary layers.
+    ///
+    /// Every place that looks for the base of a clipping group asks this, so
+    /// that drawing, damage and the window agree.
+    pub fn takes_clips(&self) -> bool {
+        !self.props.clipping && !(self.is_folder() && self.props.pass_through)
     }
 
     /// The mask, if the layer has one and it is enabled.

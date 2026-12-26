@@ -233,16 +233,54 @@ pub fn warp_pixels(src: &Tiles, sel: &Mask, g: &GridWarp, mode: Mode) -> Moved {
     } else {
         sel.bounds()
     };
-    if bounds.is_none() {
+    let Some(bounds) = bounds else {
         return unchanged();
-    }
+    };
     let Some(inv) = GridInverse::new(g, 1, None) else {
         return unchanged();
     };
     let a = |x: f64, y: f64| inv.first(x, y);
     let b = |x: f64, y: f64| inv.second(x, y);
     let layers: Vec<&BackMap<'_>> = if g.blend { vec![&a, &b] } else { vec![&a] };
-    warp_core(src, sel, source_rect(g), inv.dest, mode, &layers)
+    let rect = source_rect(g);
+    if whole && let Some(part) = part_inside(bounds, rect) {
+        if part.tiles.is_empty() {
+            return unchanged();
+        }
+        let moved = warp_core(src, &part, rect, inv.dest, mode, &layers);
+        return Moved {
+            mask: sel.clone(),
+            ..moved
+        };
+    }
+    warp_core(src, sel, rect, inv.dest, mode, &layers)
+}
+
+/// The part of a layer with content in `content` that a warp of `rect`
+/// moves, as a selection; `None` when that is everything (nothing sticks
+/// out). What lies outside the grid stays where it is: a layer's mask
+/// usually reaches further than its paint, which is where the grid comes
+/// from. The commit and the drag preview share this rule.
+pub(crate) fn part_inside(
+    content: (i32, i32, i32, i32),
+    rect: (i32, i32, i32, i32),
+) -> Option<Mask> {
+    let inside = (
+        rect.0.max(content.0),
+        rect.1.max(content.1),
+        rect.2.min(content.2),
+        rect.3.min(content.3),
+    );
+    if inside == content {
+        return None;
+    }
+    let mut part = Mask::new();
+    if inside.0 < inside.2 && inside.1 < inside.3 {
+        let w = (inside.2 - inside.0) as usize;
+        let h = (inside.3 - inside.1) as usize;
+        part.write_rect(inside.0, inside.1, w, h, &vec![1.0; w * h]);
+    }
+    Some(part)
 }
 
 /// The grid's source rectangle in whole pixels (what the warp reads).
@@ -558,6 +596,32 @@ mod tests {
             pixel(&out.tiles, 45, 30),
             crate::tile::round_trip([0.2, 0.3, 0.4, 1.0])
         );
+    }
+
+    /// Without a selection, paint (or a mask) outside the grid is kept.
+    #[test]
+    fn what_is_outside_the_grid_stays() {
+        let mut src = Tiles::new();
+        for (x, y) in [(5, 5), (30, 30), (300, 40)] {
+            src.entry(crate::tile::tile_key(x, y))
+                .or_insert_with(Tile::transparent)
+                .set(
+                    x as usize % crate::TILE,
+                    y as usize % crate::TILE,
+                    [0.0, 0.0, 0.0, 1.0],
+                );
+        }
+        let mut g = GridWarp::new([20.0, 20.0, 40.0, 40.0], 1, 1, GridKind::Mesh);
+        for p in &mut g.points {
+            p[0] += 10.0;
+        }
+        let out = warp_pixels(&src, &Mask::new(), &g, Mode::Nearest);
+        assert!(out.mask.tiles.is_empty(), "no selection appears");
+        let alpha = |x, y| pixel(&out.tiles, x, y)[3];
+        assert_eq!(alpha(5, 5), 1.0);
+        assert_eq!(alpha(300, 40), 1.0);
+        assert_eq!(alpha(30, 30), 0.0, "the part in the grid moved");
+        assert_eq!(alpha(40, 30), 1.0);
     }
 
     #[test]

@@ -408,9 +408,9 @@ impl Editor {
                 self.dirty.add_tiles(tiles.iter().map(|(k, _)| *k));
             }
             Revert::Selection { .. } => self.selection_dirty = true,
-            // Rasterizing: the pixels are the same, but paper, water fringe and
-            // binary color work differently on a raster layer than on an object
-            // layer, so what they look like can change.
+            // Rasterizing keeps the pixels and the look (paper and effects
+            // apply to every kind of layer). Redrawn all the same, so that a
+            // rule that tells the kinds apart later cannot leave old pixels.
             Revert::Linework { layer, linework }
                 if (self.doc.layer(*layer))
                     .is_ok_and(|l| l.linework.is_some() != linework.is_some()) =>
@@ -444,8 +444,12 @@ impl Editor {
             Revert::Props { layer, props } => match self.doc.layer(*layer) {
                 Ok(l) => {
                     // A clipping change can regroup either side of an empty
-                    // layer. All old and new group members are siblings.
-                    let roots = if l.props.clipping != props.clipping {
+                    // layer, and switching a folder's pass-through binds or
+                    // frees the clipping layers above it (`takes_clips`). All
+                    // old and new group members are siblings.
+                    let roots = if l.props.clipping != props.clipping
+                        || l.props.pass_through != props.pass_through
+                    {
                         self.doc
                             .location(*layer)
                             .and_then(|at| self.doc.siblings(at.parent))

@@ -1000,7 +1000,6 @@ JPEG 保存 = Salvar JPEG
 已复制 {width}×{height} = Área copiada: {width}×{height}
 已复制到 sumi 内部（系统剪贴板不可用：{error}） = Cópia armazenada no sumi (área de transferência do sistema indisponível: {error})
 ⚠ 剪贴板中没有图像 = ⚠ A área de transferência não contém imagem
-⚠ 读取 PNG 失败：{error} = ⚠ Falha ao ler o PNG: {error}
 已从剪贴板新建画布 = Tela criada a partir da área de transferência
 确认重新打开画布 = Confirmar reabertura da tela
 {path}\n该文件已打开。是否放弃当前修改并重新打开？ = {path}\nEste arquivo já está aberto. Descartar as alterações atuais e reabri-lo?
@@ -1824,3 +1823,5 @@ sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path
 椭圆选区 = Seleção elíptica
 新建形状图层 = Nova camada de formas
 绘制图形 = Desenhar forma
+没有可撤销的步骤 = Nada para desfazer
+没有可重做的步骤 = Nada para refazer

@@ -130,10 +130,10 @@ pub(super) fn shape_tools(s: &mut Vec<Step>) {
         );
         app.undo();
         check("Undo removes the ellipse", count(app) == 1, count(app));
-        app.undo();
+        // The first figure and the layer made for it are one step.
         app.undo();
         check(
-            "Undo removes the auto-created shape layer",
+            "Undo removes the first figure with its auto-created layer",
             layer_named(app.doc.editor.document(), "shape-test-raster")
                 .is_some_and(|l| l.id == app.doc.active_layer),
             "",

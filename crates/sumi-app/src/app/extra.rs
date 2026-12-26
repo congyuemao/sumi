@@ -36,6 +36,16 @@ pub struct Clip {
     pub rgba: Vec<u8>,
 }
 
+impl Clip {
+    /// Whether all of it is inside a canvas of this size.
+    fn fits(&self, width: u32, height: u32) -> bool {
+        let inside = |at: i32, size: u32, canvas: u32| {
+            at >= 0 && i64::from(at) + i64::from(size) <= i64::from(canvas)
+        };
+        inside(self.x, self.width, width) && inside(self.y, self.height, height)
+    }
+}
+
 impl App {
     // ---- colors ----
 
@@ -159,7 +169,7 @@ impl App {
                 && let Ok(sibs) = doc.siblings(loc.parent)
             {
                 let layer = &sibs[loc.index];
-                let has_clips = !layer.props.clipping
+                let has_clips = layer.takes_clips()
                     && sibs.get(loc.index + 1).is_some_and(|l| l.props.clipping);
                 if has_clips {
                     if keep_upper {
@@ -183,6 +193,17 @@ impl App {
             }
         }
         let below = self.layer_below(id);
+        // Merging shows the paint of both layers, so a hidden one would
+        // suddenly appear in the picture.
+        let folder = (self.doc.editor.document().layer(id)).is_ok_and(|l| l.is_folder());
+        if !keep_upper
+            && !folder
+            && let Some(b) = below
+            && !(self.doc.layer_shown(id) && self.doc.layer_shown(b))
+        {
+            self.status = tr("⚠ 图层或其父文件夹已隐藏").into();
+            return;
+        }
         if self
             .apply(Command::MergeDown {
                 layer: id,
@@ -216,25 +237,9 @@ impl App {
 
     /// Alt+[ / Alt+]: make the layer above / below in the panel current.
     pub fn step_active(&mut self, up: bool) {
-        let ids: Vec<LayerId> = self
-            .doc
-            .editor
-            .document()
-            .layer_infos()
-            .iter()
-            .map(|i| i.id)
-            .collect();
-        let Some(i) = ids.iter().position(|&id| id == self.doc.active_layer) else {
-            return;
-        };
-        // layer_infos lists a folder before its children, siblings bottom
-        // to top; the panel shows that list reversed
-        let next = if up {
-            i.checked_add(1)
-        } else {
-            i.checked_sub(1)
-        };
-        if let Some(&id) = next.and_then(|n| ids.get(n)) {
+        let infos = self.doc.editor.document().layer_infos();
+        let next = crate::layers::step(&infos, &self.doc.collapsed, self.doc.active_layer, up);
+        if let Some(id) = next {
             self.set_active(id, false);
         }
     }
@@ -318,6 +323,7 @@ impl App {
     }
 
     pub fn copy(&mut self) -> bool {
+        self.finish_document_edits();
         let Some(clip) = self.copy_region() else {
             self.status = tr("⚠ 没有可复制的内容（文件夹和空图层不能复制）").into();
             return false;
@@ -371,7 +377,7 @@ impl App {
                     && img.height == own.height as usize
                     && img.bytes.as_ref() == own.rgba.as_slice() =>
             {
-                Some(Clip { ..clone_clip(own) })
+                Some(self.place_clip(clone_clip(own)))
             }
             // Another program's clipboard image: refuse sizes the decoders
             // also refuse, and a byte count that does not match its size.
@@ -390,19 +396,40 @@ impl App {
             }
             (Some(img), _) => {
                 let (w, h) = (img.width as u32, img.height as u32);
-                let mid = self
-                    .view
-                    .to_canvas(self.canvas_area, self.canvas_area.center());
-                Some(Clip {
-                    x: (mid.x - w as f32 / 2.0).round() as i32,
-                    y: (mid.y - h as f32 / 2.0).round() as i32,
+                Some(self.centre_clip(Clip {
+                    x: 0,
+                    y: 0,
                     width: w,
                     height: h,
                     rgba: img.bytes.into_owned(),
-                })
+                }))
             }
-            (None, Some(own)) => Some(clone_clip(own)),
+            (None, Some(own)) => Some(self.place_clip(clone_clip(own))),
             (None, None) => None,
+        }
+    }
+
+    /// sumi's own copy goes where it came from. In a canvas that does not
+    /// reach that far (another document, or one cropped since) the pixels
+    /// outside would be lost, up to an empty layer, so it goes to the middle
+    /// of the view there.
+    fn place_clip(&self, clip: Clip) -> Clip {
+        let doc = self.doc.editor.document();
+        if clip.fits(doc.width, doc.height) {
+            clip
+        } else {
+            self.centre_clip(clip)
+        }
+    }
+
+    fn centre_clip(&self, clip: Clip) -> Clip {
+        let mid = self
+            .view
+            .to_canvas(self.canvas_area, self.canvas_area.center());
+        Clip {
+            x: (mid.x - clip.width as f32 / 2.0).round() as i32,
+            y: (mid.y - clip.height as f32 / 2.0).round() as i32,
+            ..clip
         }
     }
 
@@ -414,14 +441,18 @@ impl App {
             self.status = tr("⚠ 剪贴板中没有图像").into();
             return;
         };
-        if !keep_selection {
-            self.deselect();
+        // Removing the selection and pasting are one undo step.
+        let key = (!keep_selection && self.has_selection())
+            .then(|| 0x5053_0000_0000_0000 ^ self.doc.editor.state_id());
+        if let Some(key) = key {
+            self.apply_merging(Command::Deselect, key);
         }
-        self.paste_clip(clip, Some(tr(PASTED_LAYER_NAME).into()));
+        self.paste_clip(clip, Some(tr(PASTED_LAYER_NAME).into()), key);
     }
 
-    fn paste_clip(&mut self, clip: Clip, name: Option<String>) -> bool {
-        if let Some(Outcome::LayerAdded { layer }) = self.apply(Command::PasteImage {
+    /// `merge`: the undo step to join, as for [`App::apply_merging`].
+    fn paste_clip(&mut self, clip: Clip, name: Option<String>, merge: Option<u64>) -> bool {
+        let cmd = Command::PasteImage {
             name,
             above: Some(self.doc.active_layer),
             x: clip.x,
@@ -429,7 +460,8 @@ impl App {
             width: clip.width,
             height: clip.height,
             rgba: clip.rgba,
-        }) {
+        };
+        if let Some(Outcome::LayerAdded { layer }) = self.apply_with(cmd, merge, None) {
             self.set_active(layer, false);
             true
         } else {
@@ -440,8 +472,8 @@ impl App {
     /// A PNG or JPEG dropped on the window: on a new layer at the top-left.
     pub fn paste_png_file(&mut self, path: &std::path::Path) {
         let decoded = std::fs::read(path)
-            .map_err(|e| e.to_string())
-            .and_then(|b| sumi_core::io::decode_image(&b).map_err(|e| e.to_string()));
+            .map_err(sumi_core::Error::from)
+            .and_then(|b| sumi_core::io::decode_image(&b));
         match decoded {
             Ok((width, height, rgba)) => {
                 let name = path.file_stem().map(|s| s.to_string_lossy().into_owned());
@@ -454,11 +486,17 @@ impl App {
                         rgba,
                     },
                     name,
+                    None,
                 ) {
                     self.ui_cfg.add_recent(path);
                 }
             }
-            Err(e) => self.status = trf("⚠ 读取 PNG 失败：{error}", &[("error", &e)]),
+            Err(e) => {
+                self.status = trf(
+                    "⚠ 打开失败：{error}",
+                    &[("error", &crate::i18n::error_text(&e))],
+                )
+            }
         }
     }
 
@@ -472,12 +510,15 @@ impl App {
             Ok(doc) => {
                 self.replace_document(doc);
                 self.doc.file = None;
-                self.paste_clip(
+                // a failed paste has put its reason in the status line
+                if self.paste_clip(
                     Clip { x: 0, y: 0, ..clip },
                     Some(tr(PASTED_LAYER_NAME).into()),
-                );
-                // the new canvas counts as unsaved
-                self.status = tr("已从剪贴板新建画布").into();
+                    None,
+                ) {
+                    // the new canvas counts as unsaved
+                    self.status = tr("已从剪贴板新建画布").into();
+                }
             }
             Err(e) => self.status = format!("⚠ {}", crate::i18n::error_text(&e)),
         }
@@ -651,5 +692,26 @@ fn clone_clip(c: &Clip) -> Clip {
         width: c.width,
         height: c.height,
         rgba: c.rgba.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_keeps_its_place_only_where_all_of_it_fits() {
+        let clip = Clip {
+            x: 30,
+            y: 20,
+            width: 10,
+            height: 5,
+            rgba: Vec::new(),
+        };
+        assert!(clip.fits(40, 25));
+        assert!(!clip.fits(39, 25));
+        assert!(!clip.fits(40, 24));
+        assert!(!clip.fits(20, 20));
+        assert!(!Clip { x: -1, ..clip }.fits(100, 100));
     }
 }

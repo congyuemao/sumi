@@ -199,6 +199,11 @@ mod tests {
 
     #[test]
     fn a_live_stroke_commits_the_pixels_a_replay_paints() {
+        // another test changing the asset folders in the middle of a stroke
+        // would (rightly) make it be replayed instead of reused
+        let _roots = crate::texture::ROOT_TEST
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let base = painted_doc();
         let id = base.layers[0].id;
         let mut selected = base.clone();

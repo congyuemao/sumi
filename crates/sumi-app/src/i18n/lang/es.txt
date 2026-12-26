@@ -1000,7 +1000,6 @@ JPEG 保存 = Guardar JPEG
 已复制 {width}×{height} = Se ha copiado un área de {width}×{height}
 已复制到 sumi 内部（系统剪贴板不可用：{error}） = Se ha copiado en sumi (portapapeles del sistema no disponible: {error})
 ⚠ 剪贴板中没有图像 = ⚠ El portapapeles no contiene ninguna imagen.
-⚠ 读取 PNG 失败：{error} = ⚠ No se pudo leer el PNG: {error}
 已从剪贴板新建画布 = Se ha creado un lienzo desde el portapapeles.
 确认重新打开画布 = Volver a abrir el lienzo
 {path}\n该文件已打开。是否放弃当前修改并重新打开？ = {path}\nEste archivo ya está abierto. ¿Descartar los cambios y volver a abrirlo?
@@ -1824,3 +1823,5 @@ sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path
 椭圆选区 = Selección elíptica
 新建形状图层 = Nueva capa de formas
 绘制图形 = Dibujar una forma
+没有可撤销的步骤 = No hay nada que deshacer
+没有可重做的步骤 = No hay nada que rehacer

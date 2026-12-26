@@ -73,23 +73,33 @@ impl Reference {
     }
 }
 
-/// A copy of `doc` showing only the layers `ids` (with everything inside
-/// a listed folder, and the folders around them); the paper stays.
+/// A copy of `doc` showing only the layers `ids` and the folders around them;
+/// the paper stays. A listed folder shows what it shows in the painting
+/// (layers hidden in it stay hidden). A listed clipping layer without its
+/// base shows all of its own paint, not nothing.
 pub(crate) fn only_layers(doc: &Document, ids: &[LayerId]) -> Result<Document, String> {
     for &id in ids {
         doc.layer(id).map_err(|e| e.to_string())?;
     }
     let keep: HashSet<LayerId> = ids.iter().copied().collect();
+    /// Returns whether a listed layer is among `layers` or in them.
+    /// `inside`: a folder around them is listed.
     fn show(layers: &mut [Layer], keep: &HashSet<LayerId>, inside: bool) -> bool {
         let mut any = false;
+        let mut base_shown = true;
         for l in layers {
-            let me = inside || keep.contains(&l.id);
-            let shown = match &mut l.children {
-                Some(children) => show(children, keep, me) || me,
-                None => me,
+            let listed = keep.contains(&l.id);
+            let holds = match &mut l.children {
+                Some(children) => show(children, keep, inside || listed),
+                None => false,
             };
-            l.props.visible = shown;
-            any |= shown;
+            l.props.visible = listed || holds || (inside && l.props.visible);
+            if !l.props.clipping {
+                base_shown = l.props.visible;
+            } else if listed && !base_shown {
+                l.props.clipping = false;
+            }
+            any |= listed || holds;
         }
         any
     }
@@ -274,8 +284,14 @@ impl SumiServer {
                     .iter()
                     .zip(refc.as_chunks::<4>().0)
                     .flat_map(|(p, q)| {
+                        // over white: transparent pixels are stored as black
+                        // and would darken the mix
+                        let on_white = |c: &[u8; 4], i: usize| {
+                            let a = f32::from(c[3]) / 255.0;
+                            f32::from(c[i]) * a + 255.0 * (1.0 - a)
+                        };
                         let m = |i: usize| {
-                            (f32::from(p[i]) * (1.0 - k) + f32::from(q[i]) * k).round() as u8
+                            (on_white(p, i) * (1.0 - k) + on_white(q, i) * k).round() as u8
                         };
                         [m(0), m(1), m(2), 255]
                     })
@@ -313,5 +329,42 @@ impl SumiServer {
             ContentBlock::text(info.to_string()),
             ContentBlock::image(data, "image/png"),
         ]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layer(id: LayerId, x: i32) -> Layer {
+        let mut l = Layer::new(id, format!("{id}"));
+        l.set_pixel(x, 0, [0.0, 0.0, 0.0, 1.0]);
+        l
+    }
+
+    /// Which of the first four pixels are painted.
+    fn seen(doc: &Document, ids: &[LayerId]) -> [bool; 4] {
+        let shown = only_layers(doc, ids).unwrap().render_rgba8();
+        std::array::from_fn(|x| shown[x * 4 + 3] != 0)
+    }
+
+    #[test]
+    fn a_folder_shows_what_it_shows_and_a_lone_clip_shows_itself() {
+        let mut doc = Document::new(4, 1, None).unwrap();
+        let mut hidden = layer(12, 1);
+        hidden.props.visible = false;
+        let mut clip = layer(13, 2);
+        clip.props.clipping = true;
+        doc.layers = vec![
+            layer(10, 3),
+            Layer::folder(11, "folder", vec![hidden, layer(14, 0)]),
+            layer(15, 3),
+            clip,
+        ];
+        assert_eq!(seen(&doc, &[11]), [true, false, false, false]);
+        assert_eq!(seen(&doc, &[12]), [false, true, false, false], "asked for");
+        assert_eq!(seen(&doc, &[13]), [false, false, true, false]);
+        // with its base it is clipped as in the painting
+        assert_eq!(seen(&doc, &[13, 15]), [false, false, false, true]);
     }
 }

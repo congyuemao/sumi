@@ -388,7 +388,7 @@ fn encode(program: &TileProgram<'_>, slot: impl Fn(u32) -> u32, words: &mut Vec<
                 mode: m,
                 opacity,
             } => words.extend([8, mask(k), mode(m), opacity.to_bits()]),
-            Op::PopPass { k } => words.extend([9, k.to_bits()]),
+            Op::PopPass { k, mask: m } => words.extend([9, k.to_bits(), mask(m)]),
             Op::Paper { src, strength, fx } => {
                 words.extend([10, slot(src), u32::from(strength), u32::from(fx)])
             }

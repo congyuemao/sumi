@@ -1,0 +1,1830 @@
+# sumi — Bahasa Indonesia. Translated with AI, not yet reviewed by native speakers.
+
+# == 通用 ==
+跟随系统 = Ikuti Sistem
+（无） = (Tidak Ada)
+正常 = Normal
+自动(&A) = Otom&atis
+大(&L) = Besar(&L)
+中(&M) = Sedang(&M)
+小(&S) = Kecil(&S)
+白 = Putih
+黑 = Hitam
+模糊 = Blur
+
+# == 菜单栏（app/menus/） ==
+
+# 文件
+文件(&F) = &File
+新建(&N) ... = Kanvas Baru(&N) ...
+打开(&O) ... = Buka(&O) ...
+从剪贴板创建画布(&B) = &Buat Kanvas dari Papan Klip
+最近使用的文件(&T) = &Terakhir Dibuka
+清除列表(&C) = Hapus Daftar(&C)
+保存(&S) ... = &Simpan ...
+另存为(&A) ... = Simp&an Sebagai ...
+导出(&E) = &Ekspor
+总是使用文件查看器(&V) = Selalu Gunakan Penampil File(&V)
+在文件查看器中打开(&F) ... = Buka di Penampil &File ...
+在文件查看器中保存(&L) ... = Simpan di Penampi&l File ...
+恢复文件(&R) ... = Pulihkan File(&R) ...
+关闭(&C) = Tutup(&C)
+退出(&X) = Keluar(&X)
+新建画布{n} = KanvasBaru{n}
+⚠ 文件不存在：{path} = ⚠ File tidak ditemukan: {path}
+⚠ PSD 最大 {max} 像素，请导出为 .psb = ⚠ PSD maksimal {max} piksel; ekspor sebagai .psb
+已导出 {path} = Diekspor ke {path}
+已导出 {path}（{notes}） = Diekspor ke {path} ({notes})
+⚠ 导出失败：{error} = ⚠ Gagal mengekspor: {error}
+； = "; "
+
+# 编辑
+编辑(&E) = &Edit
+还原(&U) = Batalkan(&U)
+撤销整批 = Batalkan Seluruh Batch
+重做整批 = Ulangi Seluruh Batch
+重做(&R) = Ulangi(&R)
+剪切(&T) = Po&tong
+拷贝(&C) = Salin(&C)
+粘贴(&P) = Tem&pel
+拷贝选区(&S) = Salin Area &Seleksi
+粘贴(不取消选区)(&W) = Tempel tanpa Membatalkan Seleksi(&W)
+全选(&A) = Pilih Semu&a
+
+# 图像
+图像(&C) = Kanvas(&C)
+图像大小(&R) ... = Ubah &Resolusi Kanvas ...
+画布大小(&S) ... = Ubah Ukuran Kanva&s ...
+裁剪(&T) = Pangkas Kanvas Sesuai Seleksi(&T)
+水平翻转画布(&H) = Balik Kanvas &Horizontal
+垂直翻转画布(&V) = Balik Kanvas &Vertikal
+逆时针旋转画布 90 度(&W) = Putar Kanvas 90° Berlawanan Jarum Jam(&W)
+顺时针旋转画布 90 度(&G) = Putar Kanvas 90° Searah Jarum Jam(&G)
+画布背景(&B) = Latar &Belakang Kanvas
+指定色 = Warna Pilihan
+透明(明亮格子) = Transparan (Kotak Terang)
+透明(深色格子) = Transparan (Kotak Gelap)
+透明(白) = Transparan (Putih)
+透明(黑) = Transparan (Hitam)
+透明(指定色) = Transparan (Warna Pilihan)
+指定背景色 ... = Tentukan Warna Latar Belakang ...
+特殊效果的显色(&E) = Warna &Efek Layer
+鲜艳 = Cerah
+深沉 = Pekat
+正片叠底 = Multiply
+Ver.1风格 = Gaya Ver.1
+
+# 图层
+图层(&L) = &Layer
+新建彩色图层(&N) = Layer &Normal Baru
+新建钢笔图层(&I) = Layer Pena Baru(&I)
+新建图层组(&F) = &Folder Layer Baru
+新建一点透视尺 = Penggaris Perspektif 1 Titik Baru
+新建二点透视尺 = Penggaris Perspektif 2 Titik Baru
+新建三点透视尺 = Penggaris Perspektif 3 Titik Baru
+新建二点透视网格 = Grid Perspektif 2 Titik Baru
+新建三点透视网格 = Grid Perspektif 3 Titik Baru
+新建对称尺 = Penggaris Simetri Baru
+复制图层(&C) = Duplikat Layer(&C)
+删除图层(&D) = Hapus Layer(&D)
+清除图层(&E) = Kosongkan Lay&er
+向下转写(&R) = T&ransfer ke Layer di Bawahnya
+合并图层(&M) = Gabungkan Layer(&M)
+合并可见图层(&V) = Gabungkan Layer yang Terlihat(&V)
+拼合图像(&A) = Rat&akan Gambar
+填充(&L) = Isi(&L)
+描边(&U) ... = Garis Tepi(&U) ...
+亮度转换到不透明度(&O) = Ubah Luminans ke &Opasitas
+栅格化(&Z) = Rasterkan(&Z)
+对称实像转换为实体图形(&Y) = Ubah Bentuk Simetri Menjadi Bentuk Biasa(&Y)
+自由变换(&T) = &Transformasi Bebas
+水平翻转图层(&H) = Balik Layer &Horizontal
+垂直翻转图层(&B) = &Balik Layer Vertikal
+逆时针旋转图层 90 度(&W) = Putar Layer 90° Berlawanan Jarum Jam(&W)
+顺时针旋转图层 90 度(&G) = Putar Layer 90° Searah Jarum Jam(&G)
+图层属性(&P) ... = &Properti Layer ...
+
+# 选择
+选择(&S) = &Seleksi
+取消选择(&D) = Batalkan Seleksi(&D)
+反选(&I) = &Inversi Seleksi
+显示选区边缘(&H) = Tampilkan Tepi Seleksi(&H)
+扩展选区(&L) ... = Per&luas Seleksi ...
+收缩选区(&O) ... = Persempit Seleksi(&O) ...
+扩展选区 1 像素(&X) = Perluas Seleksi 1 Piksel(&X)
+收缩选区 1 像素(&R) = Pe&rsempit Seleksi 1 Piksel
+羽化选区（sumi）(&F) ... = Perhalus Tepi Seleksi (sumi)(&F) ...
+选择选区内的锚点(&P) = &Pilih Titik Jangkar dalam Seleksi
+选择与选区重叠的笔画(&T) = Pilih Goresan yang Menyen&tuh Seleksi
+取消选择所有锚点(&E) = Batalkan Pilihan S&emua Titik Jangkar
+
+# 尺子
+尺子(&R) = Pengga&ris
+显示尺子(&H) = Tampilkan Penggaris(&H)
+直线(&S) = Garis Luru&s
+椭圆(&E) = &Elips
+平行线(&P) = Garis &Paralel
+同心圆(&C) = Elips Konsentris(&C)
+集中线(&V) = Titik Hilang(&V)
+暂时禁用尺子(&D) = Nonaktifkan Penggaris Sementara(&D)
+固定旋转轴(&L) = Kunci Poros(&L)
+重置尺子(&R) = &Reset Penggaris
+移动透视网格 = Pindahkan Grid Perspektif
+沿着绿轴后移透视网格 = Jauhkan Grid Perspektif Sepanjang Sumbu Hijau
+沿着绿轴前移透视网格 = Dekatkan Grid Perspektif Sepanjang Sumbu Hijau
+沿着蓝轴后移透视网格 = Jauhkan Grid Perspektif Sepanjang Sumbu Biru
+沿着蓝轴前移透视网格 = Dekatkan Grid Perspektif Sepanjang Sumbu Biru
+沿着红轴后移透视网格 = Jauhkan Grid Perspektif Sepanjang Sumbu Merah
+沿着红轴前移透视网格 = Dekatkan Grid Perspektif Sepanjang Sumbu Merah
+不吸附网格 = Nonaktifkan Snap ke Grid
+吸附到网格的格线 = Snap ke Garis Grid
+吸附到网格的交点 = Snap ke Perpotongan Grid
+暂时禁用对称尺 = Nonaktifkan Penggaris Simetri Sementara
+
+# 滤镜
+滤镜(&T) = Fil&ter
+色调调整 = Penyesuaian Warna
+色相/饱和度 ... = Rona/Saturasi ...
+亮度/对比度 ... = Kecerahan/Kontras ...
+高斯模糊 ... = Blur Gaussian ...
+
+# 视图
+视图(&V) = Tampilan(&V)
+新建视图(&N) = Tampila&n Baru
+新建浮动视图(&L) = Tampilan Me&layang Baru
+关闭视图(&C) = Tutup Tampilan(&C)
+关闭所有视图(&A) = Tutup Semu&a Tampilan
+放大(&I) = Perbesar(&I)
+缩小(&O) = Perkecil(&O)
+逆时针旋转(&W) = Putar Berlawanan Jarum Jam(&W)
+顺时针旋转(&R) = Puta&r Searah Jarum Jam
+水平翻转(&V) = Balik Horizontal(&V)
+&100% 大小 = Ukuran &100%
+按窗口大小缩放视图(&F) = Paskan Tampilan ke Jendela(&F)
+重置视图的显示位置(&H) = Reset Posisi Tampilan(&H)
+重置视图的显示角度(&G) = Reset Sudut Tampilan(&G)
+关闭当前视图 = Tutup Tampilan Saat Ini
+关闭所有视图 = Tutup Semua Tampilan
+
+# 窗口
+窗口(&W) = Jendela(&W)
+打开参考图… = Buka Gambar Referensi…
+显示操作面板(&S) = Tampilkan Panel Antarmuka(&S)
+显示导航器操作面板(&N) = Tampilkan Panel &Navigator
+显示图层操作面板(&L) = Tampilkan Panel &Layer
+显示颜色操作面板(&C) = Tampilkan Panel Warna(&C)
+显示工具操作面板(&T) = Tampilkan Panel Ala&t
+显示快捷栏(&Q) = Tampilkan Bilah Cepat(&Q)
+显示视图选择栏(&I) = Tampilkan Pem&ilih Tampilan
+显示状态栏(&U) = Tampilkan Bilah Stat&us
+显示视图滚动条(&V) = Tampilkan Bilah Gulir Tampilan(&V)
+显示色轮(&O) = Tampilkan R&oda Warna
+显示 &RGB 滑块 = Tampilkan Penggeser &RGB
+显示 &HSV/HSL 滑块 = Tampilkan Penggeser &HSV/HSL
+显示中间色条(&G) = Tampilkan Pencampur Warna(&G)
+显示色板(&P) = Tampilkan &Palet Warna
+显示调色盘(&S) = Tampilkan Papan Coret(&S)
+显示光标位置信息 = Tampilkan Informasi Kursor
+显示画笔预览(&B) = Tampilkan Pratinjau Kuas(&B)
+分离操作面板(&P) = Pisahkan &Panel Antarmuka
+分离导航器操作面板(&N) = Pisahkan Panel &Navigator
+分离图层操作面板(&L) = Pisahkan Panel &Layer
+分离颜色操作面板(&C) = Pisahkan Panel Warna(&C)
+分离工具操作面板(&T) = Pisahkan Panel Ala&t
+用户界面缩放(&A) = Sk&ala Antarmuka
+画笔工具显示画笔大小圆形(&Z) = Tampilkan Lingkaran Ukuran Kuas untuk Alat Kuas(&Z)
+画笔工具使用圆点光标(&D) = Gunakan Kursor Titik untuk Alat Kuas(&D)
+只用数值显示画笔大小列表的项目(&N) = Tampilkan Daftar Ukuran Kuas dengan A&ngka Saja
+在上面显示画笔大小列表(&U) = Tampilkan Daftar &Ukuran Kuas di Atas
+显示所有的操作面板(&E) = Tampilkan S&emua Panel Antarmuka
+全屏模式(&F) = Layar Penuh(&F)
+靠右显示导航器和图层的操作面板(&L) = Tampilkan Panel Navigator dan &Layer di Kanan
+靠右显示颜色和工具的面板(&T) = Tampilkan Panel Warna dan Ala&t di Kanan
+HSV/HSL 模式(&M) = &Mode HSV/HSL
+色板项目大小(&W) = Ukuran Palet &Warna
+
+# 其他
+其他(&O) = Lainnya(&O)
+允许 AI 连接（MCP） = Izinkan Koneksi AI (MCP)
+素材/工具管理器(&A) ... = Pengelola &Aset ...
+从当前图层制作素材 = Buat Aset dari Layer Saat Ini
+图层纸张质感… = Tekstur Kertas Layer…
+笔刷形状… = Bentuk Kuas…
+散布图像… = Gambar Sebaran…
+笔刷纹理… = Tekstur Kuas…
+SAI 素材文件夹(&F) ... = &Folder Aset SAI ...
+导入 SAI 工具(&I) ... = &Impor Alat SAI ...
+快捷键设置(&K) ... = Pintasan &Keyboard ...
+设置(&O) ... = &Opsi ...
+系统 ID(&S) ... = ID &Sistem ...
+
+# == 工具名、重采样、撤销步骤（app/labels.rs） ==
+
+# 工具
+铅笔 = Pensil
+喷枪 = Airbrush
+笔 = Kuas
+水彩笔 = Cat Air
+马克笔 = Marker
+橡皮擦 = Penghapus
+涂抹 = Gosok
+二值笔 = Pena Biner
+像素画 = Pena Piksel
+二值橡皮擦 = Penghapus Biner
+散布 = Sebar
+特效笔 = Pena Efek
+
+# 重采样
+最近邻 = Tetangga Terdekat
+双线性 = Bilinear
+双三次 = Bikubik
+
+# 撤销步骤
+添加文字 = Tambah Teks
+修改文字 = Edit Teks
+新建图层组 = Folder Layer Baru
+新建钢笔图层 = Layer Pena Baru
+修改对称尺 = Edit Penggaris Simetri
+对称实像转换为实体图形 = Ubah Bentuk Simetri Menjadi Bentuk Biasa
+新建透视尺 = Penggaris Perspektif Baru
+修改透视尺 = Edit Penggaris Perspektif
+新建透视网格 = Grid Perspektif Baru
+修改透视网格 = Edit Grid Perspektif
+钢笔线条 = Goresan Pena
+删除钢笔线条 = Hapus Goresan
+修改线条 = Edit Gaya Goresan
+编辑路径 = Edit Jalur
+修改笔压 = Edit Tekanan
+移动线条 = Pindahkan Goresan
+栅格化 = Rasterkan
+新建图层 = Layer Baru
+添加图层蒙版 = Tambah Mask Layer
+应用图层蒙版 = Terapkan Mask Layer
+亮度/对比度 = Kecerahan/Kontras
+油漆桶 = Ember Cat
+特殊效果的显色 = Warna Efek Layer
+更改尺寸与打印设置 = Ubah Ukuran dan Pengaturan Cetak
+裁剪 = Pangkas Kanvas
+更改图像大小 = Ubah Resolusi Kanvas
+更改画布大小 = Ubah Ukuran Kanvas
+清除图层 = Kosongkan Layer
+清除蒙版 = Kosongkan Mask
+删除图层 = Hapus Layer
+删除图层蒙版 = Hapus Mask Layer
+取消选择 = Batalkan Seleksi
+复制图层 = Duplikat Layer
+从其他画布复制图层 = Salin Layer dari Kanvas Lain
+填充蒙版 = Isi Mask
+填充 = Isi
+拼合图像 = Ratakan Gambar
+翻转画布 = Balik Kanvas
+翻转图层 = Balik Layer
+高斯模糊 = Blur Gaussian
+渐变 = Gradasi
+图层编组 = Kelompokkan Layer
+扩展选区 = Perluas Seleksi
+羽化选区 = Perhalus Tepi Seleksi
+色相/饱和度 = Rona/Saturasi
+反转蒙版 = Inversi Mask
+反选 = Inversi Seleksi
+图层属性 = Properti Layer
+纸张质感 = Tekstur Kertas
+特殊效果 = Efek Layer
+描边 = Garis Tepi
+亮度转换到不透明度 = Ubah Luminans ke Opasitas
+蒙版开关 = Aktifkan/Nonaktifkan Mask
+蒙版绘画 = Lukis di Mask
+合并图层 = Gabungkan Layer
+合并剪贴蒙版 = Gabungkan Grup Clipping
+合并图层组 = Gabungkan Folder Layer
+合并可见图层 = Gabungkan Layer yang Terlihat
+移动图层 = Pindahkan Layer
+移动 = Pindahkan
+粘贴 = Tempel
+旋转画布 = Putar Kanvas
+旋转图层 = Putar Layer
+全选 = Pilih Semua
+按不透明度选择 = Pilih Berdasarkan Opasitas
+套索 = Laso
+选择框 = Kotak Seleksi
+收缩选区 = Persempit Seleksi
+绘画 = Lukis
+变换 = Transformasi
+解除编组 = Lepas Grup
+
+# == 工具格子（app/tool_panel/cells.rs） ==
+画笔 = Kuas
+选区擦 = Penghapus Seleksi
+钢笔 = Pena
+二值描线笔 = Pena Biner
+修正液 = Penghapus
+二值修正液 = Penghapus Biner
+修改线 = Edit Garis
+改颜色 = Ubah Warna
+笔压 = Tekanan
+曲线 = Kurva
+二值曲线 = Kurva Biner
+折线 = Garis
+二值折线 = Garis Biner
+自由线 = Garis Bebas
+创建路径 = Buat Jalur
+画布＋丙烯 = Kanvas + Akrilik
+图画纸＋丙烯 = Kertas Gambar + Akrilik
+蜡笔 = Krayon
+水彩 = Cat Air
+油画 = Cat Minyak
+水粉 = Guas
+粉笔 = Kapur
+
+# == 工具面板（app/tool_panel*、tools.rs、sai_tools.rs） ==
+基本 = Dasar
+二值 = Biner
+画具风 = Artistik
+更改前景色 = Ubah Warna Latar Depan
+更改背景色 = Ubah Warna Latar Belakang
+复制(&C) = Salin(&C)
+创建链接到工具组 = Buat Tautan di Grup Alat
+删除(&D) = Hapus(&D)
+初始化设置(&I) = &Inisialisasi Pengaturan
+属性(&R) = P&roperti
+新建工具 = Alat Baru
+更改形状 = Ubah Bentuk
+新建组(&N) = Grup Baru(&N)
+删除组(&D) = Hapus Grup(&D)
+组{n} = Grup{n}
+工具组属性 = Properti Grup Alat
+组名： = Nama grup:
+固定工具 = Alat Tetap
+已记录工具的当前设置 = Pengaturan alat saat ini telah direkam
+此工具尚未记录设置 = Belum ada pengaturan yang direkam untuk alat ini
+已还原记录的工具设置（再次单击可取消） = Pengaturan alat yang direkam telah dipulihkan (klik lagi untuk membatalkan)
+已取消还原，恢复为还原前的工具设置 = Pemulihan dibatalkan. Pengaturan alat sebelumnya berlaku kembali.
+{name}（{id}） = {name} ({id})
+{name}（钢笔工具组已满） = {name} (grup alat pena sudah penuh)
+
+# == 工具首选项区（app/tool_panel/brush_area.rs、detail_rows.rs、vectorize.rs） ==
+不透明度 = Opasitas
+保持不透明度 = Pertahankan Opasitas
+吸管方式 = Mode Pipet
+图层 ARGB = ARGB Layer
+强度 = Intensitas
+浓度 = Kepekatan
+画笔大小 = Ukuran Kuas
+最小大小 = Ukuran Min
+画笔浓度 = Kepekatan Kuas
+最小浓度 = Kepekatan Min
+混色 = Pencampuran
+水分量 = Kadar Air
+色延伸 = Rentang Warna
+模糊笔压 = Tekanan Blur
+硬度 {h}% = Kekerasan {h}%
+形状： = "Bentuk: "
+鬃毛： = "Bulu kuas: "
+形状：{name} = Bentuk: {name}
+鬃毛：{name} = Bulu kuas: {name}
+散布：{name} = Sebaran: {name}
+【常规的圆形】 = [Lingkaran Normal]
+【无纹理】 = [Tanpa Tekstur]
+【图层纸张】 = [Kertas Layer]
+显示或隐藏工具首选项 = Tampilkan atau sembunyikan preferensi alat
+记录工具的当前设置。 = Rekam pengaturan alat saat ini.
+还原已记录的工具设置。\n按钮图标显示为红色时，再次单击可撤销还原。 = Pulihkan pengaturan alat yang direkam.\nSaat ikon tombol berwarna merah, klik lagi untuk membatalkan pemulihan.
+无 = Tidak Ada
+自动 = Otomatis
+笔尖方向 = Arah Pena
+随机 = Acak
+角度控制 = Kontrol Sudut
+角度 = Sudut
+角度抖动 = Variasi Sudut
+比例 = Skala
+大小抖动 = Variasi Ukuran
+间距 = Jarak
+长宽比 = Rasio Aspek
+WH抖动 = Variasi L/T
+数量 = Jumlah
+数抖动 = Variasi Jumlah
+往全方向散布 = Segala Arah
+高斯分布 = Gaussian
+绝对大小 = Ukuran Absolut
+整数坐标 = Posisi Bilangan Bulat
+高品质缩小 = Pengecilan HQ
+前景色到背景色抖动 = Variasi Warna Depan ke Belakang
+色相抖动 = Variasi Rona
+饱和度抖动 = Variasi Saturasi
+明度抖动 = Variasi Kecerahan
+飞白笔压 = Tekanan Kuas Kering
+翻转浓淡 = Inversi
+透明色时翻转浓淡 = Inversi saat Transparan
+应用到每一个形状 = Terapkan ke Tiap Bentuk
+笔毛 = Bulu
+最小笔毛 = Bulu Min
+离散 = Keacakan
+方向 = Arah
+检测折回 = Deteksi Balik Arah
+清晰洇染 = Tepi Basah
+模糊宽度 = Lebar Blur
+笔压控制模糊宽度 = Lebar Blur dari Tekanan
+着色 = Pewarnaan
+着色量 = Kadar Pewarnaan
+非着色笔压 = Tekanan Tanpa Warna
+擦除目标 = Target Penghapusan
+当前图层 = Layer Saat Ini
+同组图层 = Layer Segrup
+所有图层 = Semua Layer
+扩大擦除 = Perluas Penghapusan
+到交点 = Sampai Perpotongan
+整条线 = Seluruh Goresan
+交点取样来源 = Deteksi Perpotongan di
+纸张质感影响 = Efek Tekstur Kertas
+矢量化 = Vektorisasi
+普通 = Normal
+贝塞尔曲线 = Kurva Bezier
+Ver.1 兼容 = Mode Ver.1
+曲线的方式 = Jenis Kurva
+容差 = Toleransi
+生成笔压控制点 = Buat Titik Kontrol Tekanan
+画面上的容差 = Toleransi di Layar
+消除线尾 = Hilangkan Kait Ujung
+
+# == 工具选项（app/tool_options.rs） ==
+更改线宽的笔压 = Tekanan untuk Lebar
+更改浓度的笔压 = Tekanan untuk Kepekatan
+矩形 = Persegi Panjang
+椭圆 = Elips
+三角形 = Segitiga
+形状 = Bentuk
+选择方法: = Metode:
+手绘 = Bebas
+多边形 = Poligon
+多边形＋手绘 = Poligon + Bebas
+消除锯齿 = Anti-Aliasing
+忽略已选择的区域 = Abaikan Area yang Sudah Diseleksi
+忽略已填充的区域 = Abaikan Area yang Sudah Diisi
+取样目标: = Ambil Dari:
+取样|拼合图像 = Gambar Gabungan
+变换方式|自由变换 = Bebas
+拖动时也拾色 = Ambil Warna Saat Menyeret
+Ctrl+左键单击选择图层 = Pilih Layer dengan Ctrl+Klik Kiri
+剪切和移动无需按修饰键 = Potong dan Pindahkan tanpa Tombol Pengubah
+选择图层无需按修饰键 = Pilih Layer tanpa Tombol Pengubah
+拖动生效距离: = Ambang Seret:
+拖动生效距离 = Ambang Seret
+选择并移动 = Pilih dan Pindahkan
+单击时的操作: = Saat Diklik:
+放大 = Perbesar
+缩小 = Perkecil
+拖动时的操作: = Saat Diseret:
+框选放大 = Perbesar Area Kotak
+向左右拖动缩放 = Zoom dengan Seret Kiri/Kanan
+放大模式时启用 = Aktif dalam Mode Perbesar
+缩小模式时启用 = Aktif dalam Mode Perkecil
+以拖动的开始位置为中心 = Pusatkan Zoom di Titik Awal Seret
+改为向上下拖动进行缩放 = Seret Vertikal, Bukan Horizontal
+缩放 = Ubah Ukuran
+扭曲 = Distorsi
+旋转 = Putar
+透视 = Perspektif
+确定 = OK
+中止 = Batal
+水平翻转 = Balik Horizontal
+垂直翻转 = Balik Vertikal
+逆时针旋转 90 度 = Putar 90° Berlawanan Jarum Jam
+顺时针旋转 90 度 = Putar 90° Searah Jarum Jam
+重新取样: = Sampel Ulang:
+拖动时 = Saat Menyeret
+预览 = Pratinjau
+确定时 = Hasil Akhir
+保持形状图层的线宽 = Pertahankan Lebar Garis Layer Bentuk
+网格变形（sumi） = Distorsi Grid (sumi)
+列 = Kolom
+行 = Baris
+曲线方式 = Jenis Kurva
+形状: = Bentuk:
+直线 = Garis Lurus
+圆形 = Lingkaran
+颜色: = Warna:
+前景色到背景色 = Warna Depan ke Belakang
+前景色到透明色 = Warna Depan ke Transparan
+翻转 = Balik
+S字曲线变化颜色 = Gradasi Kurva S
+选区取样模式: = Mode:
+被线条包围的透明区域 = Area Transparan yang Tertutup Garis
+色差范围内的区域 = Area dengan Warna Serupa
+色差范围内的全部像素 = Semua Piksel dengan Warna Serupa
+透明容差范围: = Toleransi Transparansi:
+色差范围: = Toleransi Warna:
+防止溢出范围: = Penutupan Celah:
+取样来源: = Sampel Dari:
+指定为选区样本的图层 = Layer yang Ditentukan
+扩展 = Perluas
+
+# == 工具属性对话框（app/dialogs/tool.rs）、工具保存（app/tools_store.rs） ==
+确认操作 = Konfirmasi
+是否记录当前工具设置？ = Rekam pengaturan alat saat ini?
+是 = Ya
+否 = Tidak
+属性 - {name} = Properti - {name}
+， = ", "
+工具名： = Nama alat:
+（不超过 8 个半角字符或 4 个全角字符） = (maks. 8 karakter lebar setengah atau 4 karakter lebar penuh)
+其他： = Catatan:
+(显示在工具名下方) = (ditampilkan di bawah nama alat)
+快捷键： = Pintasan:
+手抖修正方式： = Mode stabilisator:
+正常方式 = Normal
+Ver.1方式 = Ver.1
+手抖修正强度： = Stabilisator:
+继承 = Warisi
+曲线插值 = Interpolasi Kurva
+笔刷细节（sumi） = Detail Kuas (sumi)
+间距： = Jarak:
+锐利度： = Ketajaman:
+浓度增强： = Penguatan kepekatan:
+旧版笔压（浓度） = Tekanan Versi Lama (Kepekatan)
+⚠ 无法保存工具设置：{error} = ⚠ Tidak dapat menyimpan pengaturan alat: {error}
+工具编号重复，旧链接保留原编号，请核对链接目标。 = Beberapa alat memiliki ID yang sama. Tautan lama tetap memakai ID aslinya; periksa alat yang dituju.
+工具设置无法读取或超过 16 MiB，未覆盖原文件 = Pengaturan alat tidak dapat dibaca atau melebihi 16 MiB; file asli tidak ditimpa
+工具集合超过数量限制，未覆盖原文件 = Jumlah alat melebihi batas; file asli tidak ditimpa
+
+# == 设置、快捷键 ==
+
+# app/settings.rs
+路径以“C:\文件夹\文件.sai2”的形式显示，而非“本地磁盘(C:) / 文件夹 / 文件.sai2”的形式。 = Tampilkan lokasi sebagai "C:\Folder\File.sai2", bukan "Disk Lokal (C:) / Folder / File.sai2".
+数位板控制 API = API Tablet
+请选择数位板的控制 API。确定后立即生效。当前使用的 API 和回退原因显示在状态栏。 = Pilih API untuk tablet, lalu klik OK untuk menerapkannya. API yang aktif dan alasan peralihan ditampilkan di bilah status.
+使用 WinTab API = Gunakan API WinTab
+主窗口使用 WinTab 数据包中的坐标、笔压和笔尖方位。驱动不可用时自动切换到 Windows Ink。 = Jendela utama membaca posisi, tekanan, dan arah pena dari WinTab. Jika driver tidak tersedia, sumi otomatis beralih ke Windows Ink.
+使用和 Ver.1 一样方式的 WinTab API = Gunakan API WinTab dengan Cara Ver.1
+坐标控制模式 (WACOM 数位板主用) = Mode Koordinat (Terutama untuk Tablet Wacom)
+Ver.1 方式下，手写笔模式按板面位置定位，鼠标模式从当前光标位置开始相对移动。 = Dalam mode Ver.1, Mode Pena mengikuti posisi pada permukaan tablet, sedangkan Mode Mouse menggerakkan kursor relatif terhadap posisinya saat ini.
+使用 Windows API (Windows Vista 或更高版本) = Gunakan API Windows (Windows Vista atau Lebih Baru)
+默认使用 Windows Ink（WM_POINTER）笔压。 = Secara default, tekanan pena dibaca dari Windows Ink (WM_POINTER).
+绘制的最小笔压 = Tekanan Pena Minimum untuk Menggambar
+最小笔压： = Tekanan Minimum:
+笔压过于灵敏时，适当调高此值可降低灵敏度。低于此笔压时不绘制，高于此笔压的部分拉伸至完整范围。 = Jika pena terlalu sensitif, naikkan nilai ini sedikit. Tekanan di bawah nilai ini tidak menghasilkan goresan, dan tekanan di atasnya direntangkan ke rentang penuh.
+笔尾（sumi） = Penghapus Pena (sumi)
+使用笔尾时临时切换到橡皮擦 = Beralih ke Penghapus Saat Memakai Ujung Belakang Pena
+笔尖再次接触数位板时换回原来的工具。 = Alat sebelumnya kembali aktif saat ujung pena menyentuh tablet lagi.
+画布修饰键（sumi） = Tombol Pengubah Kanvas (sumi)
+按住 Space 拖动画布；Alt + Space 旋转 = Tahan Space untuk Menggeser Kanvas; Alt + Space untuk Memutar
+按住 Alt 临时拾取颜色 = Tahan Alt untuk Mengambil Warna Sementara
+工具和功能的快捷键变换操作 = Pintasan Tahan untuk Alat dan Fungsi
+按住工具或功能的快捷键期间，临时切换至该工具或功能；松开后恢复原先的状态。 = Selama pintasan ditahan, alat atau fungsi tersebut aktif sementara. Lepaskan untuk kembali ke keadaan sebelumnya.
+启用选择工具的快捷键变换操作 = Aktifkan Pintasan Tahan untuk Memilih Alat
+启用选择工具分组的快捷键变换操作 = Aktifkan Pintasan Tahan untuk Memilih Grup Alat
+启用替换绘图色的快捷键变换操作 = Aktifkan Pintasan Tahan untuk Mengganti Warna Gambar
+启用部分功能的快捷键变换操作 = Aktifkan Pintasan Tahan untuk Beberapa Fungsi
+水平翻转视图、禁用尺子模式及绘制直线时均使用此设置。 = Berlaku untuk membalik tampilan secara horizontal, menonaktifkan penggaris, dan menggambar garis lurus.
+按住快捷键时开始拖动即判定为变换操作 = Anggap sebagai Pintasan Tahan Begitu Mulai Menyeret
+判断为变换操作的最短按键时间： = Waktu Tahan Minimum untuk Pintasan Tahan:
+毫秒 = ms
+工具及工具分组快捷键的切换操作 = Peralihan Pintasan Alat dan Grup Alat
+重复按相同的快捷键可返回到原来的工具 = Tekan Pintasan yang Sama Lagi untuk Kembali ke Alat Sebelumnya
+再次按下同一快捷键时返回先前的工具分组 = Tekan Pintasan yang Sama Lagi untuk Kembali ke Grup Alat Sebelumnya
+移动： = Pindahkan:
+选择并移动： = Pilih dan Pindahkan:
+放大视图： = Zoom:
+抑制工具的意外操作 = Cegah Tindakan Alat yang Tidak Disengaja
+快捷键按下后忽略拖动修饰键的时长： = Waktu Mengabaikan Tombol Pengubah Seret Setelah Pintasan:
+使用 Ctrl + Z 撤销后，若在 Ctrl 键尚未松开时开始绘画，该操作可能被判定为移动图层。此延迟用于防止此类误操作。 = Setelah membatalkan dengan Ctrl + Z, goresan yang dimulai saat Ctrl belum dilepas dapat dianggap sebagai pemindahan layer. Jeda ini mencegah kesalahan tersebut.
+历史记录和恢复 = Riwayat dan Pemulihan
+撤销步数上限： = Batas Langkah Pembatalan:
+步 = langkah
+确定后立即应用；降低上限会移除最旧的撤销和重做记录。 = Berlaku setelah mengeklik OK. Menurunkan batas akan menghapus catatan pembatalan dan pengulangan yang paling lama.
+历史记录内存预算： = Anggaran Memori Riwayat:
+内存预算和磁盘搬迁在下次新建或打开画布时生效；SUMI_HISTORY_MEMORY_MB 环境变量优先。 = Anggaran memori dan penyimpanan ke disk berlaku saat kanvas berikutnya dibuat atau dibuka. Variabel lingkungan SUMI_HISTORY_MEMORY_MB diutamakan.
+为未保存的画布保留恢复点和历史记录 = Simpan Titik Pemulihan dan Riwayat untuk Kanvas yang Belum Disimpan
+自下次新建或打开画布时起生效。 = Berlaku saat kanvas berikutnya dibuat atau dibuka.
+已关联文件的历史记录保留期限： = Lama Penyimpanan Riwayat Kanvas yang Memiliki File:
+天 = hari
+将历史记录转存至本地磁盘以节省内存 = Pindahkan Riwayat ke Disk untuk Menghemat Memori
+此项更改自下次新建或打开画布时起生效。 = Perubahan ini berlaku saat kanvas berikutnya dibuat atau dibuka.
+保留未到期的恢复点与历史记录，供程序异常退出后恢复 = Simpan Titik Pemulihan dan Riwayat hingga Kedaluwarsa untuk Pemulihan Setelah Crash
+重新打开 SAI2 文件时恢复保存时保留的历史记录 = Pulihkan Riwayat Tersimpan Saat Membuka Kembali File SAI2
+打开 sumi 保存的 SAI2 文件时生效。 = Berlaku saat membuka file SAI2 yang disimpan oleh sumi.
+未关联 SAI2 文件的恢复点与历史记录保留期限： = Lama Penyimpanan Titik Pemulihan dan Riwayat tanpa File SAI2:
+启动和退出时清理过期记录（活动画布除外）；0 表示永不清理。 = Catatan kedaluwarsa dibersihkan saat sumi dimulai dan ditutup, kecuali untuk kanvas yang aktif. 0 berarti tidak pernah dibersihkan.
+渲染 = Rendering
+仅 CPU = Hanya CPU
+省电（核显） = Hemat Daya (GPU Terintegrasi)
+高性能（独显） = Performa Tinggi (GPU Diskret)
+GPU 渲染为实验功能，确定后立即生效。实时笔迹使用 CPU；可选的显卡以系统中可用的设备为准。“自动”模式在软件使用过程中同步测试 CPU 与 GPU 的速度，并采用较快者。 = Rendering GPU masih eksperimental dan berlaku setelah mengeklik OK. Goresan yang sedang digambar memakai CPU. Pilihan GPU bergantung pada perangkat yang tersedia di sistem. "Otomatis" mengukur kecepatan CPU dan GPU selama sumi digunakan, lalu memakai yang lebih cepat.
+用户界面缩放 = Skala Antarmuka
+程序响应速度缓慢时的应对 = Performa dan Daya Tanggap
+若出现响应缓慢、笔迹延迟等情况，可尝试更改以下设置。sumi 为每次图像任务创建工作线程，“CPU 分配方式”在确定后从下一次任务起生效。 = Jika goresan tertinggal atau program terasa lambat, coba ubah pengaturan berikut. sumi membuat thread kerja untuk setiap tugas gambar. Setelah mengeklik OK, "Alokasi CPU" berlaku mulai tugas berikutnya.
+CPU 分配方式： = Alokasi CPU:
+系统空闲时将拥有最快的响应速度 (默认) = Respons Tercepat Saat Sistem Senggang (Default)
+系统高负载时也不会降低响应速度 = Respons Tetap Terjaga Saat Beban Sistem Tinggi
+由系统分配处理器，避开高负载的核心 = Biarkan Sistem Memilih Prosesor untuk Menghindari Inti yang Sibuk
+所用 CPU 核心数： = Jumlah Inti CPU yang Digunakan:
+核 = inti
+程序的优先级： = Prioritas Program:
+正常 (默认) = Normal (Default)
+高于正常 = Di Atas Normal
+高 = Tinggi
+确定后立即生效；核心数限制 CPU 图像处理任务，不影响 GPU 渲染。 = Berlaku setelah mengeklik OK. Batas inti hanya berlaku untuk pemrosesan gambar oleh CPU dan tidak memengaruhi rendering GPU.
+历史记录、恢复数据与缩略图的存储文件夹 = Folder Penyimpanan Riwayat, Data Pemulihan, dan Thumbnail
+请选择本地磁盘上的文件夹。新位置将于下次启动时启用，现有数据将一并迁移至该位置。 = Pilih folder di disk lokal. Lokasi baru dipakai saat sumi dimulai berikutnya, dan data yang ada akan dipindahkan ke sana.
+当前存储位置： = Lokasi Saat Ini:
+新的存储位置： = Lokasi Baru:
+留空可取消待迁移路径。文件查看器的缩略图缓存在内存中。 = Kosongkan lokasi baru untuk membatalkan pemindahan. Thumbnail Penampil File disimpan di memori.
+语言 = Bahasa
+确定后立即生效。新建图层等的默认名称使用新建时的语言。 = Berlaku setelah mengeklik OK. Nama default layer dan item baru lainnya memakai bahasa yang aktif saat item dibuat.
+常规 = Umum
+按 Alt + Space 显示系统菜单 = Tampilkan Menu Sistem dengan Alt + Space
+启用后 Alt + Space 不再用于旋转画布。 = Jika diaktifkan, Alt + Space tidak lagi memutar kanvas.
+禁用通过双击项目打开属性的操作 = Nonaktifkan Klik Ganda untuk Membuka Properti
+显示文件系统路径而非外壳命名空间路径 = Tampilkan Lokasi Sistem File, Bukan Lokasi Namespace Shell
+在关闭“显示所有的操作面板”时仍继续显示分离出去的面板 = Tetap Tampilkan Panel Terpisah Saat "Tampilkan Semua Panel Antarmuka" Nonaktif
+文件查看器 = Penampil File
+总是使用文件查看器 = Selalu Gunakan Penampil File
+总是在“打开”里打开最后选择的文件夹 = Selalu Buka Folder Terakhir di Dialog Buka
+总是在“导出”里打开最后选择的文件夹 = Selalu Buka Folder Terakhir di Dialog Ekspor
+图层 = Layer
+图层混合模式采用通用名称，而非 SAI 的特有名称 = Gunakan Nama Umum untuk Mode Campuran Layer, Bukan Nama Khas SAI
+仅更改名称；SAI 变体保留标记以区分额外模式。 = Hanya namanya yang berubah. Varian SAI tetap diberi tanda agar dapat dibedakan dari mode tambahan.
+增加相当于启用了透明形状图层的“八个特别的图层混合模式” = Tambahkan Delapan Mode Campuran Khusus Setara "Transparency Shapes Layer"
+新增八种图层混合模式：线性加深、线性减淡、线性光、颜色加深、颜色减淡、亮光、实色混合、差值，其效果接近 Photoshop 中启用“透明形状图层”时的对应模式。 = Menambahkan delapan mode campuran yang hasilnya mendekati Photoshop saat "Transparency Shapes Layer" aktif: Linear Burn, Linear Dodge, Linear Light, Color Burn, Color Dodge, Vivid Light, Hard Mix, dan Difference.
+sumi 提供 26 个基础模式和 6 个额外模式（共 32 个）；已使用的额外模式始终可见。 = sumi menyediakan 26 mode dasar dan 6 mode tambahan (total 32). Mode tambahan yang sudah dipakai selalu terlihat.
+允许调整不可见的图层 = Izinkan Penyesuaian pada Layer Tersembunyi
+剪切、移动、变换、栅格化及色调调整均使用此设置。 = Berlaku untuk memotong, memindahkan, transformasi, merasterkan, dan menyesuaikan warna.
+将剪贴图层向下合并，但不合并剪贴蒙版 = Gabungkan Layer Clipping ke Bawah tanpa Menggabungkan Grup Clipping
+视图 = Tampilan
+重置视图的显示位置时按窗口大小缩放 = Paskan Tampilan ke Jendela Saat Mereset Posisi Tampilan
+切换鼠标滚轮放大和缩小的方向 = Balik Arah Zoom Roda Mouse
+将视图的中心作为鼠标滚轮的缩放中心 = Gunakan Pusat Tampilan sebagai Pusat Zoom Roda Mouse
+使用和 Ver.1 一样的视图滚动范围 = Gunakan Rentang Gulir Tampilan Ver.1
+按窗口大小缩放视图时的页边距最小值： = Margin Minimum Saat Memaskan Tampilan ke Jendela:
+导航器 = Navigator
+分离时的最大尺寸 = Ukuran Maksimum Saat Dipisahkan
+最大宽度： = Lebar Maksimum:
+最大高度： = Tinggi Maksimum:
+取值范围为 512～4096。实际显示的像素尺寸随“用户界面缩放”与“屏幕 DPI”而变化。 = Masukkan nilai dari 512 hingga 4096. Ukuran sebenarnya dalam piksel bergantung pada "Skala Antarmuka" dan DPI layar.
+不操作导航器时隐藏画布位置的参考线 = Sembunyikan Garis Bantu Posisi Kanvas Saat Navigator Tidak Digunakan
+画笔工具 = Alat Kuas
+手抖修正为 1～15 时，画笔笔画的出入锋与 Ver.1 一致 = Gunakan Peruncingan Goresan Ver.1 pada Stabilisator 1–15
+数位板使用“Windows API”模式时，在视图窗口外抬笔将立即结束笔画。各画笔工具在“其他”中设定的“修正方式”仍然有效。 = Dengan API Windows, mengangkat pena di luar jendela tampilan langsung mengakhiri goresan. Mode stabilisator yang diatur di "Lainnya" untuk tiap alat kuas tetap berlaku.
+在手抖修正后的位置显示画笔圆形 = Tampilkan Lingkaran Kuas di Posisi Setelah Stabilisasi
+绘画时用实际大小显示画笔的圆形 = Tampilkan Lingkaran Kuas dengan Ukuran Sebenarnya Saat Menggambar
+以相对大小用“Ctrl + Alt + 拖动”更改画笔大小 = Ubah Ukuran Kuas secara Relatif dengan Ctrl + Alt + Seret
+关闭时从拖动的两端确定直径；开启时沿当前圆形调整半径。 = Jika nonaktif, diameter ditentukan oleh kedua ujung seretan. Jika aktif, seretan menyesuaikan radius lingkaran saat ini.
+设置 = Opsi
+数位板 = Tablet
+键盘操作 = Operasi Keyboard
+环境 = Lingkungan
+首选项 = Preferensi
+继承旧版设置… = Impor Pengaturan Sebelumnya…
+手写笔模式 = Mode Pena
+鼠标模式 = Mode Mouse
+移动速度： = Kecepatan Gerak:
+选择历史记录存储位置 = Pilih Lokasi Penyimpanan Riwayat
+
+# keymap.rs
+显示所有的操作面板 = Tampilkan Semua Panel Antarmuka
+以光标位置为中心放大 = Perbesar di Posisi Kursor
+以光标位置为中心缩小 = Perkecil di Posisi Kursor
+重置视图的显示位置 = Reset Posisi Tampilan
+向左滚动视图 = Gulir Tampilan ke Kiri
+向上滚动视图 = Gulir Tampilan ke Atas
+向右滚动视图 = Gulir Tampilan ke Kanan
+向下滚动视图 = Gulir Tampilan ke Bawah
+将画笔浓度更改为 100 = Ubah Kepekatan Kuas ke 100
+将画笔浓度更改为 10 = Ubah Kepekatan Kuas ke 10
+将画笔浓度更改为 20 = Ubah Kepekatan Kuas ke 20
+将画笔浓度更改为 30 = Ubah Kepekatan Kuas ke 30
+将画笔浓度更改为 40 = Ubah Kepekatan Kuas ke 40
+将画笔浓度更改为 50 = Ubah Kepekatan Kuas ke 50
+将画笔浓度更改为 60 = Ubah Kepekatan Kuas ke 60
+将画笔浓度更改为 70 = Ubah Kepekatan Kuas ke 70
+将画笔浓度更改为 80 = Ubah Kepekatan Kuas ke 80
+将画笔浓度更改为 90 = Ubah Kepekatan Kuas ke 90
+向下转写 = Transfer ke Layer di Bawahnya
+交换前景色和背景色 = Tukar Warna Latar Depan dan Latar Belakang
+全屏模式 = Layar Penuh
+切换前景色和透明色 = Beralih antara Warna Latar Depan dan Transparan
+选择小一号的画笔大小 = Pilih Ukuran Kuas Lebih Kecil
+选择大一号的画笔大小 = Pilih Ukuran Kuas Lebih Besar
+逆时针旋转 = Putar Tampilan Berlawanan Jarum Jam
+顺时针旋转 = Putar Tampilan Searah Jarum Jam
+重置视图的显示角度 = Reset Sudut Tampilan
+选择下一个视图 = Pilih Tampilan Berikutnya
+剪切图像并向左移动 = Potong dan Geser ke Kiri
+剪切图像并向上移动 = Potong dan Geser ke Atas
+剪切图像并向右移动 = Potong dan Geser ke Kanan
+剪切图像并向下移动 = Potong dan Geser ke Bawah
+按窗口大小缩放视图 = Paskan Tampilan ke Jendela
+从剪贴板创建画布 = Buat Kanvas dari Papan Klip
+拷贝 = Salin
+显示选区边缘 = Tampilkan Tepi Seleksi
+新建 ... = Kanvas Baru ...
+打开 ... = Buka ...
+显示尺子 = Tampilkan Penggaris
+保存 ... = Simpan ...
+自由变换 = Transformasi Bebas
+关闭视图 = Tutup Tampilan
+剪切 = Potong
+重做 = Ulangi
+还原 = Batalkan
+将图层的堆栈顺序前移一层 = Naikkan Layer Satu Tingkat
+将图层的堆栈顺序后移一层 = Turunkan Layer Satu Tingkat
+选择上一个视图 = Pilih Tampilan Sebelumnya
+另存为 ... = Simpan Sebagai ...
+将图层的堆栈顺序置为顶层 = Pindahkan Layer ke Paling Atas
+将图层的堆栈顺序置为底层 = Pindahkan Layer ke Paling Bawah
+向左移动图层 = Geser Layer ke Kiri
+向上移动图层 = Geser Layer ke Atas
+向右移动图层 = Geser Layer ke Kanan
+向下移动图层 = Geser Layer ke Bawah
+切换到上一个图层 = Pilih Layer di Atasnya
+展开/折叠图层组 = Buka/Tutup Folder Layer
+切换到下一个图层 = Pilih Layer di Bawahnya
+100% 大小 = Ukuran 100%
+选区笔 = Pena Seleksi
+选区橡皮 = Penghapus Seleksi
+效果笔 = Pena Efek
+更改图层的可见性 = Ubah Visibilitas Layer
+单独显示图层 = Tampilkan Layer Ini Saja
+将图层组标记为更改可见性的目标 = Tandai Folder Layer sebagai Target Visibilitas
+更改已标记的上级图层组的可见性 = Ubah Visibilitas Folder Induk yang Ditandai
+单独显示已标记的上级图层组 = Tampilkan Folder Induk yang Ditandai Saja
+新建视图 = Tampilan Baru
+新建浮动视图 = Tampilan Melayang Baru
+打开参考图 = Buka Gambar Referensi
+魔棒 = Tongkat Ajaib
+放大视图 = Zoom
+工具分组：基本 = Grup Alat: Dasar
+工具分组：二值 = Grup Alat: Biner
+工具分组：Ver.1 = Grup Alat: Ver.1
+工具分组：画具风 = Grup Alat: Artistik
+上一个工具分组 = Grup Alat Sebelumnya
+下一个工具分组 = Grup Alat Berikutnya
+暂时禁用尺子 = Nonaktifkan Penggaris Sementara
+选择选区内的锚点 = Pilih Titik Jangkar dalam Seleksi
+选择与选区重叠的笔画 = Pilih Goresan yang Menyentuh Seleksi
+取消选择所有锚点 = Batalkan Pilihan Semua Titik Jangkar
+重置透视尺 = Reset Penggaris Perspektif
+将旋转轴对准透视尺的绿消失点 = Pindahkan Poros ke Titik Hilang Hijau
+将旋转轴对准透视尺的蓝消失点 = Pindahkan Poros ke Titik Hilang Biru
+将旋转轴对准透视尺的红消失点 = Pindahkan Poros ke Titik Hilang Merah
+放置到透视尺的绿红轴平面 = Paskan ke Bidang Sumbu Hijau dan Merah
+放置到透视尺的蓝红轴平面 = Paskan ke Bidang Sumbu Biru dan Merah
+放置到透视尺的绿蓝轴平面 = Paskan ke Bidang Sumbu Hijau dan Biru
+切换为直线绘图模式 = Beralih ke Mode Garis Lurus
+
+# app/keys_dialog.rs
+文件 = File
+窗口 = Jendela
+编辑 = Edit
+工具 = Alat
+工具组 = Grup Alat
+颜色 = Warna
+选择 = Seleksi
+滤镜 = Filter
+尺子 = Penggaris
+自定义工具 = Alat Kustom
+按键查看分配，或单击动作后按键更改（Esc 取消） = Tekan tombol untuk melihat fungsinya, atau klik tindakan lalu tekan tombol baru (Esc untuk batal).
+空格键固定用于拖动平移、旋转和缩放视图 = Space khusus digunakan untuk menggeser, memutar, dan zoom tampilan
+带 Ctrl 的 Tab 组合固定用于切换画布 = Kombinasi Tab dengan Ctrl khusus digunakan untuk beralih kanvas
+，{key} = , {key}
+“{name}” = ""{name}""
+、“{name}” = , "{name}"
+{binding}（已从{owners}移至此处） = {binding} (dipindahkan dari {owners})
+{key} 无法分配：空格键固定用于拖动平移、旋转和缩放视图。请选择其他键（Esc 取消） = {key} tidak dapat digunakan: Space khusus untuk menggeser, memutar, dan zoom tampilan. Pilih tombol lain (Esc untuk batal).
+{key} 无法分配：带 Ctrl 的 Tab 组合固定用于切换画布。请选择其他键（Esc 取消） = {key} tidak dapat digunakan: kombinasi Tab dengan Ctrl khusus untuk beralih kanvas. Pilih tombol lain (Esc untuk batal).
+{key} 已分配给{owners}。再次按下 {key}、按 Enter 或单击“替换”可移至此处；按其他键可另选，按 Esc 取消 = {key} sudah digunakan untuk {owners}. Tekan {key} lagi, tekan Enter, atau klik "Ganti" untuk memindahkannya ke sini. Tekan tombol lain untuk memilih yang berbeda, atau Esc untuk batal.
+栅格 · 第{set}组 第{cell}格 · {name} = Raster · Set {set}, Sel {cell} · {name}
+线稿 · 第{set}组 第{cell}格 · {name} = Pena · Set {set}, Sel {cell} · {name}
+形状 · 第{set}组 第{cell}格 · {name} = Bentuk · Set {set}, Sel {cell} · {name}
+已取消 = Dibatalkan
+已选择 {key}，单击动作可更改绑定 = {key} dipilih. Klik tindakan untuk mengubah pintasannya.
+快捷键设置 = Pintasan Keyboard
+按下“{name}”的新快捷键（Esc 取消） = Tekan pintasan baru untuk "{name}" (Esc untuk batal).
+{key}（冲突） = {key} (konflik)
+（请按要追加的键） = (Tekan tombol untuk menambahkan)
+（请按键） = (Tekan tombol)
+已保存快捷键设置 = Pintasan keyboard telah disimpan
+⚠ 无法保存快捷键设置：{error} = ⚠ Tidak dapat menyimpan pintasan keyboard: {error}
+追加按键 = Tambah Tombol
+按下要追加给“{name}”的键（Esc 取消） = Tekan tombol yang akan ditambahkan ke "{name}" (Esc untuk batal).
+清除 = Kosongkan
+“{name}”已无快捷键 = "{name}" kini tidak memiliki pintasan.
+恢复默认 = Reset ke Default
+“{name}”恢复为默认 = Pintasan "{name}" dikembalikan ke default.
+全部恢复默认 = Reset Semua ke Default
+全部恢复为 SAI 的默认快捷键 = Semua pintasan dikembalikan ke default SAI.
+选择按键时折叠未分配的层级 = Ciutkan Bagian yang Tidak Terkait Saat Tombol Ditekan
+只显示冲突 = Tampilkan Konflik Saja
+替换 = Ganti
+{note}（{count} 个按键冲突） = {note} (tombol yang konflik: {count})
+
+# == 文件查看器、对话框 ==
+
+# app/file_viewer.rs
+新建文件夹 = Folder Baru
+新建收藏夹目录 = Folder Favorit Baru
+所有支持的文件 = Semua File yang Didukung
+所有文件 = Semua File
+打开画布 = Buka Kanvas
+保存画布 = Simpan Kanvas
+另存画布 = Simpan Kanvas Sebagai
+导出 = Ekspor
+目录读取线程已停止 = Pembaca folder telah berhenti
+无法打开 {path}：{error} = Tidak dapat membuka {path}: {error}
+无法列出 {path}：{error} = Tidak dapat menampilkan isi {path}: {error}
+请选择文件或输入文件名 = Pilih file atau masukkan nama file
+当前格式要求 .{ext} 扩展名 = Format ini memerlukan ekstensi .{ext}
+找不到文件：{path} = File tidak ditemukan: {path}
+
+# app/file_viewer/bookmarks.rs
+找不到收藏夹目录 = Folder favorit tidak ditemukan
+请输入名称 = Masukkan nama
+
+# app/file_viewer/controls.rs
+重命名 = Ganti Nama
+删除 = Hapus
+添加到收藏夹 = Tambahkan ke Favorit
+刷新缩略图 = Perbarui Thumbnail
+刷新全部缩略图 = Perbarui Semua Thumbnail
+file_viewer|位置： = Lokasi:
+转到 = Tuju
+向上 = Naik
+文件夹 = Folder
+收藏夹 = Favorit
+缩略图 = Thumbnail
+详细 = Detail
+排序 = Urutkan
+文件名 = Nama File
+扩展名 = Jenis File
+修改日期 = Tanggal Diubah
+扩展名和修改日期 = Jenis File dan Tanggal
+新建 = Baru
+改名 = Ganti Nama
+收藏 = Favorit
+刷新 = Segarkan
+全刷 = Segarkan Semua
+保存透明度（32 位） = Simpan Transparansi (32-Bit)
+质量 = Kualitas
+水平抽样 = Sampling Horizontal
+垂直抽样 = Sampling Vertikal
+文件名： = Nama File:
+保存格式： = Jenis File:
+筛选： = Filter:
+打开 = Buka
+保存 = Simpan
+取消 = Batal
+正在读取目录… = Membaca folder…
+像素 = Piksel
+大小 = Ukuran
+重命名文件夹 = Ganti Nama Folder
+重命名文件 = Ganti Nama File
+将此项目移到回收站？\n{path} = Pindahkan item ini ke Recycle Bin?\n{path}
+确认覆盖 = Konfirmasi Penimpaan
+替换已有文件？\n{path} = Ganti file yang sudah ada?\n{path}
+目标：{path} = Target: {path}
+重命名收藏夹目录 = Ganti Nama Folder Favorit
+重命名收藏夹 = Ganti Nama Favorit
+删除收藏夹 = Hapus Favorit
+从收藏夹中移除“{name}”？ = Hapus "{name}" dari favorit?
+
+# app/file_viewer/filesystem.rs
+请输入有效的单个文件名或文件夹名 = Masukkan satu nama file atau folder yang valid
+无法将项目移到回收站 = Tidak dapat memindahkan item ke Recycle Bin
+
+# app/file_viewer/filesystem/shell.rs
+外壳未返回项目 = Shell Windows tidak mengembalikan item
+Windows 外壳操作失败（0x{status}） = Operasi shell Windows gagal (0x{status})
+外壳未返回名称 = Shell Windows tidak mengembalikan nama
+
+# app/file_viewer/jpeg.rs
+JPEG 预览 = Pratinjau JPEG
+原始图像 = Gambar Asli
+JPEG 图像 = Gambar JPEG
+返回 = Kembali
+
+# app/file_viewer/sidebar.rs
+找不到收藏夹目标：{path} = Target favorit tidak ditemukan: {path}
+
+# app/dialogs.rs
+两次线性 = Bilinear
+两次立方 = Bikubik
+
+# app/dialogs/export.rs
+导出 {format} = Ekspor {format}
+JPEG 保存 = Simpan JPEG
+(1～100) = (1–100)
+色度抽样 = Subsampling Kroma
+水平方向 = Horizontal
+垂直方向 = Vertikal
+图像 = Gambar
+
+# app/dialogs/layer_selection.rs
+羽化选区（sumi） = Perhalus Tepi Seleksi (sumi)
+半径： = Radius:
+宽度： = Lebar:
+应用到画布边界线 = Terapkan juga ke Tepi Kanvas
+调整滑块时更新预览 = Perbarui Pratinjau Saat Penggeser Digerakkan
+图层名称： = Nama Layer:
+分割数： = Jumlah Bagian:
+轴对称 = Simetri Garis
+
+# app/dialogs/new_canvas.rs
+新画布 {width}×{height} = Kanvas baru {width}×{height}
+新建画布 = Kanvas Baru
+预设尺寸： = Preset:
+（自定义） = (Kustom)
+编辑预设尺寸 = Edit Preset Kanvas
+登记新的预设尺寸 = Daftarkan Preset Kanvas Baru
+高度： = Tinggi:
+打印分辨率： = Resolusi Cetak:
+背景： = Latar Belakang:
+透明 = Transparan
+像素大小： = Ukuran Piksel:
+打印尺寸： = Ukuran Cetak:
+确定后将删除所选预设。 = Klik OK untuk menghapus preset yang dipilih.
+预设尺寸名： = Nama Preset:
+宽度（像素）： = Lebar (px):
+高度（像素）： = Tinggi (px):
+分辨率： = Resolusi:
+像素/英寸 = piksel/inci
+撤销删除 = Batalkan Penghapusan
+删除预设 = Hapus Preset
+
+# app/dialogs/resize.rs
+英寸 = inci
+厘米 = cm
+毫米 = mm
+像素/厘米 = piksel/cm
+更改前 = Ukuran Saat Ini
+更改后 = Ukuran Baru
+
+# app/dialogs/resize/canvas.rs
+画布大小 = Ubah Ukuran Kanvas
+尺寸 = Ukuran
+请输入各边的扩展量，负值表示裁剪。 = Masukkan jumlah penambahan untuk tiap sisi. Nilai negatif akan memangkas.
+左 = Kiri
+上 = Atas
+右 = Kanan
+下 = Bawah
+每边调整量须在 ±999999 像素内，结果宽高须在 1 至 {max} 像素内。 = Batas: ±999999 piksel per sisi; lebar dan tinggi akhir 1 hingga {max} piksel.
+定位： = Titik Acuan:
+
+# app/dialogs/resize/image.rs
+图像大小 = Ubah Resolusi Kanvas
+重新取样： = Metode Sampel Ulang:
+约束长宽比 = Pertahankan Rasio Aspek
+锁定图像像素 = Kunci Jumlah Piksel
+宽高显示单位： = Satuan Tampilan Ukuran:
+打印分辨率显示单位： = Satuan Tampilan Resolusi Cetak:
+
+# app/docs.rs
+“{name}” 有未保存的更改。\n要在重新打开文件前保存吗？ = "{name}" memiliki perubahan yang belum disimpan.\nSimpan sebelum membuka ulang file?
+“{name}” 有未保存的更改。\n要在关闭前保存吗？ = "{name}" memiliki perubahan yang belum disimpan.\nSimpan sebelum menutup?
+不保存 = Jangan Simpan
+
+# app/documents.rs
+图像 (PNG / JPEG / BMP / TGA) = File Gambar (PNG / JPEG / BMP / TGA)
+已打开 {path} = {path} telah dibuka
+⚠ 打开失败：{error} = ⚠ Gagal membuka: {error}
+已打开 {path}（已恢复编辑历史，可撤销） = {path} telah dibuka (riwayat edit dipulihkan, pembatalan tersedia)
+⚠ SAI Ver.1 工程为只读，请另存为 .sai2 = ⚠ File SAI Ver.1 hanya dapat dibaca. Gunakan Simpan Sebagai untuk menyimpannya sebagai .sai2.
+已保存 {path} = {path} telah disimpan
+⚠ 保存失败：{error} = ⚠ Gagal menyimpan: {error}
+
+# app/extra.rs
+取色：透明 = Warna yang diambil: transparan
+⚠ 油漆桶暂不支持透明色（可先用魔棒选取再按 Delete） = ⚠ Ember Cat belum mendukung warna transparan (pilih area dengan Tongkat Ajaib, lalu tekan Delete)
+⚠ 油漆桶需要普通图层 = ⚠ Ember Cat memerlukan layer normal
+⚠ 请先合并此图层的剪贴蒙版，或启用无需合并剪贴蒙版 = ⚠ Gabungkan dahulu grup clipping layer ini, atau aktifkan penggabungan ke bawah tanpa menggabungkan grup clipping
+⚠ 下一图层是剪贴蒙版，请先合并该组或启用无需合并剪贴蒙版 = ⚠ Layer di bawahnya adalah layer clipping. Gabungkan dahulu grupnya, atau aktifkan penggabungan ke bawah tanpa menggabungkan grup clipping
+⚠ 没有可复制的内容（文件夹和空图层不能复制） = ⚠ Tidak ada yang dapat disalin (folder dan layer kosong tidak dapat disalin)
+已复制 {width}×{height} = Disalin: {width}×{height}
+已复制到 sumi 内部（系统剪贴板不可用：{error}） = Disalin di dalam sumi (papan klip sistem tidak tersedia: {error})
+⚠ 剪贴板中没有图像 = ⚠ Tidak ada gambar di papan klip
+已从剪贴板新建画布 = Kanvas baru dibuat dari papan klip
+确认重新打开画布 = Buka Ulang Kanvas
+{path}\n该文件已打开。是否放弃当前修改并重新打开？ = {path}\nFile ini sudah terbuka. Buang perubahan dan buka ulang?
+
+# app/editing.rs
+⚠ 图层或其父文件夹已隐藏，请先显示或启用允许调整不可见图层 = ⚠ Layer atau folder induknya tersembunyi. Tampilkan dahulu, atau aktifkan penyesuaian pada layer tersembunyi.
+⚠ 图层或其父文件夹已隐藏 = ⚠ Layer atau folder induknya tersembunyi
+⚠ 没有当前图层 = ⚠ Tidak ada layer yang aktif
+⚠ 图层或其父文件夹已锁定此操作 = ⚠ Kunci pada layer atau folder induknya mencegah operasi ini
+⚠ 当前图层已锁定不透明度，不能剪切 = ⚠ Tidak dapat memotong karena opasitas layer saat ini terkunci
+⚠ 剪贴蒙版的基础图层已隐藏 = ⚠ Layer dasar grup clipping tersembunyi
+撤销：{label}（AI） = Dibatalkan: {label} (AI)
+撤销：{label}（用户） = Dibatalkan: {label} (pengguna)
+重做：{label}（AI） = Diulangi: {label} (AI)
+重做：{label}（用户） = Diulangi: {label} (pengguna)
+
+# app/filters.rs
+位置： = Posisi:
+内侧 = Dalam
+居中 = Tengah
+外侧 = Luar
+x0.1 (0.1～40.0) = x0.1 (0.1–40.0)
+x0.5 (0.5～200.0) = x0.5 (0.5–200.0)
+x5.0 (5.0～1000.0) = x5.0 (5.0–1000.0)
+采样选区外 = Ambil Sampel di Luar Seleksi
+色相： = Rona:
+饱和度： = Saturasi:
+明度： = Luminans:
+亮度： = Kecerahan:
+对比度： = Kontras:
+颜色浓度： = Kepekatan Warna:
+({min}～{max}) = ({min} hingga {max})
+色相饱和度|着色 = Warnai
+⚠ 预览失败：{error} = ⚠ Pratinjau gagal: {error}
+⚠ 无法启动预览线程：{error} = ⚠ Tidak dapat memulai thread pratinjau: {error}
+计算线程异常退出 = Thread filter berhenti secara tidak normal
+计算线程已退出 = Thread filter telah berhenti
+
+# == 面板、图层、颜色 ==
+
+# panels.rs
+滤色 = Screen
+叠加 = Overlay
+阴影 = Shade
+发光 = Shine
+明暗 = Shade/Shine
+加深 = Burn
+减淡 = Dodge
+加深/减淡 = Burn/Dodge
+变暗 = Darken
+颜色加深 = Color Burn
+线性加深 = Linear Burn
+深色 = Darken Color
+变亮 = Lighten
+颜色减淡 = Color Dodge
+线性减淡（添加） = Linear Dodge (Add)
+浅色 = Lighten Color
+柔光 = Soft Light
+强光 = Hard Light
+亮光 = Vivid Light
+线性光 = Linear Light
+点光 = Pin Light
+实色混合 = Hard Mix
+[TS] 实色混合 = [TS] Hard Mix
+[TS] 差值 = [TS] Difference
+差值 = Difference
+排除 = Exclude
+减去 = Subtract
+划分 = Divide
+色相 = Rona
+饱和度 = Saturasi
+明度 = Luminositas
+快捷键 {key} = Pintasan: {key}
+任何工具下 Ctrl+拖动也可移动 = Ctrl+seret juga memindahkan saat alat apa pun aktif.
+使用笔刷工具时，Alt+单击或右键也可取色 = Saat memakai alat kuas, Alt+klik atau klik kanan juga mengambil warna.
+没有默认快捷键 = Tidak ada pintasan default
+快捷键 无（X 用于交换颜色） = Tidak ada pintasan (X untuk menukar warna)
+拖动旋转视图 = Seret untuk memutar tampilan.
+拖动平移视图 = Seret untuk menggeser tampilan.
+拖动以绘制渐变线，按 Enter 确定，按 Esc 中止 = Seret untuk menggambar garis gradasi. Tekan Enter untuk menerapkan atau Esc untuk batal.
+单击以填充颜色相近的连续区域（有选区时仅填充选区内部） = Klik untuk mengisi area bersambung dengan warna serupa. Jika ada seleksi, hanya bagian dalamnya yang diisi.
+单击或拖动以取色；使用任意笔刷工具时，Alt+单击或右键也可取色 = Klik atau seret untuk mengambil warna. Saat memakai alat kuas apa pun, Alt+klik atau klik kanan juga dapat digunakan.
+color_picker|拼合图像 = Gambar Gabungan
+重采样 = Sampel Ulang
+网格 = Grid
+方式 = Mode
+格子 = Kisi
+grid_warp|曲线 = Kurva
+应用 (Enter) = Terapkan (Enter)
+取消 (Esc) = Batal (Esc)
+拖动手柄缩放（Shift 保持比例），框外拖动旋转，框内拖动移动；Ctrl+拖动角点：自由变形；双击应用 = Seret gagang untuk mengubah ukuran (tahan Shift untuk mempertahankan proporsi). Seret di luar kotak untuk memutar atau di dalam untuk memindahkan. Ctrl+seret sudut untuk distorsi bebas. Klik ganda untuk menerapkan.
+拖动：移动选中部分（无选区时移动整个图层） = Seret untuk memindahkan bagian yang dipilih, atau seluruh layer jika tidak ada seleksi.
+顺时针 90° = Putar 90° Searah Jarum Jam
+逆时针 90° = Putar 90° Berlawanan Jarum Jam
+变换 (Ctrl+T) = Transformasi (Ctrl+T)
+自由变形 = Distorsi Bebas
+网格变形 = Distorsi Grid
+拖动选择矩形；单击取消选择 = Seret untuk menyeleksi area kotak. Klik untuk membatalkan seleksi.
+拖动以圈选，或逐点单击；双击、按 Enter 或单击起点闭合，按 Esc 放弃 = Seret untuk melingkari area atau klik titik demi titik. Klik ganda, tekan Enter, atau klik titik awal untuk menutup. Tekan Esc untuk batal.
+单击选择颜色相近的连续区域 = Klik untuk menyeleksi area bersambung dengan warna serupa.
+Shift 添加　Alt 减去　Shift+Alt 交集 = Shift: tambah, Alt: kurangi, Shift+Alt: irisan.
+色差 = Toleransi Warna
+闭合间隙 = Penutupan Celah
+将线条上小于此值 2 倍的缺口视为封闭 = Celah pada garis yang lebih sempit dari dua kali nilai ini dianggap tertutup.
+选区向线条下方扩展 = Perluas seleksi ke bawah garis.
+取样 = Sampel Dari
+合成图像 = Gambar Gabungan
+减少遗漏 = Sertakan Piksel Tepi
+同时选中区域边缘的半透明小点（线条末端） = Sertakan juga titik kecil semitransparan di tepi area, misalnya di ujung garis.
+前景 = Latar Depan
+交换前景色和背景色（X） = Tukar warna latar depan dan latar belakang (X).
+背景 = Latar Belakang
+透明色 = Warna Transparan
+（正在用透明色画） = (Melukis dengan warna transparan)
+输入十六进制颜色 = Masukkan warna heksadesimal.
+填充向线条下方扩展 = Perluas isian ke bawah garis.
+笔压影响大小 = Tekanan pena memengaruhi ukuran kuas.
+笔压为 0 时的大小 = Ukuran kuas saat tekanan pena nol.
+笔压影响浓度 = Tekanan pena memengaruhi kepekatan kuas.
+笔压为 0 时的浓度 = Kepekatan kuas saat tekanan pena nol.
+硬度 = Kekerasan
+硬度 {percent}% = Kekerasan {percent}%
+画布颜色混入颜料的比例 = Seberapa banyak warna kanvas bercampur ke dalam warna kuas.
+颜料吸收画布透明度的程度 = Seberapa banyak transparansi kanvas yang diserap kuas.
+吸起的颜色沿笔画拖多远 = Seberapa jauh warna yang terambil terbawa sepanjang goresan.
+笔压→混色 = Tekanan untuk Pencampuran
+笔压低于阈值时仅晕开，不添加笔刷颜色 = Di bawah tekanan ini, kuas hanya membaurkan cat yang ada tanpa menambahkan warna.
+阈值（模糊笔压） = Ambang tekanan untuk blur.
+高级 = Lanjutan
+锐利度 = Ketajaman
+细笔的边缘更锐利 = Pertajam tepi goresan tipis.
+浓度增强 = Penguatan Kepekatan
+旧版笔压 = Tekanan Versi Lama
+SAI Ver1 Prs Spec.：笔压按旧版规则影响浓度 = Gunakan respons tekanan SAI Ver.1 untuk kepekatan kuas.
+防抖 = Stabilisator
+0 不平滑；1–15 取最近 N 个点的平均；S-1～S-7 更强的两级平滑 = 0 berarti tanpa penghalusan. Level 1–15 merata-ratakan N titik terakhir. S-1 hingga S-7 memakai penghalusan dua tahap yang lebih kuat.
+打开文件时的提示 = Peringatan Saat Membuka File
+sumi 尚不支持以下内容，已作近似处理或跳过： = sumi belum mendukung hal-hal berikut; hasilnya dibuat mendekati atau dilewati:
+
+# layers.rs, layers/effects.rs, layers/list.rs
+线性加深 (SAI) = Linear Burn (SAI)
+线性减淡 (SAI) = Linear Dodge (SAI)
+线性光 (SAI) = Linear Light (SAI)
+颜色加深 (SAI) = Color Burn (SAI)
+颜色减淡 (SAI) = Color Dodge (SAI)
+亮光 (SAI) = Vivid Light (SAI)
+混合模式 = Mode
+穿透 = Tembus
+锁定 = Kunci
+创建剪贴蒙版 = Grup Clipping
+指定为选区样本 = Sumber Seleksi
+【无质感】 = [Tanpa Tekstur]
+【{name}】 = [{name}]
+应用到钢笔线 = Terapkan ke Goresan Pena
+layer_effects|特殊效果 = Efek
+【无效果】 = [Tanpa Efek]
+水彩边界 = Tepi Basah
+颜色二值化 = Warna Biner
+宽度 = Lebar
+阈值 = Ambang
+（只保留） = (Hanya Disimpan)
+{n}分割 = Jumlah bagian: {n}
+
+# layers/menu.rs
+取消(&X) = Batal(&X)
+取消标记为可见性目标 = Hapus Tanda Target Visibilitas
+标记为可见性目标 = Tandai sebagai Target Visibilitas
+上移 = Naikkan
+下移 = Turunkan
+组合 = Kelompokkan
+解散图层组 = Lepas Folder Layer
+图层蒙版 = Mask Layer
+新建（全部显示） = Baru (Tampilkan Semua)
+新建（全部隐藏） = Baru (Sembunyikan Semua)
+从选区新建 = Baru dari Seleksi
+删除蒙版 = Hapus Mask
+应用蒙版 = Terapkan Mask
+停用蒙版 = Nonaktifkan Mask
+启用蒙版 = Aktifkan Mask
+改为编辑图层 = Beralih ke Edit Layer
+改为编辑蒙版 = Beralih ke Edit Mask
+
+# ui/color_assets.rs, ui/swatch.rs
+asset_manager|色板 = Palet Warna
+便签薄 = Papan Coret
+名称 = Nama
+新建便签薄 = Papan Coret Baru
+新建色板 = Palet Warna Baru
+便签薄名称已存在。 = Nama papan coret sudah ada.
+色板名称已存在。 = Nama palet warna sudah ada.
+色板数量已达上限。 = Jumlah palet warna telah mencapai batas.
+导入色板… = Impor Palet Warna…
+SAI 2 色板 = Palet Warna SAI 2
+移动到分组 = Pindahkan ke Grup
+【未整理】 = [Belum Ditata]
+删除便签薄“{name}”？ = Hapus papan coret "{name}"?
+删除色板“{name}”？ = Hapus palet warna "{name}"?
+确认删除 = Konfirmasi Penghapusan
+分组名称 = Nama Grup
+新建分组 = Grup Baru
+重命名分组 = Ganti Nama Grup
+删除分组 = Hapus Grup
+删除分组并将组内素材移回【未整理】？ = Hapus grup ini dan pindahkan asetnya kembali ke [Belum Ditata]?
+确认删除分组 = Konfirmasi Penghapusan Grup
+便签薄：{name} = Papan coret: {name}
+新建便签薄… = Papan Coret Baru…
+管理便签薄… = Kelola Papan Coret…
+找不到便签薄。 = Papan coret tidak ditemukan.
+请输入未使用的便签薄名称。 = Masukkan nama papan coret yang belum digunakan.
+便签薄数量已达上限。 = Jumlah papan coret telah mencapai batas.
+便签薄编号已用尽。 = Nomor ID papan coret sudah habis.
+至少保留一本便签薄。 = Setidaknya satu papan coret harus tersisa.
+已移除便签薄，无法删除图像文件：{error} = Papan coret telah dihapus, tetapi file gambarnya tidak dapat dihapus: {error}
+色板文件过大 = File palet warna terlalu besar
+无法读取此版本或格式的色板 = Versi atau format file palet warna ini tidak dapat dibaca
+
+# app/color_panel/
+背景色 = Warna Latar Belakang
+前景色 = Warna Latar Depan
+设置画布的背景颜色 = Atur Warna Latar Belakang Kanvas
+十六进制 = Hex
+hsl|亮度 = Kecerlangan
+hsv|明度 = Kecerahan
+红 = Merah
+绿 = Hijau
+蓝 = Biru
+请输入十六进制数字 = Masukkan angka heksadesimal
+色轮 = Roda Warna
+RGB 滑块 = Penggeser RGB
+HSV/HSL 滑块 = Penggeser HSV/HSL
+中间色条 = Pencampur Warna
+色板 = Palet Warna
+调色盘 = Papan Coret
+撤销调色盘 = Batalkan di Papan Coret
+重做调色盘 = Ulangi di Papan Coret
+清除调色盘 = Kosongkan Papan Coret
+读取失败，单击以重试 = Gagal memuat. Klik untuk mencoba lagi.
+新建色板… = Palet Warna Baru…
+管理色板… = Kelola Palet Warna…
+存入前景色 = Simpan Warna Latar Depan
+颜色名称… = Nama Warna…
+删除颜色 = Hapus Warna
+颜色名称 = Nama Warna
+
+# app/navigator.rs, app/scratchpad.rs
+缩放比例 = Skala
+显示角度 = Sudut Tampilan
+便签薄宽高不能超过 4096 像素。 = Lebar dan tinggi papan coret tidak boleh melebihi 4096 piksel.
+便签薄读取失败：{error} = Tidak dapat memuat papan coret: {error}
+
+# 键里的“ = ”会和文件格式冲突，这几句的中文改用全角“＝”
+0＝双线性变形（默认），100＝透视 = 0 = distorsi bilinear (default), 100 = perspektif
+与单击处颜色的最大差异（0＝完全相同） = Selisih terbesar dari warna yang diklik (0 = hanya warna yang sama persis)
+以透明色绘制＝以当前笔刷擦除（-） = Melukis dengan warna transparan sama dengan menghapus memakai kuas saat ini (-)
+相邻笔印的距离，占笔刷直径的比例。0＝自动 = Jarak antarcap kuas sebagai proporsi diameter kuas. 0 = otomatis
+便签薄{n} = Papan Coret{n}
+色板{n} = Palet Warna{n}
+
+# == 素材管理器、继承 SAI 设置 ==
+
+# app/asset_manager.rs
+笔刷纹理 = Tekstur Kuas
+笔刷形状(渗化) = Bentuk Kuas (Rembesan)
+鬃毛 = Bulu Kuas
+笔刷形状 = Bentuk Kuas
+未分组 = Tanpa Grup
+没有可写的素材文件夹，请先设置 SAI 素材文件夹。 = Tidak ada folder aset yang dapat ditulisi. Atur folder aset SAI terlebih dahulu.
+ARGB 散布选项已确认，未生成素材文件 = Opsi sebaran ARGB telah dikonfirmasi. Tidak ada file aset yang dibuat.
+已保存素材：{path} = Aset telah disimpan: {path}
+新建图层纸张质感 = Tekstur Kertas Layer Baru
+新建散布图像 = Gambar Sebaran Baru
+新建笔刷纹理 = Tekstur Kuas Baru
+新建笔刷形状 = Bentuk Kuas Baru
+笔形 = Bentuk
+渗化 = Rembesan
+63 × 63 像素，1 至 63 个黑色毛点 = 63 × 63 piksel, dengan 1 hingga 63 titik bulu hitam
+取样方式 = Metode Sampling
+黑色背景上的白色 = Putih di Latar Hitam
+白色背景上的黑色 = Hitam di Latar Putih
+图层图像（仅 Alpha） = Gambar Layer (Hanya Alfa)
+图层图像（ARGB） = Gambar Layer (ARGB)
+请选择有效的 8 位 BMP 素材。 = Pilih aset BMP 8-bit yang valid.
+无效文件名 = Nama file tidak valid
+同名素材已存在，请先重命名文件。 = Aset dengan nama yang sama sudah ada. Ganti nama filenya terlebih dahulu.
+素材不存在 = Aset tidak ditemukan
+找不到素材所属文件夹 = Folder tempat aset ini berada tidak ditemukan
+只能删除当前素材文件夹里的素材。 = Hanya aset dalam folder aset saat ini yang dapat dihapus.
+{error}；恢复素材失败：{undo} = {error}; gagal memulihkan aset: {undo}
+素材/工具管理器 = Pengelola Aset
+打开文件夹 = Buka Folder
+从图层制作… = Buat dari Layer…
+添加… = Tambah…
+8 位 BMP = BMP 8-Bit
+已添加素材 = Aset telah ditambahkan
+重新扫描 = Pindai Ulang
+将素材“{name}”移入 deleted 文件夹？ = Pindahkan aset "{name}" ke folder deleted?
+已移至 {path} = Dipindahkan ke {path}
+分组 = Grup
+组名 = Nama Grup
+新建组 = Grup Baru
+移至分组 = Pindahkan ke Grup
+此组没有素材 = Tidak ada aset dalam grup ini
+完成 = Selesai
+普通图层 = Layer Normal
+Ver.1 = Ver.1
+钢笔图层 = Layer Pena
+形状图层 = Layer Bentuk
+重命名组 = Ganti Nama Grup
+删除组 = Hapus Grup
+此组没有自定义工具 = Tidak ada alat kustom dalam grup ini
+asset_manager|工具 = Alat
+
+# app/assets.rs
+SAI 素材：{path}（形状 {shapes}，笔刷纹理 {textures}，纸张 {papers}） = Aset SAI: {path} (bentuk: {shapes}, tekstur kuas: {textures}, kertas: {papers})
+选择 SAI 工具文件夹（custool、nrm 或 ink） = Pilih Folder Alat SAI (custool, nrm, atau ink)
+⚠ {path} 中没有可导入的 SAI 工具 = ⚠ Tidak ada alat SAI yang dapat diimpor di {path}
+已导入 {added} 个 SAI 工具（{groups} 组） = {added} alat SAI telah diimpor ({groups} grup)
+已导入 {added} 个 SAI 工具（{groups} 组）；{unreadable} 个文件无法读取 = {added} alat SAI telah diimpor ({groups} grup); {unreadable} file tidak dapat dibaca
+已导入 {added} 个 SAI 工具（{groups} 组）；已跳过 sumi 尚不支持的工具 {count} 个：{names} = {added} alat SAI telah diimpor ({groups} grup); {count} alat yang belum didukung sumi dilewati: {names}
+、 = ", "
+已导入 {added} 个 SAI 工具（{groups} 组）；已跳过 sumi 尚不支持的工具 {count} 个：{names}；{unreadable} 个文件无法读取 = {added} alat SAI telah diimpor ({groups} grup); {count} alat yang belum didukung sumi dilewati: {names}; {unreadable} file tidak dapat dibaca
+选择 SAI 素材文件夹（SAIv2\settings） = Pilih Folder Aset SAI (SAIv2\settings)
+
+# app/migrate.rs
+选择要继承的设置 = Pilih Pengaturan yang Akan Diimpor
+不继承设置 = Jangan Impor Pengaturan
+继承 SAI Ver.1(Ver.1.0.2 或更新) 的设置 = Impor Pengaturan SAI Ver.1 (Ver.1.0.2 atau Lebih Baru)
+继承 SAI Ver.2 2015-04-24～2019-08-12 进度报告版的设置 = Impor Pengaturan SAI Ver.2 Versi Pratinjau (2015-04-24 hingga 2019-08-12)
+SAI Ver.1 安装目录 = Folder Instalasi SAI Ver.1
+SAI Ver.2 设置目录 = Folder Pengaturan SAI Ver.2
+请选择包含旧设置的目录。只还原操作习惯时可留空并勾选下方选项。 = Pilih folder yang berisi pengaturan lama. Untuk memulihkan cara pengoperasian saja, biarkan kosong dan centang opsi di bawah.
+旧版安装目录（素材，可选） = Folder Instalasi Lama (Aset, Opsional)
+可从 settings2.ssd 读取工具和全局快捷键，也可读取独立工具文件和笔刷素材。 = Alat dan pintasan global dapat dibaca dari settings2.ssd. File alat terpisah dan aset kuas juga dapat dibaca.
+可继承支持的工具和笔刷素材。选择本机安装目录时也可继承输入设置，最小笔压支持 0～50%。 = Alat dan aset kuas yang didukung dapat diimpor. Jika folder instalasi di komputer ini dipilih, pengaturan input juga dapat diimpor. Tekanan minimum yang didukung adalah 0–50%.
+尽可能还原从Ver.1 升级到 Ver.2 后被改动的行为和操作 = Sedapat Mungkin Pulihkan Perilaku dan Pengoperasian Ver.1 yang Berubah di Ver.2
+设置目录　{path} = Folder pengaturan: {path}
+素材目录　{path} = Folder aset: {path}
+确认后，工具会加入 sumi 的工具组，素材会复制到 sumi 的素材目录。源目录始终只读。 = Setelah dikonfirmasi, alat ditambahkan ke grup alat sumi dan aset disalin ke folder aset sumi. Folder sumber hanya dibaca dan tidak diubah.
+工具（{n}） = Alat ({n})
+快捷键（{n}） = Pintasan Keyboard ({n})
+素材（{n}） = Aset ({n})
+还原 Ver.1 操作 = Pulihkan Pengoperasian Ver.1
+启用选择工具的快捷键变换操作（250 毫秒）；组合键后抑制修饰键拖动 300 毫秒。 = Mengaktifkan Pintasan Tahan untuk memilih alat (250 ms); setelah kombinasi tombol, tombol pengubah seret diabaikan selama 300 ms.
+启用反向滚轮缩放及 Ver.1 视图滚动范围。 = Membalik arah zoom roda mouse dan mengaktifkan rentang gulir tampilan Ver.1.
+手抖修正为 1～15 时，画笔笔画的出入锋与 Ver.1 一致。 = Pada stabilisator 1–15, goresan kuas memakai peruncingan Ver.1.
+本机 SAI Ver.1 用户设置（优先使用已保存的值） = Pengaturan Pengguna SAI Ver.1 di Komputer Ini (Nilai Tersimpan Diutamakan)
+选择工具的快捷键变换操作：开 = Pintasan Tahan untuk memilih alat: Aktif
+选择工具的快捷键变换操作：关 = Pintasan Tahan untuk memilih alat: Nonaktif
+最短按键时间：{ms} 毫秒 = Waktu tahan minimum: {ms} ms
+按住快捷键时拖动即临时切换：开 = Beralih sementara saat menyeret sambil menahan pintasan: Aktif
+按住快捷键时拖动即临时切换：关 = Beralih sementara saat menyeret sambil menahan pintasan: Nonaktif
+最小笔压：{percent}% = Tekanan minimum: {percent}%
+组合键后抑制修饰键拖动：{ms} 毫秒 = Waktu mengabaikan tombol pengubah seret setelah pintasan: {ms} ms
+移动拖动生效距离：{px} px = Ambang seret untuk memindahkan: {px} px
+缩放拖动生效距离：{px} px = Ambang seret untuk zoom: {px} px
+Ctrl＋单击选择图层：开 = Pilih layer dengan Ctrl+klik: Aktif
+Ctrl＋单击选择图层：关 = Pilih layer dengan Ctrl+klik: Nonaktif
+手抖修正：{level} = Stabilisator: {level}
+吸管启动时取样：拼合图像 = Sumber pipet saat dimulai: Gambar Gabungan
+吸管启动时取样：当前图层 = Sumber pipet saat dimulai: Layer Saat Ini
+选择目录… = Pilih Folder…
+继承旧版设置 = Impor Pengaturan Sebelumnya
+确认继承设置 = Konfirmasi Impor Pengaturan
+确认导入 = Konfirmasi Impor
+重试保存 = Coba Simpan Lagi
+关闭 = Tutup
+设置尚未全部写入，将继续自动重试保存。 = Belum semua pengaturan tersimpan. sumi akan terus mencoba menyimpannya secara otomatis.
+未找到设置目录。请选择目录后再预览。 = Folder pengaturan tidak ditemukan. Pilih folder sebelum melihat pratinjau.
+已使用 sumi 默认设置 = Pengaturan default sumi telah digunakan
+已还原支持的 Ver.1 操作。已继承 Ver.1 输入设置 = Pengoperasian Ver.1 yang didukung telah dipulihkan. Pengaturan input Ver.1 telah diimpor
+已还原支持的 Ver.1 操作 = Pengoperasian Ver.1 yang didukung telah dipulihkan
+已继承 Ver.1 输入设置 = Pengaturan input Ver.1 telah diimpor
+无法保存 sumi 设置：{error} = Tidak dapat menyimpan pengaturan sumi: {error}
+
+# app/migrate_import.rs
+{path}：{error} = {path}: {error}
+{path}：跳过文件系统链接 = {path}: tautan sistem file dilewati
+{path}：工具超过 4096 个 = {path}: jumlah alat melebihi 4096
+不是普通文件 = Bukan file biasa
+工具行数过多 = File alat memiliki terlalu banyak baris
+缺少 tidstr = tidstr tidak ada
+{path}：工具编号重复 = {path}: ID alat duplikat
+Ver.1 普通工具 = Alat Layer Normal Ver.1
+Ver.1 钢笔工具 = Alat Pena Ver.1
+Ver.2 普通工具 = Alat Layer Normal Ver.2
+Ver.2 钢笔工具 = Alat Pena Ver.2
+Ver.2 工具 = Alat Ver.2
+/keycfg [{slot}]：sumi 无法映射命令 {name} = /keycfg [{slot}]: sumi tidak memiliki perintah yang sesuai untuk {name}
+/keycfg [{slot}]：不支持的键位（{name}） = /keycfg [{slot}]: kombinasi tombol tidak didukung ({name})
+{path}：sumi 无法读取此 BMP，已跳过 = {path}: BMP ini tidak dapat dibaca sumi dan dilewati
+{folder} / {name} 已存在，保留现有素材 = {folder} / {name} sudah ada; aset yang ada dipertahankan
+{path} 已存在，保留现有参数 = {path} sudah ada; parameter yang ada dipertahankan
+{path}：请选择目录 = {path}: pilih folder
+{path}：请选择素材目录 = {path}: pilih folder aset
+{group} / {name}（{id}）：sumi 无法映射此工具 = {group} / {name} ({id}): sumi tidak memiliki alat yang sesuai
+{path}：找不到设置目录 = {path}: folder pengaturan tidak ditemukan
+{path}：sumi 的写入目标与 SAI 来源重叠，请选择独立的来源目录。 = {path}: tujuan penulisan sumi tumpang tindih dengan sumber SAI. Pilih folder sumber yang terpisah.
+{action}：跳过快捷键 {key}，空格键固定用于拖动平移、旋转和缩放视图 = {action}: pintasan {key} dilewati karena Space khusus untuk menggeser, memutar, dan zoom tampilan
+{action}：跳过快捷键 {key}，带 Ctrl 的 Tab 组合固定用于切换画布 = {action}: pintasan {key} dilewati karena kombinasi Tab dengan Ctrl khusus untuk beralih kanvas
+{action}：快捷键 {key} 已被占用，保留原绑定 = {action}: pintasan {key} sudah digunakan; fungsi semula dipertahankan
+{name}：不支持的工具热键 {vk} = {name}: tombol pintasan alat {vk} tidak didukung
+{name}：跳过热键 {key}，空格键固定用于拖动平移、旋转和缩放视图 = {name}: tombol pintasan {key} dilewati karena Space khusus untuk menggeser, memutar, dan zoom tampilan
+{name}：跳过热键 {key}，带 Ctrl 的 Tab 组合固定用于切换画布 = {name}: tombol pintasan {key} dilewati karena kombinasi Tab dengan Ctrl khusus untuk beralih kanvas
+{name}：热键 {key} 已被占用，保留原绑定 = {name}: tombol pintasan {key} sudah digunakan; fungsi semula dipertahankan
+此目录没有可新增的工具、素材或快捷键。 = Tidak ada alat, aset, atau pintasan baru di folder ini.
+找不到素材来源 = Sumber aset tidak ditemukan
+{path}：素材自预览后已改变，请重新预览 = {path}: aset telah berubah sejak pratinjau. Lihat pratinjau lagi
+{path}：复制时素材改变，请重新预览 = {path}: aset berubah saat disalin. Lihat pratinjau lagi
+{path}：回滚失败：{error} = {path}: gagal mengembalikan ke keadaan semula: {error}
+{error}；{message} = {error}; {message}
+{path}：不是目录 = {path}: bukan folder
+合并后超出 4096 个自定义工具的上限。 = Impor ini akan melebihi batas 4096 alat kustom.
+快捷键自预览后已改变，请重新预览。 = Pintasan telah berubah sejak pratinjau. Lihat pratinjau lagi.
+合并后超出 64 个素材目录的上限。 = Impor ini akan melebihi batas 64 folder aset.
+合并后的界面设置超过 16 MiB。 = Setelah digabungkan, pengaturan antarmuka akan melebihi 16 MiB.
+未能导入：{names} = Tidak dapat mengimpor: {names}
+合并后超出 256 个自定义工具组的上限。 = Impor ini akan melebihi batas 256 grup alat kustom.
+合并后的工具设置超过 16 MiB。 = Setelah digabungkan, pengaturan alat akan melebihi 16 MiB.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。 = {tools} alat, {files} file aset, dan {shortcuts} pintasan telah diimpor.
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已还原支持的 Ver.1 操作 = {tools} alat, {files} file aset, dan {shortcuts} pintasan telah diimpor. Pengoperasian Ver.1 yang didukung telah dipulihkan
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已继承 Ver.1 输入设置 = {tools} alat, {files} file aset, dan {shortcuts} pintasan telah diimpor. Pengaturan input Ver.1 telah diimpor
+已导入 {tools} 个工具、{files} 个素材文件和 {shortcuts} 个快捷键。已还原支持的 Ver.1 操作。已继承 Ver.1 输入设置 = {tools} alat, {files} file aset, dan {shortcuts} pintasan telah diimpor. Pengoperasian Ver.1 yang didukung telah dipulihkan. Pengaturan input Ver.1 telah diimpor
+
+# app/migrate_v1.rs
+工具 INI 过大 = File INI alat terlalu besar
+无法按当前 Windows 代码页解码工具 INI = Tidak dapat mendekode file INI alat dengan halaman kode Windows saat ini
+无效的工具 INI 编码 = Encoding file INI alat tidak valid
+此工具 INI 需要 Windows 本地代码页，请使用 UTF-8 或带 BOM 的 UTF-16LE 副本 = File INI alat ini memerlukan halaman kode Windows lokal. Gunakan salinan dalam format UTF-8 atau UTF-16LE dengan BOM
+UTF-16LE 工具 INI 长度无效 = Panjang file INI alat UTF-16LE tidak valid
+无效的 UTF-16LE 工具 INI = File INI alat UTF-16LE tidak valid
+无效的 UTF-8 工具 INI = File INI alat UTF-8 tidak valid
+无效的工具 INI = File INI alat tidak valid
+缺少有效的 [ToolParam] id = [ToolParam] id yang valid tidak ada
+未支持的 Ver.1 工具类型 {id} = Jenis alat Ver.1 {id} tidak didukung
+缺少对应 Ver.1 原厂工具 = Alat bawaan Ver.1 yang sesuai tidak ditemukan
+工具参数无效 = Parameter alat tidak valid
+
+# == 其余文件 ==
+
+# app.rs
+旋转视图 = Putar Tampilan
+抓手 = Tangan
+文字 = Teks
+吸管 = Pipet
+
+# app/chrome.rs
+手抖修正 = Stabilisator
+磁盘使用量 = Penggunaan Disk
+内存使用量 = Penggunaan Memori
+停止 = Hentikan
+继续 = Lanjutkan
+直线模式  |  {status} = Mode Garis Lurus  |  {status}
+
+# app/floating.rs
+色 = Warna
+工具首选项 = Preferensi Alat
+锐化 = Ketajaman
+浓度增幅 = Penguatan Kepekatan
+禁用笔压浓度辅助 = Nonaktifkan Bantuan Kontrol Kepekatan
+禁用根据笔压调节浓度的辅助功能 = Nonaktifkan bantuan yang menyesuaikan kepekatan kuas berdasarkan tekanan pena.
+降低扁平画笔的波纹 = Kurangi Riak pada Kuas Pipih
+笔压感应 = Sensitivitas Tekanan
+
+# app/frame.rs
+AI 正在作画，请先单击“停止”再关闭 = AI sedang menggambar. Klik "Hentikan" sebelum menutup
+
+# app/layout.rs
+⚠ 无法保存界面设置：{error} = ⚠ Tidak dapat menyimpan pengaturan antarmuka: {error}
+
+# app/mcp.rs
+已暂停，等待当前步骤完成 = Dijeda, menunggu langkah saat ini selesai
+已继续 = Dilanjutkan
+等待连接 = Menunggu koneksi
+⚠ 无法允许 AI 连接：{error} = ⚠ Tidak dapat mengizinkan koneksi AI: {error}
+已关闭 = Dinonaktifkan
+AI 正在作画：第 {step}/{total} 步 = AI sedang menggambar: langkah {step} dari {total}
+AI 已暂停，可编辑画布 = AI dijeda; kanvas dapat diedit
+AI 已连接 = AI terhubung
+{count} 个 AI 已连接 = {count} AI terhubung
+AI 等待连接 = Menunggu koneksi AI
+AI 未连接 = AI tidak terhubung
+上次操作：{name} = Tindakan terakhir: {name}
+操作失败：{name} = Tindakan gagal: {name}
+
+# app/pen.rs
+添加／移动锚点 (Ctrl) = Tambah/Pindahkan Titik Jangkar (Ctrl)
+删除锚点／曲线 (Alt) = Hapus Titik Jangkar/Kurva (Alt)
+宏变形 (Shift) = Distorsi Jalur (Shift)
+切换变形支点 = Alihkan Titik Tumpu Distorsi
+移动路径 = Pindahkan Jalur
+复制移动路径 = Duplikat Jalur
+删除路径 = Hapus Jalur
+连接路径 = Sambungkan Jalur
+切换锐角点 = Alihkan Titik Sudut
+移动图形 = Pindahkan Bentuk
+路径编辑|选择 = Pilih
+
+# app/pen/tools.rs
+已读取线条：大小 {size}，浓度 {density} = Goresan terbaca: ukuran {size}, kepekatan {density}
+
+# app/persgrid.rs
+三点透视网格 = Grid Perspektif 3 Titik
+二点透视网格 = Grid Perspektif 2 Titik
+绿轴分割数 = Jumlah Bagian Sumbu Hijau
+蓝轴分割数 = Jumlah Bagian Sumbu Biru
+红轴分割数 = Jumlah Bagian Sumbu Merah
+吸附 = Snap
+格线 = Garis Grid
+交点 = Perpotongan Grid
+检测消失点 = Deteksi Titik Hilang
+固定消失点 = Kunci Titik Hilang
+暂停吸附 = Nonaktifkan Snap Sementara
+当前面 = Sisi Saat Ini
+对面 = Sisi Seberang
+绿轴起始面 = Sisi Awal Sumbu Hijau
+绿轴末端面 = Sisi Akhir Sumbu Hijau
+蓝轴起始面 = Sisi Awal Sumbu Biru
+蓝轴末端面 = Sisi Akhir Sumbu Biru
+切换网格表面 = Ganti Permukaan Grid
+
+# app/persruler.rs
+一点透视尺 = Penggaris Perspektif 1 Titik
+二点透视尺 = Penggaris Perspektif 2 Titik
+三点透视尺 = Penggaris Perspektif 3 Titik
+
+# app/symmruler.rs
+对称尺 = Penggaris Simetri
+将对称尺中心对齐到像素中心 = Sejajarkan Pusat Penggaris Simetri ke Pusat Piksel
+将对称尺中心对齐到像素边界 = Sejajarkan Pusat Penggaris Simetri ke Batas Piksel
+
+# app/text.rs
+大小 {size} px = Ukuran {size} px
+粗体 = Tebal
+斜体 = Miring
+竖排 = Vertikal
+将轮廓对齐到像素边界 = Sejajarkan Garis Luar ke Batas Piksel
+
+# app/transforms.rs
+⚠ 文件夹不能直接移动或变换，请选择其中的图层 = ⚠ Folder tidak dapat dipindahkan atau ditransformasi langsung. Pilih layer di dalamnya
+⚠ 此图层含未解析的数据，无法移动或变换 = ⚠ Layer ini berisi data yang tidak dikenali sehingga tidak dapat dipindahkan atau ditransformasi
+钢笔和形状图层可使用自由变换来平移、缩放和旋转 = Gunakan Transformasi Bebas untuk memindahkan, mengubah ukuran, dan memutar layer pena dan layer bentuk
+所选控制点已失效，请重新选择 = Titik kontrol yang dipilih sudah tidak valid. Pilih lagi
+⚠ 图层上没有可变换的内容 = ⚠ Tidak ada yang dapat ditransformasi pada layer ini
+拖动边或角缩放，Shift 保持比例。Enter 应用，Esc 取消 = Seret tepi atau sudut untuk mengubah ukuran; Shift mempertahankan proporsi. Enter untuk menerapkan, Esc untuk batal
+拖动边、角或框外区域旋转。Enter 应用，Esc 取消 = Seret tepi, sudut, atau area di luar kotak untuk memutar. Enter untuk menerapkan, Esc untuk batal
+拖动手柄缩放（Shift 保持比例），框外旋转，框内移动。Enter 应用，Esc 取消 = Seret gagang untuk mengubah ukuran (Shift mempertahankan proporsi), di luar kotak untuk memutar, atau di dalam untuk memindahkan. Enter untuk menerapkan, Esc untuk batal
+变换：拖动手柄缩放（Shift 保持比例），框外拖动旋转，框内拖动移动，Ctrl+角点自由变形；Enter／双击应用，Esc 取消 = Transformasi: seret gagang untuk mengubah ukuran (Shift mempertahankan proporsi), di luar kotak untuk memutar, di dalam untuk memindahkan, atau Ctrl+sudut untuk distorsi bebas. Enter/klik ganda untuk menerapkan, Esc untuk batal
+缩放：Enter 应用，Esc 取消 = Ubah ukuran: Enter untuk menerapkan, Esc untuk batal
+旋转：Enter 应用，Esc 取消 = Putar: Enter untuk menerapkan, Esc untuk batal
+自由变换：Enter 应用，Esc 取消 = Transformasi bebas: Enter untuk menerapkan, Esc untuk batal
+变换已取消 = Transformasi dibatalkan
+变换已应用 = Transformasi diterapkan
+变换未改变图层 = Transformasi tidak mengubah layer
+
+# app/selection.rs
+⚠ 文件夹不含自身的像素，请选择普通图层 = ⚠ Folder tidak memiliki piksel sendiri. Pilih layer normal
+
+# app/strokes.rs
+⚠ 当前选中的是文件夹，无法直接在其上绘画 = ⚠ Yang dipilih adalah folder. Pilih layer untuk melukis
+⚠ 无法在对称尺上绘画，请选择普通或钢笔图层 = ⚠ Tidak dapat melukis di penggaris simetri. Pilih layer normal atau layer pena
+⚠ 无法在透视尺上绘画，请选择普通或钢笔图层 = ⚠ Tidak dapat melukis di penggaris perspektif. Pilih layer normal atau layer pena
+⚠ 无法在透视网格上绘画，请选择普通或钢笔图层 = ⚠ Tidak dapat melukis di grid perspektif. Pilih layer normal atau layer pena
+⚠ sumi 尚无法编辑钢笔、形状、文字和尺子图层（将原样保存） = ⚠ sumi belum dapat mengedit layer pena, bentuk, teks, dan penggaris ini (akan disimpan apa adanya)
+⚠ 当前图层已隐藏，无法在其上绘画 = ⚠ Tidak dapat melukis karena layer saat ini tersembunyi
+⚠ 当前图层已锁定，无法在其上绘画 = ⚠ Tidak dapat melukis karena layer saat ini terkunci
+
+# app/recovery.rs
+刚刚 = Baru saja
+{n} 分钟前 = {n} menit lalu
+{n} 小时前 = {n} jam lalu
+{n} 天前 = {n} hari lalu
+未知 = Tidak diketahui
+本地时间 = Waktu Setempat
+未命名画布 = Kanvas Tanpa Nama
+未保存 = Belum Disimpan
+已保存 = Tersimpan
+保存位置无效 = Lokasi Tidak Valid
+工作中 = Sedang Dibuka
+强制退出 = Keluar Paksa
+删除目标 = Akan Dibersihkan
+部分锁定 = Terlindungi Sebagian
+画布：{name}\n创建日期：{created}\n修改日期：{updated}\n原文件路径：{file}\n恢复目录：{dir}\n记录条数：{entries} = Kanvas: {name}\nDibuat: {created}\nDiubah: {updated}\nFile asli: {file}\nFolder pemulihan: {dir}\nJumlah catatan: {entries}
+关联 SAI2 文件的记录：前 {n} 条 = Catatan yang terkait dengan file SAI2: {n} pertama
+记录无法读取，只能恢复开始编辑时的画布。 = Catatan tidak dapat dibaca. Hanya kanvas pada saat mulai diedit yang dapat dipulihkan.
+记录从第 {n} 条起损坏，此后的步骤可能无法恢复。 = Catatan rusak mulai dari nomor {n}. Langkah setelahnya mungkin tidak dapat dipulihkan.
+记录损坏 = Catatan rusak
+状态：{state}　保护：{protection}（已保护，跳过自动清理） = Status: {state}  Perlindungan: {protection} (dilindungi, tidak dibersihkan otomatis)
+状态：{state}　保护：{protection} = Status: {state}  Perlindungan: {protection}
+确认删除恢复数据 = Konfirmasi Penghapusan Data Pemulihan
+删除“{name}”的恢复数据？\n恢复目录：{dir} = Hapus data pemulihan "{name}"?\nFolder pemulihan: {dir}
+恢复记录详情 = Detail Catatan Pemulihan
+⚠ 撤销历史写盘失败，已保留在内存中：{error} = ⚠ Gagal menulis riwayat pembatalan ke disk; riwayat tetap disimpan di memori: {error}
+⚠ AI 调用意外中断，撤销历史无法带回。此前的记录可从“文件 → 恢复文件”找回。 = ⚠ Panggilan AI terhenti tiba-tiba dan riwayat pembatalannya tidak dapat dikembalikan. Catatan sebelumnya dapat ditemukan di "File → Pulihkan File".
+已清理 {removed} 个过期的恢复记录 = {removed} catatan pemulihan kedaluwarsa telah dibersihkan
+⚠ 无法记录恢复信息：{error} = ⚠ Tidak dapat mencatat data pemulihan: {error}
+⚠ 写入恢复记录失败：{error} = ⚠ Gagal menulis catatan pemulihan: {error}
+已恢复。请尽快保存。 = Kanvas telah dipulihkan. Segera simpan.
+⚠ 已恢复到能够读取的最后一步，之后的步骤无法恢复：{error}。请尽快保存。 = ⚠ Dipulihkan hingga langkah terakhir yang dapat dibaca; langkah setelahnya tidak dapat dipulihkan: {error}. Segera simpan.
+⚠ 恢复失败：{error} = ⚠ Pemulihan gagal: {error}
+⚠ 无法删除恢复记录：{error} = ⚠ Tidak dapat menghapus catatan pemulihan: {error}
+上次没有正常退出 = Sesi Terakhir Tidak Ditutup dengan Normal
+恢复文件 = Pulihkan File
+以下画布未正常关闭，可恢复到最后一次修改： = Kanvas berikut tidak ditutup dengan normal dan dapat dipulihkan hingga perubahan terakhir:
+最近的编辑记录（包括崩溃及关闭时未保存的画布）： = Catatan pengeditan terbaru (termasuk kanvas yang crash atau ditutup tanpa disimpan):
+没有可恢复的记录。 = Tidak ada catatan yang dapat dipulihkan.
+{name}　{age}　{steps} 步　{state}　{protection} = {name}  {age}  {steps} langkah  {state}  {protection}
+同时恢复全部撤销历史（从头重放，较慢） = Pulihkan Juga Seluruh Riwayat Pembatalan (Diputar Ulang dari Awal, Lebih Lambat)
+保护记录（跳过自动清理） = Lindungi Catatan (Lewati Pembersihan Otomatis)
+⚠ 无法更改恢复记录保护：{error} = ⚠ Tidak dapat mengubah perlindungan catatan pemulihan: {error}
+查看详情 = Lihat Detail
+删除记录 = Hapus Catatan
+以后再说 = Nanti Saja
+恢复 = Pulihkan
+恢复记录保护|锁定 = Terlindungi
+
+# app/reference_images.rs
+参考图 – {name} = Gambar Referensi – {name}
+适合窗口 = Paskan ke Jendela
+水平翻转 (H) = Balik Horizontal (H)
+灰度 = Skala Abu-Abu
+置顶 = Selalu di Atas
+图像 (PNG / JPEG) = File Gambar (PNG / JPEG)
+⚠ 无法打开参考图：{error} = ⚠ Tidak dapat membuka gambar referensi: {error}
+最多同时打开 16 张参考图 = Maksimal 16 gambar referensi dapat dibuka sekaligus
+
+# app/reference_views.rs
+视图 – {name} = Tampilan – {name}
+视图 – {name}（非当前画布 · 只读） = Tampilan – {name} (bukan kanvas aktif · hanya baca)
+滚轮缩放 · 中键/空格拖动 · H 镜像 = Roda mouse untuk zoom · Seret dengan tombol tengah/Space untuk menggeser · H untuk mencerminkan
+当前工具请在主视图中编辑 = Gunakan tampilan utama untuk mengedit dengan alat saat ini
+
+# environment.rs
+无法更改程序优先级：{error} = Tidak dapat mengubah prioritas program: {error}
+当前系统不支持更改程序优先级 = Sistem ini tidak mendukung perubahan prioritas program
+存储位置尚未更改，无法保存设置：{error} = Lokasi penyimpanan belum diubah karena pengaturan tidak dapat disimpan: {error}
+已切换到新的存储位置；部分旧副本无法清理：{error} = Lokasi penyimpanan baru sudah digunakan; sebagian salinan lama tidak dapat dihapus: {error}
+请选择本地磁盘上的文件夹，不能使用磁盘根目录 = Pilih folder di disk lokal. Direktori akar disk tidak dapat digunakan
+存储路径不能包含上级目录符号（..） = Lokasi penyimpanan tidak boleh berisi simbol direktori induk (..)
+恢复记录只支持本地磁盘路径 = Catatan pemulihan hanya dapat disimpan di disk lokal
+选择的存储位置不是文件夹 = Lokasi penyimpanan yang dipilih bukan folder
+历史记录存储位置尚未更改：{error} = Lokasi penyimpanan riwayat belum diubah: {error}
+无法解析存储路径 = Tidak dapat menguraikan lokasi penyimpanan
+新的存储位置不能包含原位置，也不能位于原位置内 = Lokasi penyimpanan baru tidak boleh berisi lokasi lama atau berada di dalamnya
+目标存储位置仍有画布正在使用，请关闭其他 sumi 窗口后重试 = Lokasi penyimpanan tujuan masih digunakan oleh kanvas. Tutup jendela sumi lainnya, lalu coba lagi
+存储位置包含链接，未移动任何数据 = Lokasi penyimpanan berisi tautan. Tidak ada data yang dipindahkan
+仍有画布正在使用历史记录，请关闭其他 sumi 窗口后重试 = Riwayat masih digunakan oleh kanvas. Tutup jendela sumi lainnya, lalu coba lagi
+目标位置包含链接 = Lokasi tujuan berisi tautan
+历史记录包含链接 = Riwayat berisi tautan
+目标中已有不同内容：{path} = Isi yang berbeda sudah ada di tujuan: {path}
+无法设置系统菜单：{error} = Tidak dapat mengatur menu sistem: {error}
+
+# gpu_display.rs
+GPU 已回退到 CPU：滤镜预览 = GPU beralih ke CPU: pratinjau filter
+GPU 已回退到 CPU：可见图块超出显示缓存预算 = GPU beralih ke CPU: tile yang terlihat melebihi anggaran cache tampilan
+GPU 已回退到 CPU：文件夹嵌套过深 = GPU beralih ke CPU: folder bertingkat terlalu dalam
+GPU 已回退到 CPU：没有可用的 GPU 适配器 = GPU beralih ke CPU: tidak ada adaptor GPU yang tersedia
+GPU 已回退到 CPU：图层超出 GPU 缓存或设备限制 = GPU beralih ke CPU: layer melebihi cache GPU atau batas perangkat
+GPU 已回退到 CPU：设备错误或设备已丢失（切换渲染设置可重试） = GPU beralih ke CPU: perangkat mengalami kesalahan atau hilang (ubah pengaturan rendering untuk mencoba lagi)
+
+# tablet.rs
+WTInfoW 返回无效笔压范围 {min}..{max} = WTInfoW mengembalikan rentang tekanan pena yang tidak valid: {min}..{max}
+数位板：Windows Ink（WinTab 回退：{reason}） = Tablet: Windows Ink (beralih dari WinTab: {reason})
+数位板：WinTab Ver.1（独立输入窗口） = Tablet: WinTab Ver.1 (jendela input terpisah)
+数位板：WinTab（主窗口） = Tablet: WinTab (jendela utama)
+数位板：Windows Ink = Tablet: Windows Ink
+此平台不支持 WinTab = Platform ini tidak mendukung WinTab
+
+# tablet/legacy.rs
+无法创建 WinTab Ver.1 输入窗口 = Tidak dapat membuat jendela input WinTab Ver.1
+无法取得相对模式的光标起点 = Tidak dapat memperoleh posisi awal kursor untuk mode relatif
+无法取得虚拟桌面坐标范围 = Tidak dapat memperoleh rentang koordinat desktop virtual
+WinTab Ver.1 无法发送系统指针事件 = WinTab Ver.1 tidak dapat mengirim peristiwa penunjuk sistem
+
+# tablet/wintab.rs
+WTGetW 返回空坐标范围 = WTGetW mengembalikan rentang koordinat kosong
+无法加载 wintab32.dll：{error} = Tidak dapat memuat wintab32.dll: {error}
+wintab32.dll 缺少 {symbol} = {symbol} tidak ada di wintab32.dll
+WTInfoW 无法读取数位板上下文 = WTInfoW tidak dapat membaca konteks tablet
+WinTab 设备编号无效 = Nomor perangkat WinTab tidak valid
+WTInfoW 无法读取笔压范围 = WTInfoW tidak dapat membaca rentang tekanan pena
+WTGetW 无法确认数据包布局 = WTGetW tidak dapat memastikan tata letak paket data
+无法取得主窗口 HWND：{error} = Tidak dapat memperoleh HWND jendela utama: {error}
+主窗口不是 Win32 窗口 = Jendela utama bukan jendela Win32
+WTOpenW 失败：驱动无法打开数位板上下文 = WTOpenW gagal: driver tidak dapat membuka konteks tablet
+无法取得主窗口坐标 = Tidak dapat memperoleh koordinat jendela utama
+WTPacketsGet 返回无效数据包数量 = WTPacketsGet mengembalikan jumlah paket data yang tidak valid
+WTPacketsGet 队列持续溢出 = Antrean WTPacketsGet terus meluap
+WTEnable 失败 = WTEnable gagal
+WTOverlap 失败 = WTOverlap gagal
+
+# ui/config.rs
+{width} × {height} - {dpi}ppi = {width} × {height} - {dpi}ppi
+便签薄1 = Papan Coret1
+色板1 = Palet Warna1
+设置文件无法读取或超过 16 MiB，未覆盖原文件 = File pengaturan tidak dapat dibaca atau melebihi 16 MiB; file asli tidak ditimpa
+设置集合超过数量限制，未覆盖原文件 = Jumlah pengaturan melebihi batas; file asli tidak ditimpa
+设置超过 16 MiB，未覆盖原文件 = Pengaturan melebihi 16 MiB; file asli tidak ditimpa
+
+# xform/worker.rs
+变换范围过大，无法预览（确定时也将被拒绝），请选择较小的区域 = Area transformasi terlalu besar untuk dipratinjau (juga akan ditolak saat diterapkan). Pilih area yang lebih kecil
+
+# == 工具格子的短名（格子最多 8 个半角字符；别处仍用全称） ==
+格子|喷枪 = Airbrush
+格子|水彩笔 = Cat Air
+格子|选区笔 = PenaSel
+格子|选区擦 = HpsSel
+格子|渐变 = Gradasi
+格子|特效笔 = Efek
+格子|二值笔 = PenaBin
+格子|二值橡皮擦 = HpsBin
+格子|二值描线笔 = PenaBin
+格子|二值修正液 = HpsBin
+格子|修改线 = Edit
+格子|改颜色 = Warna
+格子|二值曲线 = KurvaBin
+格子|二值折线 = GarisBin
+格子|创建路径 = Buat
+格子|编辑路径 = Edit
+格子|像素画 = Piksel
+格子|铅笔 = Pensil
+格子|模糊 = Blur
+格子|马克笔 = Marker
+格子|油漆桶 = Ember
+格子|散布 = Sebar
+标签页|基本 = Dasar
+标签页|二值 = Biner
+标签页|画具风 = Artistik
+
+# == sumi-core / sumi-format 的问题和说明（i18n/notice.rs） ==
+内存不足。请缩小处理区域。 = Memori tidak cukup. Perkecil area pemrosesan.
+内存不足。重采样后的图层或蒙版过大。 = Memori tidak cukup. Layer atau mask hasil sampel ulang terlalu besar.
+内存不足。预览超过 16777216 像素。 = Memori tidak cukup. Pratinjau melebihi 16777216 piksel.
+内存不足。位图解码需要完整像素缓冲。 = Memori tidak cukup. Dekode bitmap memerlukan buffer piksel lengkap.
+内存不足。图层实际展开的瓦片超过了解码像素上限。 = Memori tidak cukup. Tile layer yang dibuka melebihi batas piksel dekode.
+内存不足。合成预览超过了解码像素上限。 = Memori tidak cukup. Pratinjau komposit melebihi batas piksel dekode.
+画布宽度超出上限（{max} 像素）。 = Lebar kanvas melebihi batas ({max} piksel).
+画布高度超出上限（{max} 像素）。 = Tinggi kanvas melebihi batas ({max} piksel).
+画布宽度和高度必须大于零。 = Lebar dan tinggi kanvas harus lebih besar dari nol.
+图层数量将超出上限（{max} 个）。 = Jumlah layer akan melebihi batas ({max}).
+每边调整量须在 ±{max} 像素内。 = Penyesuaian tiap sisi harus dalam rentang ±{max} piksel.
+{format} 格式的宽度及高度必须大于零。 = Lebar dan tinggi gambar {format} harus lebih besar dari nol.
+{format} 格式的宽度及高度的上限是 {max} 像素。 = Lebar dan tinggi gambar {format} maksimal {max} piksel.
+BMP 文件大小超过了 32 位长度字段的上限。 = Ukuran file BMP melebihi batas bidang panjang 32-bit.
+图层记录总量超过 256 MiB。 = Total catatan layer melebihi 256 MiB.
+“{layer}”有画布外的像素，已保留 = "{layer}" memiliki piksel di luar kanvas; piksel tersebut dipertahankan
+“{layer}”的{what}未导出 = "{layer}": {what} tidak diekspor
+“{layer}”按像素导出，重新打开后无法再编辑路径或文字 = "{layer}" diekspor sebagai piksel; jalur atau teksnya tidak dapat diedit lagi setelah dibuka kembali
+“{layer}”为尺子或 sumi 无法绘制的图层，未导出 = "{layer}" adalah penggaris atau layer yang tidak dapat digambar sumi; tidak diekspor
+跳过 SAI Ver.1 虚拟文件 {path} = File virtual SAI Ver.1 {path} dilewati
+无效的 SAI Ver.1 工程：{detail} = File SAI Ver.1 tidak valid: {detail}
+
+# == sumi-core / sumi-format 用 Notice::keyed 写的句子（英文和代码里的一致，测试会核对） ==
+跳过文件系统链接 = Tautan sistem file dilewati
+工具设置不是普通文件 = Pengaturan alat bukan file biasa
+请先设置素材文件夹。 = Atur folder aset terlebih dahulu.
+找不到可用的素材文件夹。 = Tidak ada folder aset yang dapat digunakan.
+素材“{name}”已存在 = Aset "{name}" sudah ada
+素材分组文件过大。 = File grup aset terlalu besar.
+素材分组文件损坏：{path} = File grup aset rusak: {path}
+请输入 1 至 31 个 UTF-16 字符的组名。 = Masukkan nama grup sepanjang 1 hingga 31 karakter UTF-16.
+素材分组已满。 = Grup aset sudah penuh.
+无法修改素材分组：{error} = Tidak dapat mengubah grup aset: {error}
+素材分组文件已满。 = File grup aset sudah penuh.
+分组保存失败（{error}），无法恢复 {path}：{undo} = Gagal menyimpan grup ({error}), dan {path} tidak dapat dipulihkan: {undo}
+同名素材分组已存在。 = Grup aset dengan nama yang sama sudah ada.
+找不到目标素材分组。 = Grup aset tujuan tidak ditemukan.
+鬃毛素材的尺寸必须为 63 × 63 像素 = Ukuran aset bulu kuas harus 63 × 63 piksel
+素材每边必须在 1 至 1024 像素之间，当前为 {width} × {height} = Tiap sisi aset harus 1 hingga 1024 piksel; saat ini {width} × {height}
+鬃毛素材需要 1 至 63 个完全不透明的黑色毛点，当前为 {hairs} 个 = Aset bulu kuas memerlukan 1 hingga 63 titik bulu hitam yang sepenuhnya opak; saat ini ada {hairs}
+散布图案只支持 8 位覆盖率位图，不能使用 ARGB 图像 = Pola sebaran hanya mendukung bitmap cakupan 8-bit; gambar ARGB tidak dapat digunakan
+鬃毛定义使用不透明的黑色毛点 = Definisi bulu kuas memakai titik bulu hitam yang opak
+请选择带有绘画内容的图层 = Pilih layer yang berisi lukisan
+图层没有绘画内容 = Layer tidak berisi lukisan
+素材超出画布范围 = Aset berada di luar kanvas
+取样范围内没有绘画内容 = Tidak ada lukisan di area sampel
+保留的图层像素矩形无效，未保存 = Kotak piksel layer yang dipertahankan tidak valid; tidak disimpan
+图层“{layer}”的像素块与矩形不一致，未保存：{error} = Layer "{layer}": blok piksel tidak sesuai dengan kotak pikselnya; tidak disimpan: {error}
+图层“{layer}”的蒙版过大，超出 sumi 可重新打开的上限，未保存 = Layer "{layer}": mask terlalu besar untuk dibuka kembali oleh sumi; tidak disimpan
+图层“{layer}”的像素数据过大，超出 sumi 可重新打开的上限，未保存 = Layer "{layer}": data piksel terlalu besar untuk dibuka kembali oleh sumi; tidak disimpan
+文件目录项超出 sumi 可重新打开的上限，未保存 = Jumlah entri direktori file melebihi batas yang dapat dibuka kembali oleh sumi; tidak disimpan
+图层 {id} 的记录超过 1 MiB，未保存 = Catatan layer {id} melebihi 1 MiB; tidak disimpan
+图层记录总量超过 256 MiB，未保存 = Total catatan layer melebihi 256 MiB; tidak disimpan
+图层数量超过 {max} 层，未保存 = Jumlah layer melebihi {max}; tidak disimpan
+
+# Default asset names (built-in assets)
+素材名|图画纸 = Kertas Gambar
+素材名|画布 = Kanvas
+素材名|水彩1 = Cat Air 1
+素材名|水彩2 = Cat Air 2
+素材名|渗化 = Rembesan
+素材名|渗化和杂色 = Rembesan dan Noise
+素材名|圆笔 = Kuas Bulat
+素材名|平笔 = Kuas Pipih
+素材名|平面 = Permukaan Datar
+素材名|水彩洇染 = Noda Cat Air
+素材名|星 = Bintang
+素材名|sumi 石墨 = sumi Grafit
+素材名|sumi 棉纸 = sumi Kertas Katun
+素材名|sumi 砂纸 = sumi Kertas Pasir
+素材名|sumi 湿边 = sumi Tepi Basah
+素材名|sumi 榛形 = sumi Filbert
+素材名|sumi 斜头 = sumi Ujung Miring
+
+# About window
+关于 sumi(&B) ... = Tentang sumi(&B) ...
+关于 sumi = Tentang sumi
+可读写 PaintTool SAI 2 文件的绘画软件。 = Program melukis yang dapat membuka dan menyimpan file PaintTool SAI 2.
+sumi 是独立开发的开源软件，并非 SYSTEMAX 的产品，与 PaintTool SAI 官方无关。 = sumi adalah perangkat lunak sumber terbuka yang dikembangkan secara independen. sumi bukan produk SYSTEMAX dan tidak terkait dengan PaintTool SAI.
+以 MIT 许可证发布。以下为 sumi 及其所用第三方代码的许可证。 = Dirilis dengan Lisensi MIT. Di bawah ini adalah lisensi sumi dan kode pihak ketiga yang digunakannya.
+Rust 库（{count} 个） = Pustaka Rust ({count})
+sumi 的许可证 = Lisensi sumi
+移植的代码 = Kode yang diadaptasi
+
+# Crash log
+sumi 上次意外退出。错误记录（不含个人信息）已保存至 {path}，报告问题时可附上该文件。 = sumi tertutup secara tak terduga pada sesi terakhir. Catatan kesalahan (tanpa informasi pribadi) telah disimpan ke {path}; file ini dapat dilampirkan saat melaporkan masalah.
+{files} 中有无法读取的设置，已使用默认值。原文件会保留，覆盖前将另存为同名的 .broken 文件。 = Sebagian pengaturan di {files} tidak dapat dibaca, sehingga nilai default digunakan. File asli dipertahankan; sebelum ditimpa, file tersebut akan disalin dengan nama yang sama ditambah .broken.
+
+# Importing the same SAI tools again
+{path} 中的 SAI 工具已导入，未重复添加 = Alat SAI di {path} sudah pernah diimpor dan tidak ditambahkan lagi
+
+# Saving a new name another program took meanwhile
+⚠ 保存期间 {path} 已被其他程序创建，未将其覆盖。请重新保存。 = ⚠ {path} dibuat oleh program lain saat proses penyimpanan dan tidak ditimpa. Simpan lagi.
+画布背景 = Latar Belakang Kanvas
+椭圆选区 = Seleksi Elips
+新建形状图层 = Layer Bentuk Baru
+绘制图形 = Gambar Bentuk
+没有可撤销的步骤 = Tidak ada langkah yang dapat dibatalkan
+没有可重做的步骤 = Tidak ada langkah yang dapat diulangi

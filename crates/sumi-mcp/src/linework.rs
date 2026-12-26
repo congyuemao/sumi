@@ -7,6 +7,24 @@ use crate::{EditPenArgs, SumiServer};
 
 impl SumiServer {
     pub(super) fn edit_pen_paths_impl(&self, a: EditPenArgs) -> ToolResult {
+        // Without a target these would report success and change nothing.
+        if matches!(a.action.as_str(), "delete" | "style" | "move") && a.paths.is_empty() {
+            return tool_error(format!(
+                "{} needs `paths`: the ids from get_pen_paths",
+                a.action
+            ));
+        }
+        if a.action == "style"
+            && a.color.is_none()
+            && a.size.is_none()
+            && a.density.is_none()
+            && a.hardness.is_none()
+            && a.binary.is_none()
+        {
+            return tool_error(
+                "style needs at least one of color, size, density, hardness, binary",
+            );
+        }
         let cmd = match a.action.as_str() {
             "geometry" => {
                 let Some(edit) = a.geometry else {

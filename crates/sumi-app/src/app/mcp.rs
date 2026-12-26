@@ -295,8 +295,10 @@ impl App {
             (live.snapshot.take(), std::mem::take(&mut live.edits))
         };
         if let Some(doc) = snapshot {
+            let successors =
+                super::doc_edit::successors(self.doc.editor.document(), self.doc.active_layer);
             self.show_ai_document(Editor::new(doc));
-            self.doc.fix_active_layer();
+            self.doc.fix_active_layer(&successors);
             self.mcp.snapshots += 1;
         }
         self.journal_mcp(edits);
@@ -680,7 +682,7 @@ impl App {
             self.doc.editor.instance(),
             batches,
         );
-        self.doc.fix_active_layer();
+        self.doc.fix_active_layer(&[]);
         self.doc.visibility.alone = None;
         if self.mcp.host.is_none() {
             self.mcp.paused = false;

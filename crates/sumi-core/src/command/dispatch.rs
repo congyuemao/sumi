@@ -100,7 +100,7 @@ impl Editor {
                 let mut content = crate::text::TextLayer::new(
                     [x, y],
                     crate::text::TextRun {
-                        text,
+                        text: super::text::line_breaks(text),
                         font,
                         size,
                         color,
@@ -128,8 +128,14 @@ impl Editor {
                 doc,
                 layer,
                 super::text::Change {
-                    runs,
-                    text,
+                    runs: runs.map(|runs| {
+                        let one = |r: crate::text::TextRun| crate::text::TextRun {
+                            text: super::text::line_breaks(r.text),
+                            ..r
+                        };
+                        runs.into_iter().map(one).collect()
+                    }),
+                    text: text.map(super::text::line_breaks),
                     font,
                     size,
                     color,

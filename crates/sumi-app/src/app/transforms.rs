@@ -54,7 +54,8 @@ impl App {
             y: i32,
         ) -> Option<LayerId> {
             let mut best = None;
-            let mut base = false;
+            // a clipping layer with nothing below it is drawn normally
+            let mut base = true;
             for layer in layers {
                 let visible = layer.props.visible && layer.props.opacity > 0.0;
                 let here = if !visible {
@@ -69,7 +70,9 @@ impl App {
                     doc.raster_covers(layer, x, y).then_some(layer.id)
                 };
                 if !layer.props.clipping {
-                    base = here.is_some();
+                    // nothing clips to a pass-through folder: what is above
+                    // it shows with or without paint in the folder
+                    base = here.is_some() || !layer.takes_clips();
                 }
                 if base && here.is_some() {
                     best = here;

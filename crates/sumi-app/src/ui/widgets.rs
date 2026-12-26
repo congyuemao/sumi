@@ -623,6 +623,20 @@ pub fn splitter(ui: &mut Ui, line: Rect, id: Id, vertical: bool, m: &Metrics) ->
     }
 }
 
+/// Presses on value bars so far, kept in egui's memory.
+fn bar_presses() -> Id {
+    Id::unique("sumi-bar-presses")
+}
+
+/// The undo-merge key for the drag in progress on a [`value_bar`]: `key`
+/// names what the bar changes, the drag's number is mixed in. Without it, a
+/// second drag of the same bar would join the first one's undo step, and one
+/// undo would throw away both.
+pub fn drag_key(ctx: &egui::Context, key: u64) -> u64 {
+    let drag = ctx.data(|d| d.get_temp::<u64>(bar_presses()).unwrap_or(0));
+    key ^ drag.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+}
+
 /// SAI's value bar: a sunken box filled with grey in proportion to the
 /// value, the number right-aligned. Pressing or dragging sets the value
 /// from the pointer's position. Returns the new fraction (0..=1).
@@ -644,6 +658,11 @@ pub fn value_bar(
             Sense::hover()
         },
     );
+    // counted when the button goes down, so that a drag keeps its number
+    if (resp.is_pointer_button_down_on() || resp.clicked()) && ui.input(|i| i.pointer.any_pressed())
+    {
+        ui.data_mut(|d| *d.get_temp_mut_or_default::<u64>(bar_presses()) += 1);
+    }
     let p = ui.painter();
     let style = if enabled {
         paint::SUNKEN
@@ -701,8 +720,14 @@ pub fn tri_slider(
     let resp = ui.interact(rect, id, Sense::click_and_drag());
     let p = ui.painter();
     let s = m.scale;
-    let track_y = (rect.min.y + 12.0 * s).round();
-    let text_cy = (track_y - 1.0 - 5.5 * s).round();
+    let mut track_y = (rect.min.y + 12.0 * s).round();
+    let mut text_cy = (track_y - 1.0 - 5.5 * s).round();
+    // Vietnamese writes tones as a dot under the letter (ệ, ị), where the
+    // track would hide it: the text and the track move apart for it.
+    if crate::i18n::lang() == sumi_core::names::Lang::Vi {
+        text_cy -= s.round();
+        track_y += (2.0 * s).round();
+    }
     let vw = paint::text_width(ui.ctx(), value, m.font);
     // the label gives way to the value, with a letter's gap between them
     let letter = paint::text_width(ui.ctx(), "n", m.font);
@@ -956,4 +981,48 @@ pub fn flat_icon_toggle(
     let resp = flat_button(ui, rect, on, id);
     icons.draw_in(ui.painter(), icon, rect, Color32::WHITE);
     resp
+}
+
+#[cfg(test)]
+mod value_bar_tests {
+    use super::*;
+
+    /// One undo-merge key per drag: the same while the button is down, a new
+    /// one for the next press.
+    #[test]
+    fn each_drag_has_its_own_undo_key() {
+        let ctx = egui::Context::default();
+        let m = Metrics::default();
+        let at = pos2(60.0, 10.0);
+        let frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(200.0, 100.0))),
+                events,
+                ..Default::default()
+            };
+            let mut key = None;
+            let _ = ctx.run_ui(input, |ui| {
+                let rect = Rect::from_min_size(Pos2::ZERO, vec2(100.0, 20.0));
+                if value_bar(ui, rect, Id::unique("bar"), 0.5, "", true, &m).is_some() {
+                    key = Some(drag_key(ui.ctx(), 7));
+                }
+            });
+            key
+        };
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let moved = |x| egui::Event::PointerMoved(pos2(x, 10.0));
+        frame(vec![moved(60.0)]);
+        let first = frame(vec![button(true)]).expect("pressed");
+        assert_eq!(frame(vec![moved(80.0)]), Some(first));
+        frame(vec![button(false)]);
+        assert_eq!(frame(vec![]), None);
+        let second = frame(vec![moved(60.0), button(true)]).expect("pressed again");
+        assert_ne!(first, second);
+        assert_eq!(frame(vec![moved(30.0)]), Some(second));
+    }
 }

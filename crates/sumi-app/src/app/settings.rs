@@ -201,8 +201,8 @@ impl App {
             }
             return;
         }
-        if matches!(destination, Destination::Save { .. }) && self.doc.transform.is_some() {
-            self.finish_transform(true);
+        if destination != Destination::Open {
+            self.finish_document_edits();
         }
         let mut modal = SettingsDialog::new(&self.ui_cfg);
         modal.viewer = Some(Box::new(FileViewer::for_document(

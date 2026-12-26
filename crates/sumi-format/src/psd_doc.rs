@@ -390,7 +390,14 @@ fn load_sparse(input: &mut (impl Read + Seek)) -> Result<Loaded> {
         layer.props.locks = psd::lspf_locks(m.locks);
         if m.section == 0 {
             read_paint(input, &table, entry, &mut layer, &mut budget).map_err(malformed)?;
-            if m.rect[3] > m.rect[1] && (m.rect[0] < 0 || m.rect[1] < 0) {
+            // rect: top, left, bottom, right
+            let [top, left, bottom, right] = m.rect.map(i64::from);
+            if right > left
+                && (top < 0
+                    || left < 0
+                    || bottom > i64::from(doc.height)
+                    || right > i64::from(doc.width))
+            {
                 warnings.push(Notice::PixelsOutsideKept {
                     layer: m.name.clone(),
                 });
@@ -747,7 +754,13 @@ fn import(
                 if let Some(m) = &p.mask {
                     l.mask = Some(import_mask(m, doc.width, doc.height, budget)?);
                 }
-                if p.width > 0 && (p.left < 0 || p.top < 0) {
+                let (left, top) = (i64::from(p.left), i64::from(p.top));
+                if p.width > 0
+                    && (left < 0
+                        || top < 0
+                        || left + p.width as i64 > i64::from(doc.width)
+                        || top + p.height as i64 > i64::from(doc.height))
+                {
                     warnings.push(Notice::PixelsOutsideKept {
                         layer: p.name.clone(),
                     });

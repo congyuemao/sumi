@@ -25,6 +25,28 @@ Versions before 1.0.0 were the author's own test builds and were not published.
   - Moving by zero no longer thins the edge of a soft selection. The mask of an empty layer follows a transform. Two perspective grids can no longer be active after copying a layer. The canvas is refreshed after rasterizing a layer with paper texture.
   - Opening files with a second start works while the first sumi is closing or does not respond. A folder with unusual file names can no longer stop the file viewer. Right-clicking a file outside a multiple selection selects it, so Open opens the file that is shown.
   - A stylus position far outside the canvas cannot hang a stroke.
+  - Three layer rules changed, so some existing pictures look different. Paper texture now shows on pen, shape and text layers, and rasterizing such a layer keeps its look; it used to appear only after rasterizing. The mask of a pass-through folder now takes effect; it used to be ignored. Clipping layers above a pass-through folder show as ordinary layers, and a hidden one no longer changes the picture.
+
+- **Interface languages**
+  - Indonesian and Vietnamese are new. Both were translated with AI and have not been reviewed by native speakers yet.
+  - In English, the note about a shortcut that moved puts quotes around every name, not all but the first.
+  - In Japanese, English and most other languages, labels in the Change Canvas Size dialog no longer touch the frame on the left.
+
+- **Everyday work**
+  - Deleting a layer selects the one below it, or else the one above or the folder around it. It used to jump to the topmost layer.
+  - While a gradient, a click-by-click lasso, a curve or a polyline is unfinished, Undo drops the gradient or takes back one point. It used to undo the finished step before it.
+  - Each drag of the opacity, paper or layer effect sliders is an undo step of its own; two drags in a row used to be undone together. The layer made for a first shape is one step with that shape, and so are removing the selection and pasting.
+  - Copy, cut, save and export first apply a free transform or gradient that is waiting on the canvas, so the result is what you see.
+  - The bucket, fill, clear, the shape tool and brushes no longer change a hidden layer, or one in a hidden or locked folder, and say why. A layer locked against editing cannot be deleted. Two layers cannot be merged while one of them is hidden; its paint used to appear in the picture.
+  - A message shows again when its cause comes again. Painting on a locked layer a second time used to do nothing visible.
+  - Pasting into a smaller canvas puts the picture in the middle of the view instead of making an empty layer.
+  - The previous and next layer keys follow the order of the layer panel and pass over layers in closed folders.
+  - Exporting a PNG suggests the canvas's own name instead of always `sumi.png`. Exports refuse a name with another format's extension, so a flat picture cannot replace your `.sai2` file.
+  - Undo right after opening a PNG or JPEG no longer removes the picture. Dropping several files on the window no longer loses some of them.
+  - Text layers and ordinary folders can have a paper texture in the window, and pen, shape and text layers can use the two-tone effect.
+  - Layer and file names in Vietnamese, Thai, Hebrew and Arabic are shown.
+  - A grid warp no longer clears the layer mask outside the grid. Turning a pen or shape layer by 90° turns it around its own lines, whatever is selected.
+  - Text too large and too long to be opened again is refused when it is entered. It used to come back blank.
 
 - **AI clients (MCP)**
   - Every request is answered: also one over 16 MiB, one that meets an error inside sumi, and one with a preview area outside the canvas, which is now refused before anything changes.
@@ -32,6 +54,8 @@ Versions before 1.0.0 were the author's own test builds and were not published.
   - Strokes, figures and transforms that lead millions of pixels away are refused at once. They used to keep the server busy for hours.
   - `get_canvas` reports the scale across and down, `save_file` says when paint outside the canvas is not in the file, and undoing a batch reports how far it came if a step cannot be read.
   - Saved brush presets are shared safely between several servers.
+  - `get_canvas` and `compare_view` limited to some layers keep layers that are hidden in a listed folder hidden, and show a clipping layer listed without its base instead of an empty picture. The `overlay` comparison is no longer dark on a transparent canvas.
+  - `edit_pen_paths` without `paths` is an error instead of a success that changed nothing. A Windows line break in text is one line break.
 
 - **Faster**
   - Selections: the outline of a large solid selection is found about 14 times as fast, a scattered one much faster still. Painting inside a selection takes about half the time, the magic wand with gap closing about a third. Transforms of a selected part start almost at once on large layers.

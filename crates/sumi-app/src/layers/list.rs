@@ -56,6 +56,31 @@ pub(super) fn display_order<'a>(
     out
 }
 
+/// The layer one row above (`up`) or below `from` in the panel. Layers of
+/// a closed folder have no row and are passed over, also when `from` itself
+/// is in one.
+pub(crate) fn step(
+    infos: &[LayerInfo],
+    collapsed: &HashSet<LayerId>,
+    from: LayerId,
+    up: bool,
+) -> Option<LayerId> {
+    let all = display_order(infos, &HashSet::new());
+    let shown: HashSet<LayerId> = display_order(infos, collapsed)
+        .iter()
+        .map(|i| i.id)
+        .collect();
+    let at = all.iter().position(|i| i.id == from)?;
+    let (above, rest) = all.split_at(at);
+    let has_row = |i: &&&LayerInfo| shown.contains(&i.id);
+    if up {
+        above.iter().rev().find(has_row)
+    } else {
+        rest[1..].iter().find(has_row)
+    }
+    .map(|i| i.id)
+}
+
 fn drop_target(placed: &[(Rect, &LayerInfo)], clip: Rect, p: Pos2) -> Option<DropAt> {
     if !clip.contains(p) {
         return None;
@@ -658,5 +683,52 @@ mod drop_tests {
         ));
         assert!(drop_target(&placed, clip, pos2(400.0, 25.0)).is_none());
         assert!(drop_target(&placed, clip, pos2(50.0, 35.0)).is_none());
+    }
+}
+
+#[cfg(test)]
+mod step_tests {
+    use super::*;
+    use sumi_core::{Document, Editor, Outcome};
+
+    /// Up and down follow the rows of the panel, folders included.
+    #[test]
+    fn stepping_follows_the_rows() {
+        let mut ed = Editor::new(Document::new(8, 8, None).unwrap());
+        let bottom = ed.document().layers[0].id;
+        let mut add = |cmd| match ed.apply(cmd).unwrap() {
+            Outcome::LayerAdded { layer } => layer,
+            o => panic!("{o:?}"),
+        };
+        let raster = |above, parent| Command::AddLayer {
+            name: None,
+            above,
+            parent,
+        };
+        let folder = add(Command::AddFolder {
+            name: None,
+            above: Some(bottom),
+            parent: None,
+            pass_through: false,
+        });
+        let c1 = add(raster(None, Some(folder)));
+        let c2 = add(raster(Some(c1), Some(folder)));
+        let top = add(raster(Some(folder), None));
+        let infos = ed.document().layer_infos();
+        // as listed: top, folder, c2, c1, bottom
+        let rows = [top, folder, c2, c1, bottom];
+        let open = HashSet::new();
+        for pair in rows.windows(2) {
+            assert_eq!(step(&infos, &open, pair[0], false), Some(pair[1]));
+            assert_eq!(step(&infos, &open, pair[1], true), Some(pair[0]));
+        }
+        assert_eq!(step(&infos, &open, top, true), None);
+        assert_eq!(step(&infos, &open, bottom, false), None);
+        // a closed folder is one row, also from inside it
+        let closed = HashSet::from([folder]);
+        assert_eq!(step(&infos, &closed, bottom, true), Some(folder));
+        assert_eq!(step(&infos, &closed, folder, false), Some(bottom));
+        assert_eq!(step(&infos, &closed, c1, true), Some(folder));
+        assert_eq!(step(&infos, &closed, c1, false), Some(bottom));
     }
 }

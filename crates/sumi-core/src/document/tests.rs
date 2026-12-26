@@ -280,15 +280,18 @@ fn clipping_at_the_bottom_of_a_folder_draws_normally() {
 #[test]
 fn layers_clip_to_a_folder_and_folders_clip_to_layers() {
     let red = [1.0, 0.0, 0.0, 1.0];
-    // a pass-through folder with a clipping layer above it is isolated
     let mut folder = Layer::folder(2, "F", vec![filled(3, GRAY, 1..3)]);
-    folder.props.pass_through = true;
     let mut clip = filled(4, red, 0..4);
     clip.props.clipping = true;
-    let doc = doc_with(vec![filled(1, TINT, 0..1), folder, clip]);
+    let doc = doc_with(vec![filled(1, TINT, 0..1), folder.clone(), clip.clone()]);
     assert_eq!(rgba(&doc, 0), over_white(TINT));
     assert_eq!(rgba(&doc, 1), over_white(red));
     assert_eq!(rgba(&doc, 3), [255; 4]);
+    // nothing clips to a pass-through folder: the layer above shows whole
+    folder.props.pass_through = true;
+    let doc = doc_with(vec![filled(1, TINT, 0..1), folder, clip]);
+    assert_eq!(rgba(&doc, 0), over_white(red));
+    assert_eq!(rgba(&doc, 3), over_white(red));
 
     // a folder clipped to the layer below
     let mut inner = Layer::folder(2, "F", vec![filled(3, red, 0..4)]);
@@ -331,10 +334,50 @@ fn folder_masks_apply_to_normal_folders_only() {
     let doc = doc_with(vec![f.clone()]);
     assert_eq!(rgba(&doc, 0), [255; 4]);
     assert_eq!(rgba(&doc, 1), over_white(GRAY));
-    // as in GrazySAI, a pass-through folder does not use its mask
+    // a pass-through folder uses its mask too
     f.props.pass_through = true;
     let doc = doc_with(vec![f]);
-    assert_eq!(rgba(&doc, 0), over_white(GRAY));
+    assert_eq!(rgba(&doc, 0), [255; 4]);
+    assert_eq!(rgba(&doc, 1), over_white(GRAY));
+}
+
+/// A mask on a pass-through folder brings back what is under the folder (not
+/// transparency), by its strength times the folder's opacity.
+#[test]
+fn a_pass_through_folder_fades_to_its_backdrop_by_its_mask() {
+    let red = [1.0, 0.0, 0.0, 1.0];
+    let mut multiply = filled(3, GRAY, 0..4);
+    multiply.props.blend = BlendMode::Multiply;
+    let mut f = Layer::folder(2, "F", vec![multiply]);
+    f.props.pass_through = true;
+    f.mask = Some(masked([1.0, 0.5, 0.0, 0.0]));
+    let doc = doc_with(vec![filled(1, red, 0..4), f.clone()]);
+    assert_eq!(rgba(&doc, 0), over_white(red), "hidden: the layer below");
+    let full = rgba(&doc, 2);
+    assert!(full[0] < 255 && full[1] == 0, "multiplied: {full:?}");
+    let half = i32::from(rgba(&doc, 1)[0]);
+    assert!((half - (255 + i32::from(full[0])) / 2).abs() <= 1, "{half}");
+    f.props.opacity = 0.0;
+    f.mask = None;
+    let doc = doc_with(vec![filled(1, red, 0..4), f]);
+    assert_eq!(rgba(&doc, 2), over_white(red));
+}
+
+/// A hidden clipping layer above a pass-through folder must not
+/// change the picture. It used to isolate the folder.
+#[test]
+fn a_hidden_clipping_layer_leaves_a_pass_through_folder_alone() {
+    let mut multiply = filled(3, GRAY, 0..3);
+    multiply.props.blend = BlendMode::Multiply;
+    let mut f = Layer::folder(2, "F", vec![multiply]);
+    f.props.pass_through = true;
+    f.mask = Some(masked([1.0, 0.5, 0.0, 0.0]));
+    let mut clip = filled(4, [1.0, 0.0, 0.0, 1.0], 0..4);
+    clip.props.clipping = true;
+    clip.props.visible = false;
+    let without = doc_with(vec![filled(1, TINT, 0..4), f.clone()]).render_rgba8();
+    let with = doc_with(vec![filled(1, TINT, 0..4), f, clip]).render_rgba8();
+    assert_eq!(without, with);
 }
 
 #[test]
