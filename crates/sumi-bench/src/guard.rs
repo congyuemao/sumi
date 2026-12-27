@@ -226,7 +226,7 @@ mod imp {
         let (idle1, total1) = times()?;
         let total = total1.checked_sub(total0)?;
         let idle = idle1.checked_sub(idle0)?;
-        (total > 0).then(|| 100.0 * (1.0 - idle as f64 / total as f64))
+        (total > 0).then_some(100.0 * (1.0 - idle as f64 / total as f64))
     }
 }
 
