@@ -322,39 +322,13 @@ fn write_atomic_publish(
     // The rename can reach the disk before the data does. Without the sync a
     // power cut right after saving can leave an empty or zero-filled file
     // where the previous version of the drawing was.
-    write_atomic_steps(path, write, sync_if_possible, |tmp, path| {
+    write_atomic_steps(path, write, sumi_core::io::sync_if_possible, |tmp, path| {
         if replace {
             std::fs::rename(tmp, path)
         } else {
             publish_new(tmp, path)
         }
     })
-}
-
-/// Bring the file's data to the disk. Some network shares and virtual drives
-/// have no such operation; saving there must still work, only without the
-/// protection against a power cut. Any other failure (a full or dying disk)
-/// means that the data is not there, and the old file has to stay.
-fn sync_if_possible(file: &std::fs::File) -> std::io::Result<()> {
-    match file.sync_all() {
-        Err(e) if sync_missing(&e) => Ok(()),
-        result => result,
-    }
-}
-
-fn sync_missing(e: &std::io::Error) -> bool {
-    // ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED, ERROR_CALL_NOT_IMPLEMENTED
-    e.kind() == std::io::ErrorKind::Unsupported
-        || cfg!(windows) && matches!(e.raw_os_error(), Some(1 | 50 | 120))
-}
-
-#[cfg(all(test, windows))]
-#[test]
-fn only_a_missing_sync_is_forgiven() {
-    let code = std::io::Error::from_raw_os_error;
-    assert!([1, 50, 120].into_iter().all(|e| sync_missing(&code(e))));
-    // access denied, I/O device error, disk full
-    assert!([5, 1117, 112].into_iter().all(|e| !sync_missing(&code(e))));
 }
 
 /// [`write_atomic_publish`] with its last two steps passed in, so that tests
@@ -406,6 +380,28 @@ pub fn save_bytes(doc: &Document) -> Result<Vec<u8>> {
     let mut out = std::io::Cursor::new(Vec::new());
     write::save(doc, &mut out)?;
     Ok(out.into_inner())
+}
+
+/// Whether saving `doc` gives the drawing in the file at `path`, which was
+/// read as `loaded`.
+///
+/// Reopening a file can bring back its undo history by replaying the recorded
+/// session. The replay runs with this version's rules, the file may come from
+/// a version with others (a rotated pen line lands elsewhere, a default layer
+/// name is in another language), and a text layer depends on the fonts
+/// installed. What the user saved is what is in the file, so a replay counts
+/// only when it gives exactly that.
+///
+/// The comparison is made on saved bytes because the file keeps less than a
+/// document does: pixels are rounded and paint outside the canvas is dropped.
+/// A file read and saved again gives the same bytes, so `loaded` can stand in
+/// for a file whose bytes an older version packed differently.
+pub fn saves_as(doc: &Document, path: &Path, loaded: &Document) -> bool {
+    let Ok(bytes) = save_bytes(doc) else {
+        return false;
+    };
+    std::fs::read(path).is_ok_and(|file| file == bytes)
+        || save_bytes(loaded).is_ok_and(|again| again == bytes)
 }
 
 /// The flattened image stored in a `.sai2` file (the `intg` block), as

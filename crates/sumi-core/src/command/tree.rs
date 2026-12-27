@@ -432,6 +432,20 @@ pub(super) fn insert_layer_data(
         }
     }
     crop(&mut layer, (doc.width as i32, doc.height as i32));
+    // The tiles of pen, shape and text layers are a drawing of their content
+    // that ends at the edge of the canvas they came from. This canvas can be
+    // larger and has to show the rest, as it would after saving and opening.
+    fn redraw(l: &mut Layer, size: (u32, u32)) {
+        if let Some(w) = &l.linework {
+            l.tiles = w.render(size, None, l.props.paper.as_ref());
+        } else if let Some(t) = &l.text {
+            l.tiles = crate::text::render(t, size);
+        }
+        for c in l.children.iter_mut().flatten() {
+            redraw(c, size);
+        }
+    }
+    redraw(&mut layer, (doc.width, doc.height));
     let new_id = layer.id;
     let active = layer
         .walk()
@@ -491,7 +505,7 @@ pub(super) fn merge_down(doc: &mut Document, id: LayerId, keep_upper: bool) -> R
     }
     if keep_upper && !upper.is_raster() {
         return Err(invalid(format!(
-            "transfer down needs a raster layer; layer {id} is a folder"
+            "transfer down needs a raster layer; layer {id} is another kind"
         )));
     }
     let lower_id = lower.id;

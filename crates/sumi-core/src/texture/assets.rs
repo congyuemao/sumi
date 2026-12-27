@@ -76,6 +76,12 @@ fn default_write_roots() -> Vec<PathBuf> {
     out
 }
 
+/// The folder sumi keeps the user's own assets in while no other folder is
+/// chosen. It may not exist yet.
+pub fn own_root() -> Option<PathBuf> {
+    default_write_roots().into_iter().next()
+}
+
 fn default_roots() -> Vec<PathBuf> {
     let mut out = default_write_roots();
     if let Some(home) = std::env::var_os("USERPROFILE") {

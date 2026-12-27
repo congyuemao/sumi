@@ -134,6 +134,14 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
                 app.doc.editor.document().width == 96,
                 app.doc.editor.document().width,
             );
+            check(
+                "a file the user has open stays that tab's own",
+                app.doc.file.is_none()
+                    && app.doc_name() == "mcp-original"
+                    && !app.modified()
+                    && !app.view_info(original).1,
+                format!("{:?}", app.doc.file),
+            );
             let dir = PathBuf::from(std::env::var_os("SUMI_SELFTEST").unwrap());
             let saved = sumi_format::load(&dir.join("mcp-new.sai2"));
             check(
@@ -178,6 +186,7 @@ pub(super) fn mcp_attach(s: &mut Vec<Step>) {
             );
         }));
         mcp_exchange_file_checks(s);
+        mcp_beside_the_user_checks(s);
         mcp_window_checks(s);
         mcp_partial_redraw_checks(s);
         mcp_live_checks(s);
@@ -256,6 +265,66 @@ fn mcp_exchange_file_checks(s: &mut Vec<Step>) {
         for _ in 0..2 {
             app.run_pending(crate::app::Pending::CloseDoc);
         }
+    }));
+}
+
+/// A call must not take the picture away under the user's hands, nor move
+/// them to another layer than the nearest one left.
+#[cfg(windows)]
+fn mcp_beside_the_user_checks(s: &mut Vec<Step>) {
+    s.push(Step::Do(|app| {
+        app.new_document(120, 80, false);
+        app.set_canvas_tool(CanvasTool::Text);
+    }));
+    s.push(Step::Wait);
+    s.push(Step::Do(|app| {
+        app.begin_text(pos2(20., 40.), Modifiers::NONE)
+    }));
+    s.push(Step::Wait);
+    s.push(Step::Events(vec![Event::Text("ab".into())]));
+    s.push(Step::Context(|app, ctx| {
+        launch_checked_calls(
+            app,
+            vec![(
+                "document_info",
+                serde_json::json!({}),
+                Expected::Error("the user is drawing"),
+            )],
+        );
+        ctx.request_repaint();
+    }));
+    s.push(Step::McpWait);
+    s.push(Step::Context(|app, ctx| {
+        check(
+            "an AI call does not end the text being typed",
+            app.text_edit
+                .as_ref()
+                .is_some_and(|e| e.plain_text() == "ab"),
+            app.text_edit.is_some(),
+        );
+        app.finish_text(false);
+        app.set_brush_tool(ToolKind::Pencil);
+        let bottom = app.doc.active_layer;
+        app.new_layer();
+        let middle = app.doc.active_layer;
+        app.new_layer();
+        app.set_active(middle, false);
+        stash("beside-bottom", bottom as f32);
+        launch_mcp_calls(
+            app,
+            vec![("delete_layer", serde_json::json!({"layer": middle}))],
+        );
+        ctx.request_repaint();
+    }));
+    s.push(Step::McpWait);
+    s.push(Step::Do(|app| {
+        check(
+            "after the AI deletes the user's layer the one below is active",
+            app.doc.active_layer as f32 == stashed("beside-bottom")
+                && app.doc.editor.document().layers.len() == 2,
+            app.doc.active_layer,
+        );
+        app.run_pending(crate::app::Pending::CloseDoc);
     }));
 }
 

@@ -787,8 +787,8 @@ impl FileViewer {
                 let f = formats[i];
                 self.destination = Destination::Export(f);
                 if !self.name.is_empty() {
-                    self.name = Path::new(&self.name)
-                        .with_extension(f.extension())
+                    let name = Path::new(&self.name);
+                    self.name = super::with_format_extension(name, f.extension(), true)
                         .to_string_lossy()
                         .into_owned();
                 }

@@ -354,7 +354,10 @@ impl App {
         if self.mcp.paused {
             return Err("the user paused the AI; wait for the user's instructions and for them to click Continue (继续)".into()); // i18n: keep
         }
+        // Text being typed: taking the document would end the session, and
+        // the next letters would run as shortcuts on the picture.
         if self.busy()
+            || self.text_edit.is_some()
             || self.scratch_pad.input_active()
             || self.modal_open()
             || self.unsaved.is_some()
@@ -657,23 +660,30 @@ impl App {
             // The recording is told about the file as in `App::read_path`:
             // only a native file is the document's own.
             let opened = path.filter(|_| name == "open_file");
+            let taken = (opened.as_ref()).is_some_and(|p| self.tab_for_path(p).is_some());
             let own = opened
                 .clone()
-                .filter(|p| !super::documents::exchange_format(p));
+                .filter(|p| !taken && !super::documents::exchange_format(p));
             self.install(editor, own, None);
             if let Some(path) = opened {
-                self.doc.opened_by_client(path);
+                self.doc.opened_by_client(path, taken);
             }
             self.doc.editor.invalidate();
             self.gpu_display.reset_view();
         } else {
+            // The call may have deleted the layer the user was on. Its
+            // neighbours are only known while the old picture is shown.
+            let successors =
+                super::doc_edit::successors(self.doc.editor.document(), self.doc.active_layer);
             self.show_ai_document(editor);
+            self.doc.fix_active_layer(&successors);
             if name == "save_file"
                 && success
                 && let Some(path) = path
                 && self.doc.saved_by_client(path.clone())
             {
                 self.journal_saved(&path);
+                self.claim_file(&path);
             }
         }
         credit_batches(

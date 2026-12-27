@@ -2,6 +2,7 @@
 
 mod active_tool;
 pub(crate) use active_tool::{ActiveTool, SavedTool};
+pub(crate) use dialogs::ToolQuestion;
 mod canvas_events;
 mod canvas_input;
 mod canvas_view;
@@ -65,7 +66,7 @@ pub use extra::Pending;
 use labels::zh_label;
 pub use labels::{mode_name, tool_name};
 use sumi_format::history::{Entry, Session};
-pub use tools::{default_sel_brushes, tool_key};
+pub use tools::default_sel_brushes;
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -330,6 +331,9 @@ pub struct App {
     pub unsaved: Option<Pending>,
     /// Files picked together that wait for an earlier "reopen?" answer.
     pub(crate) open_queue: std::collections::VecDeque<std::path::PathBuf>,
+    /// Files dropped on the window while a dialog, a drag or an AI call was
+    /// in the way. They are opened or pasted when it is over.
+    pub(crate) dropped: Vec<std::path::PathBuf>,
     /// Closing was confirmed (or nothing was unsaved).
     allow_close: bool,
     send_close: bool,
@@ -443,12 +447,16 @@ pub struct App {
     /// Persisted records of the built-in tools.
     pub recorded: tools_store::Recorded,
     pub recalls: std::collections::HashMap<tools_store::ToolSlot, tools_store::Recall>,
-    pub(crate) confirm_record: Option<tools_store::ToolSlot>,
+    pub(crate) tool_question: Option<dialogs::ToolQuestion>,
     tools_path: std::path::PathBuf,
     tools_saved: tools_store::ToolsFile,
+    tools_retry: tools_store::SaveRetry,
     /// The tool in use before the pen's eraser end took over (restored when
     /// the tip touches again).
-    tail_saved: Option<SavedTool>,
+    tail: active_tool::TailTool,
+    layer_tools: active_tool::LayerTools,
+    basic_bucket: active_tool::BasicSettings<WandSettings>,
+    basic_gradient: active_tool::BasicSettings<sumi_core::saitool::GradientSettings>,
     /// The 钢笔图层 tools.
     pub pen: pen::PenState,
     pub new_count: u32,
@@ -561,6 +569,7 @@ impl App {
             pick_merged: ui_cfg.initial_pick_merged,
             unsaved: None,
             open_queue: Default::default(),
+            dropped: Vec::new(),
             allow_close: false,
             send_close: false,
             clip: None,
@@ -633,7 +642,10 @@ impl App {
             notice_text: String::new(),
             notice_since: None,
             border_focus: None,
-            tail_saved: None,
+            tail: Default::default(),
+            layer_tools: Default::default(),
+            basic_bucket: Default::default(),
+            basic_gradient: Default::default(),
             pen: pen::PenState::default(),
             custom_tools: Vec::new(),
             retired_tool_uids: Default::default(),
@@ -649,9 +661,10 @@ impl App {
             asset_creation: None,
             recorded: tools_store::Recorded::default(),
             recalls: Default::default(),
-            confirm_record: None,
+            tool_question: None,
             tools_path: tools_store::ToolsFile::path(),
             tools_saved: tools_store::ToolsFile::default(),
+            tools_retry: Default::default(),
             new_count: 1,
         };
         crate::startup_timing::mark("App fields");

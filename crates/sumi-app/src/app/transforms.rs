@@ -92,7 +92,15 @@ impl App {
         if pick {
             self.set_active(target, false);
         }
-        if let Some(why) = self.movable() {
+        // Taking a selected part away changes the layer's pixels.
+        let cuts = self.has_selection()
+            && (self.doc.editor.document().layer(self.doc.active_layer))
+                .is_ok_and(|l| l.is_raster());
+        let problem = self.movable().or_else(|| {
+            cuts.then(|| self.adjustment_problem(self.doc.active_layer, false, false))
+                .flatten()
+        });
+        if let Some(why) = problem {
             self.status = why.into();
             return;
         }
@@ -135,7 +143,12 @@ impl App {
         if self.doc.transform.is_some() {
             self.finish_transform(true);
         }
-        if let Some(why) = self.movable() {
+        // A transform moves the layer and draws its pixels anew: both locks
+        // have to be open. Say so before the frame opens.
+        let problem = self
+            .movable()
+            .or_else(|| self.adjustment_problem(self.doc.active_layer, false, false));
+        if let Some(why) = problem {
             self.status = why.into();
             return;
         }

@@ -90,6 +90,7 @@ impl SumiServer {
 
     pub fn with_editor(mut editor: Editor) -> Self {
         editor.set_author(sumi_core::command::Author::Agent);
+        editor.strict_locks = true;
         SumiServer {
             attached: false,
             window: None,
@@ -112,6 +113,7 @@ impl SumiServer {
     pub fn attach_editor(&mut self, mut editor: Editor) {
         self.attached = true;
         editor.set_author(sumi_core::command::Author::Agent);
+        editor.strict_locks = true;
         *self.lock() = editor;
     }
 
@@ -130,6 +132,7 @@ impl SumiServer {
     ) -> anyhow::Result<()> {
         let mut next = Editor::new(doc);
         next.set_author(sumi_core::command::Author::Agent);
+        next.strict_locks = true;
         if let Some(r) = &self.recovery {
             r.start(&mut next, file)?;
         }

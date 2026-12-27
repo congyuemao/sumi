@@ -795,6 +795,7 @@ impl App {
         self.remember_folder(&path, true);
         self.status = match sumi_format::save(self.doc.editor.document(), &path) {
             Ok(()) => {
+                self.claim_file(&path);
                 self.ui_cfg.add_recent(&path);
                 trf("已导出 {path}", &[("path", &path.display())])
             }

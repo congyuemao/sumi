@@ -45,6 +45,7 @@ pub(super) fn script() -> Vec<Step> {
             ("file_viewer", file_viewer::file_viewer),
             ("references", reference_images),
             ("mcp", mcp_attach),
+            ("everyday", everyday::everyday),
             ("floating", floating_views),
             ("filters", review_transform_filter),
             ("blur", selection_and_blur_options),
@@ -63,6 +64,7 @@ pub(super) fn script() -> Vec<Step> {
     migrate::first_run(&mut s);
     basic_tool_defaults(&mut s);
     mcp_attach(&mut s);
+    everyday::everyday(&mut s);
     gpu_compositing(&mut s);
     preview_cache(&mut s);
     auto_choice(&mut s);

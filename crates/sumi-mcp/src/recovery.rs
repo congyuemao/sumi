@@ -241,6 +241,7 @@ impl SumiServer {
             return match r.bring_back(info) {
                 Ok((mut ed, note)) => {
                     ed.set_author(Author::Agent);
+                    ed.strict_locks = true;
                     *current = ed;
                     self.saw_canvas();
                     let mut body = Self::info_json(&current);

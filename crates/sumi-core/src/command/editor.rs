@@ -103,6 +103,10 @@ pub struct Editor {
     selection_dirty: bool,
     /// Oldest batches are dropped beyond this limit; a user stroke is one batch.
     pub history_limit: usize,
+    /// Refuse what [`super::check_strict_locks`] refuses. Off for a new
+    /// editor, so that replaying an older recording gives what it gave then;
+    /// whoever hands the editor to a client that makes new edits turns it on.
+    pub strict_locks: bool,
     last_id: u64,
     /// Where undo records go when the history holds more than
     /// `memory_budget` bytes.
@@ -139,6 +143,7 @@ impl Editor {
             dirty: Dirty::All,
             selection_dirty: true,
             history_limit: 200,
+            strict_locks: false,
             last_id: 0,
             spill: None,
             memory_budget: usize::MAX,
@@ -430,6 +435,9 @@ impl Editor {
             // it, but `self.doc` is already past the whole group.
             Revert::Group(parts) if parts.iter().any(damage::is_structural) => {
                 self.dirty = Dirty::All;
+                // Pasting merges "deselect" and "new layer" into such a
+                // group: the outline has to follow as well.
+                self.selection_dirty = true;
             }
             Revert::Group(parts) => parts.iter().for_each(|r| self.note(r)),
             Revert::Canvas { .. } => {
@@ -576,6 +584,15 @@ impl Editor {
             // the first one did not, e.g. dragging a pen line)
             if let Some(e) = self.undo.last_mut() {
                 e.id = id;
+                // The first figure and the layer made for it are one step.
+                // Name it after what the user drew.
+                if e.label == "add shape layer" {
+                    if e.step.batch_label == e.label {
+                        e.step.batch_label = label;
+                    }
+                    e.label = label;
+                    e.step.label = label;
+                }
                 let earlier = std::mem::replace(&mut e.revert, Revert::Group(Vec::new()));
                 // Keeps only the oldest state of each thing changed, so a long
                 // drag costs no more memory than a short one.

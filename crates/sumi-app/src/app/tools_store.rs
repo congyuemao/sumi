@@ -4,15 +4,18 @@
 //! `.saitdat` files).
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
 use super::DragSlot;
+use sumi_core::presets::BuiltinPreset;
 use sumi_core::resample::Mode;
 use sumi_core::stabilizer::{Level, StabilizerMode};
 use sumi_core::{BrushParams, ToolKind};
 
 use super::App;
+use super::dialogs::ToolQuestion;
 use crate::i18n::{tr, trf};
 use crate::settings_file::{self, Repair};
 use crate::ui::config::UiConfig;
@@ -211,10 +214,29 @@ pub struct ToolsFile {
     /// Tool sets after SAI's four (imported SAI tool groups), by name.
     pub extra_sets: Vec<String>,
     pub recorded: Recorded,
+    /// The pen layer's basic line, eraser and weight tools, known by their
+    /// position. Files from before they were saved have none.
+    pub pen_brushes: Vec<Option<BrushParams>>,
+    pub gradient: sumi_core::saitool::GradientSettings,
 }
 
 impl ToolsFile {
     const BRUSH_REVISION: u8 = 1;
+    /// A file with more than this is refused as a whole when it is read, so
+    /// nothing may be added beyond it: no tool would be saved any more.
+    pub(super) const MAX_TOOLS: usize = 4096;
+    pub(super) const MAX_SETS: usize = 256;
+
+    /// Why `tools` custom tools in `sets` added groups cannot be kept.
+    pub(super) fn over_limit(tools: usize, sets: usize) -> Option<&'static str> {
+        if tools > Self::MAX_TOOLS {
+            Some(tr("合并后超出 4096 个自定义工具的上限。"))
+        } else if sets > Self::MAX_SETS {
+            Some(tr("合并后超出 256 个自定义工具组的上限。"))
+        } else {
+            None
+        }
+    }
 
     pub(super) fn upgrade_factory_brushes(&mut self) {
         if self.brush_revision >= Self::BRUSH_REVISION {
@@ -258,10 +280,11 @@ impl ToolsFile {
 
     fn within_limits(&self) -> bool {
         self.brushes.len() <= 64
-            && self.custom.len() <= 4096
+            && self.custom.len() <= Self::MAX_TOOLS
             && self.size_mult.len() <= 64
             && self.sel_brushes.len() <= 2
-            && self.extra_sets.len() <= 256
+            && self.pen_brushes.len() <= 64
+            && self.extra_sets.len() <= Self::MAX_SETS
             && self.custom.iter().all(|c| c.cell < 4096 && c.set < 260)
     }
 
@@ -286,6 +309,7 @@ impl ToolsFile {
                 || f.brushes
                     .iter()
                     .chain(&f.sel_brushes)
+                    .chain(f.pen_brushes.iter().flatten())
                     .any(|b| b.validate().is_err())
         });
         if file.is_none() || repair.dropped || unusable {
@@ -321,6 +345,7 @@ impl ToolsFile {
         }
         repair.list::<BrushParams>(&mut json, "brushes");
         repair.list::<BrushParams>(&mut json, "sel_brushes");
+        repair.slots::<Option<BrushParams>>(&mut json, "pen_brushes", &serde_json::Value::Null);
         repair.list::<(ToolKind, f32)>(&mut json, "size_mult");
         // A tool names its set by position: keep a nameless set's place.
         repair.slots::<String>(&mut json, "extra_sets", &"?".into());
@@ -364,6 +389,49 @@ impl ToolsFile {
     }
 }
 
+/// Each saved pen brush goes back to its own slot. One that is missing or
+/// cannot be used leaves that slot's factory settings.
+fn take_pen_brushes(brushes: &mut [BrushParams], saved: &[Option<BrushParams>]) {
+    for (brush, saved) in brushes.iter_mut().zip(saved) {
+        if let Some(saved) = saved
+            && saved.tool == brush.tool
+            && saved.validate().is_ok()
+        {
+            brush.clone_from(saved);
+        }
+    }
+}
+
+/// When to write the tool settings again after it failed. The check for
+/// changes runs every frame; without a pause a folder that cannot be written
+/// to (read-only, full, held by a sync client) would be tried on every one of
+/// them, each time with a flush to the disk, and the message would cover the
+/// status line for good.
+#[derive(Default)]
+pub(super) struct SaveRetry {
+    after: Option<Instant>,
+    /// The error already shown.
+    shown: String,
+}
+
+impl SaveRetry {
+    pub(super) const PAUSE: Duration = Duration::from_secs(30);
+
+    fn due(&self, now: Instant) -> bool {
+        self.after.is_none_or(|after| now >= after)
+    }
+
+    /// Whether to show `error`: each one once, until a save works again.
+    fn failed(&mut self, now: Instant, error: &str) -> bool {
+        self.after = Some(now + Self::PAUSE);
+        let new = self.shown != error;
+        if new {
+            self.shown = error.to_owned();
+        }
+        new
+    }
+}
+
 // The first eight-tool editor predates BrushDetails. Match the full set of
 // parameters rather than identifying an old default by name or diameter.
 fn early_basic(tool: ToolKind) -> BrushParams {
@@ -386,14 +454,30 @@ fn early_basic(tool: ToolKind) -> BrushParams {
 }
 
 impl CustomTool {
-    fn factory_name(&self) -> Option<&'static str> {
+    /// The factory preset this tool is. Told by the uid, not by the cell:
+    /// tools can change places in the tool manager.
+    pub(super) fn factory_preset(&self) -> Option<&'static BuiltinPreset> {
         if self.category() != ToolCategory::Raster {
             return None;
         }
         sumi_core::presets::BUILTIN_PRESETS
             .iter()
-            .find(|p| self.uid == Self::legacy_uid(p.set, p.cell, false) && self.name == p.name)
+            .find(|p| self.uid == Self::legacy_uid(p.set, p.cell, false))
+    }
+
+    fn factory_name(&self) -> Option<&'static str> {
+        self.factory_preset()
+            .filter(|p| self.name == p.name)
             .map(|p| p.name)
+    }
+
+    /// The settings the tool had when it was new.
+    pub(super) fn initial_params(&self) -> BrushParams {
+        match (self.pen, self.factory_preset()) {
+            (Some(p), _) => super::pen::PenState::default().brushes[p.tool.slot()].clone(),
+            (None, Some(preset)) => preset.params(),
+            (None, None) => self.params.tool.basic_preset(),
+        }
     }
 
     pub(super) fn display_name(&self) -> &str {
@@ -649,14 +733,18 @@ impl App {
             selection_ellipse: self.selection_ellipse,
             gestures: self.tool_gestures,
             wand: self.wand,
-            bucket: self.bucket,
+            bucket: self.basic_bucket.basic(self.bucket),
             extra_sets: self.extra_sets.clone(),
             recorded: self.recorded.clone(),
+            pen_brushes: self.pen.brushes.iter().cloned().map(Some).collect(),
+            gradient: self.basic_gradient.basic(self.gradient),
         }
     }
 
     /// Take over saved tool settings (at start-up).
     pub fn restore_tools(&mut self, mut f: ToolsFile) {
+        take_pen_brushes(&mut self.pen.brushes, &f.pen_brushes);
+        // Versions that do not save the pen brushes keep these two apart.
         let pen = &mut self.pen.brushes[super::pen::PenTool::Pen.slot()].details;
         pen.curve_interpolation = f.pen_curve_interpolation;
         pen.stabilizer_mode = f.pen_stabilizer_mode;
@@ -728,7 +816,10 @@ impl App {
         self.selection_ellipse = f.selection_ellipse;
         self.tool_gestures = f.gestures;
         self.wand = f.wand;
+        self.basic_bucket = Default::default();
+        self.basic_gradient = Default::default();
         self.bucket = f.bucket;
+        self.gradient = f.gradient;
         // by kind, so files from before a tool kind was added still load
         for b in f.brushes.into_iter().filter(|b| b.validate().is_ok()) {
             let i = Self::tool_index(b.tool);
@@ -746,7 +837,7 @@ impl App {
             self.recorded = f.recorded;
         }
         self.recalls.clear();
-        self.confirm_record = None;
+        self.tool_question = None;
         self.custom_tools = f.custom;
         if let Some(l) = Level::all().get(f.stabilizer) {
             self.stabilizer = *l;
@@ -787,6 +878,8 @@ impl App {
             bucket,
             extra_sets,
             recorded,
+            pen_brushes,
+            gradient,
         } = &self.tools_saved;
         let pen = &self.pen.brushes[super::pen::PenTool::Pen.slot()].details;
         *brush_revision == ToolsFile::BRUSH_REVISION
@@ -798,7 +891,9 @@ impl App {
             && *selection_ellipse == self.selection_ellipse
             && *gestures == self.tool_gestures
             && *wand == self.wand
-            && *bucket == self.bucket
+            && *bucket == self.basic_bucket.basic(self.bucket)
+            && *gradient == self.basic_gradient.basic(self.gradient)
+            && (pen_brushes.iter().map(Option::as_ref)).eq(self.pen.brushes.iter().map(Some))
             && self.tool_ui.matches_size_mults(size_mult)
             && *brushes == self.brushes
             && sel_brushes.as_slice() == self.sel_brushes.as_slice()
@@ -812,28 +907,35 @@ impl App {
         self.discard_edited_recalls();
         if ctx.input(|i| i.pointer.any_down())
             || self.doc.drag.stroke().is_some()
+            || !self.tools_retry.due(Instant::now())
             || self.tools_match_saved()
         {
             return;
         }
-        if let Err(e) = self
+        match self
             .tools_snapshot()
             .save_if_changed(&mut self.tools_saved, &self.tools_path)
         {
-            self.status = trf(
-                "⚠ 无法保存工具设置：{error}",
-                &[("error", &crate::i18n::error_text(&e))],
-            );
-            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            Ok(()) => self.tools_retry = SaveRetry::default(),
+            Err(e) => {
+                let error = crate::i18n::error_text(&e);
+                // the time after the attempt, which can itself take long
+                if self.tools_retry.failed(Instant::now(), &error) {
+                    self.status = trf("⚠ 无法保存工具设置：{error}", &[("error", &error)]);
+                }
+                ctx.request_repaint_after(SaveRetry::PAUSE);
+            }
         }
     }
 
     /// Pick a custom tool.
     pub fn select_custom(&mut self, i: usize) {
-        self.leave_tool();
-        let Some(cell) = self.custom_tools.get(i) else {
+        if i >= self.custom_tools.len() {
             return;
-        };
+        }
+        self.leave_tool();
+        let cell = &self.custom_tools[i];
+        self.layer_tools.chosen(cell.category());
         match cell.category() {
             // The shape layer has one group; the pen layer's tab stays.
             ToolCategory::Shape => {}
@@ -853,44 +955,28 @@ impl App {
             self.tool.pick_custom(i, c.params.tool, selection_pen);
             match c.role {
                 Some(ToolRole::SelectionPen { .. }) | None => {}
-                Some(ToolRole::Bucket(b)) => {
-                    self.bucket = crate::selecting::WandSettings {
-                        tolerance: b.tolerance,
-                        gap: b.gap,
-                        expand: b.expand,
-                        merged: b.merged,
-                        marked: b.marked,
-                        mode: b.mode,
-                        omissions: b.omissions,
-                        antialias: b.antialias,
-                        ignore_existing: b.ignore_existing,
-                    };
-                    self.set_canvas_tool(super::CanvasTool::Bucket);
-                }
-                Some(ToolRole::Gradient(g)) => {
-                    self.gradient = g;
-                    self.set_canvas_tool(super::CanvasTool::Gradient);
-                }
+                Some(ToolRole::Bucket(_)) => self.tool.pick_canvas(super::CanvasTool::Bucket),
+                Some(ToolRole::Gradient(_)) => self.tool.pick_canvas(super::CanvasTool::Gradient),
             }
-            // set_canvas_tool cleared it for the bucket and gradient roles
+            self.lend_fill_settings(i);
+            // pick_canvas cleared it for the bucket and gradient roles
             self.tool.set_custom(Some(i));
         }
     }
 
     /// Linked tool cells share the same settings, as in SAI 2.
     pub fn duplicate_custom_cell(&mut self, index: usize, set: usize, used: &[usize], link: bool) {
+        // A copy is the user's own tool and is not translated any more, so it
+        // starts with the name shown on the cell it was made from.
+        let shown = &self.custom_tools[index];
+        let (name, note) = (shown.display_name().to_owned(), shown.note.clone());
         let source = self.custom_tools[self.source_index(index)].clone();
         let cell = self.free_custom_cell(set, used, source.category());
-        self.new_custom_tool(
-            source.params,
-            &source.name,
-            set,
-            cell,
-            source.pen,
-            source.shape,
-        );
+        self.new_custom_tool(source.params, &name, set, cell, source.pen, source.shape);
         let i = self.custom_tools.len() - 1;
         let cell = &mut self.custom_tools[i];
+        cell.name = name;
+        cell.note = note;
         cell.role = source.role;
         cell.smoothing = source.smoothing;
         cell.link = link.then_some(source.uid);
@@ -942,7 +1028,7 @@ impl App {
         pen: Option<super::pen::PenKind>,
         shape: bool,
     ) {
-        let name: String = name.chars().take(4).collect();
+        let name = super::dialogs::fit_tool_name(name);
         self.custom_tools.push(CustomTool {
             uid: self.next_custom_uid(),
             link: None,
@@ -966,7 +1052,7 @@ impl App {
             return;
         }
         let c = &self.custom_tools[i];
-        if c.pen.is_none() && sumi_core::presets::builtin_preset(c.set, c.cell).is_some() {
+        if c.factory_preset().is_some() {
             return;
         }
         let removed = c.clone();
@@ -995,10 +1081,14 @@ impl App {
         {
             self.recalls.insert(ToolSlot::Custom(uid), backup);
         }
-        if self.confirm_record == Some(ToolSlot::Custom(removed.uid)) {
-            self.confirm_record = successor.map(ToolSlot::Custom);
+        if self.tool_question == Some(ToolQuestion::Record(ToolSlot::Custom(removed.uid))) {
+            self.tool_question = successor.map(|uid| ToolQuestion::Record(ToolSlot::Custom(uid)));
         }
         self.tool.custom_removed(i);
+        if self.tool.custom().is_none() {
+            // A deleted bucket leaves the basic bucket in the hand.
+            self.give_back_fill_settings();
+        }
     }
 }
 
@@ -1278,6 +1368,23 @@ mod tests {
     }
 
     #[test]
+    fn factory_tools_keep_their_identity_when_they_change_places() {
+        let preset = |cell| sumi_core::presets::builtin_preset(3, cell).unwrap();
+        let mut oil: CustomTool = serde_json::from_value(serde_json::json!({
+            "uid": CustomTool::legacy_uid(3, 5, false), "set": 3, "cell": 5,
+            "name": preset(5).name, "params": ToolKind::Pencil.preset()
+        }))
+        .unwrap();
+        assert_ne!(preset(5).params(), preset(6).params());
+        oil.cell = 6; // swapped with its neighbour in the tool manager
+        assert_eq!(oil.initial_params(), preset(5).params());
+        let mut own = oil.clone();
+        (own.uid, own.cell) = (1 << 32, 5);
+        assert!(own.factory_preset().is_none(), "can be deleted");
+        assert_eq!(own.initial_params(), ToolKind::Pencil.basic_preset());
+    }
+
+    #[test]
     fn rejected_tools_settings_are_preserved() {
         let path =
             std::env::temp_dir().join(format!("sumi-tool-limits-{}.json", std::process::id()));
@@ -1308,6 +1415,20 @@ mod tests {
         assert!(ToolsFile::default().save(&path).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_failed_save_waits_and_is_reported_once() {
+        let start = Instant::now();
+        let mut retry = SaveRetry::default();
+        assert!(retry.due(start));
+        assert!(retry.failed(start, "read-only"));
+        assert!(!retry.due(start + Duration::from_secs(29)));
+        let next = start + SaveRetry::PAUSE;
+        assert!(retry.due(next));
+        assert!(!retry.failed(next, "read-only"), "already shown");
+        assert!(!retry.due(next));
+        assert!(retry.failed(next, "disk full"));
     }
 
     #[test]
@@ -1364,6 +1485,11 @@ mod tests {
             bucket: Default::default(),
             extra_sets: vec!["导入的组".into()],
             recorded: Recorded::default(),
+            pen_brushes: vec![Some(ToolKind::Pencil.preset())],
+            gradient: sumi_core::saitool::GradientSettings {
+                s_curve: true,
+                ..Default::default()
+            },
         };
         f.save(&path).unwrap();
         assert_eq!(ToolsFile::load(&path), Some(f.clone()));
@@ -1568,6 +1694,48 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// The pen layer's basic tools used to start with their factory size and
+    /// density each time, unlike every other tool.
+    #[test]
+    fn pen_layer_brushes_are_kept_and_a_damaged_one_costs_only_itself() {
+        let (dir, path) = fault_dir("pen-brushes");
+        let factory = crate::app::pen::PenState::default().brushes;
+        let mut edited = factory.clone();
+        for (brush, size) in edited.iter_mut().zip([6.0, 20.0, 3.0]) {
+            brush.size = size;
+        }
+        let file = ToolsFile {
+            pen_brushes: edited.iter().cloned().map(Some).collect(),
+            ..Default::default()
+        };
+        file.save(&path).unwrap();
+        let mut brushes = factory.clone();
+        take_pen_brushes(&mut brushes, &ToolsFile::load(&path).unwrap().pen_brushes);
+        assert_eq!(brushes, edited);
+
+        let mut json = serde_json::to_value(&file).unwrap();
+        json["pen_brushes"][0]["tool"] = "hologram".into();
+        json["pen_brushes"][2]["size"] = 1e9.into();
+        let bytes = serde_json::to_vec(&json).unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        let loaded = ToolsFile::load(&path).unwrap();
+        let mut brushes = factory.clone();
+        take_pen_brushes(&mut brushes, &loaded.pen_brushes);
+        assert_eq!(brushes[0], factory[0]);
+        assert_eq!(brushes[1], edited[1]);
+        assert_eq!(brushes[2], factory[2]);
+        loaded.save(&path).unwrap();
+        assert_eq!(std::fs::read(dir.join("tools.json.broken")).unwrap(), bytes);
+
+        // a file from before they were saved
+        json.as_object_mut().unwrap().remove("pen_brushes");
+        json.as_object_mut().unwrap().remove("gradient");
+        let old: ToolsFile = serde_json::from_value(json).unwrap();
+        assert!(old.pen_brushes.is_empty());
+        assert_eq!(old.gradient, Default::default());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     /// Tools that decode but cannot be used (a brush size out of range) are
     /// dropped when the file is taken over, so the original is kept too.
     #[test]
@@ -1585,6 +1753,20 @@ mod tests {
         ToolsFile::default().save(&path).unwrap();
         assert_eq!(std::fs::read(dir.join("tools.json.broken")).unwrap(), bytes);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn additions_stop_where_the_file_would_be_refused() {
+        let (tools, sets) = (ToolsFile::MAX_TOOLS, ToolsFile::MAX_SETS);
+        assert_eq!(ToolsFile::over_limit(tools, sets), None);
+        assert!(ToolsFile::over_limit(tools + 1, sets).is_some());
+        assert!(ToolsFile::over_limit(tools, sets + 1).is_some());
+        let file = ToolsFile {
+            custom: vec![custom("a", 8); tools],
+            extra_sets: vec!["g".into(); sets],
+            ..Default::default()
+        };
+        assert!(file.within_limits());
     }
 
     /// FA-05 for the tools: a file the next start refuses is not written.

@@ -155,6 +155,39 @@ pub(super) fn check_locks(doc: &Document, cmd: &Command) -> Result<()> {
     Ok(())
 }
 
+/// Locks that only new commands have to respect ([`Editor::strict_locks`]).
+/// They were added after recordings existed in which such commands went
+/// through; refusing them there would lose the steps after them.
+///
+/// Resampling a layer changes its pixels, so it needs the painting lock open
+/// and not only the position lock. A layer locked against editing cannot be
+/// removed. Turning luminance into opacity cannot work while the opacity is
+/// locked: only the colors would change, to solid black.
+pub fn check_strict_locks(doc: &Document, cmd: &Command) -> Result<()> {
+    use Command as C;
+    match cmd {
+        C::TransformLayer { layer, .. }
+        | C::WarpLayer { layer, .. }
+        | C::GridWarpLayer { layer, .. } => check_layer(doc, *layer, true),
+        // Moving a selected part leaves a hole; moving a whole layer does not
+        // change its pixels.
+        C::MovePixels { layer, .. }
+            if !doc.selection().is_empty() && doc.layer(*layer).is_ok_and(|l| l.is_raster()) =>
+        {
+            check_layer(doc, *layer, true)
+        }
+        C::DeleteLayer { layer } | C::MergeFolder { folder: layer } => {
+            check_removal_locks(doc, *layer)
+        }
+        C::LuminanceToOpacity { layer } if doc.layer(*layer).is_ok_and(|l| l.props.locks.alpha) => {
+            Err(Error::Invalid(format!(
+                "layer {layer} has its opacity locked (unlock it first)"
+            )))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// A node translation can move complete figures and reshape partial ones in one edit.
 fn check_node_translation(doc: &Document, layer: crate::LayerId, nodes: &[NodeRef]) -> Result<()> {
     let Some(work) = &doc.layer(layer)?.linework else {

@@ -158,24 +158,37 @@ impl App {
                     .interact(vis, Id::unique(("sumi-size-cell", i)), Sense::click())
                     .clicked()
             {
-                self.brush_mut().size = *v;
-                let mult = self
-                    .tool_ui
-                    .mult
-                    .get(&self.tool.brush())
-                    .copied()
-                    .unwrap_or(1.0);
-                if *v > 100.0 * mult {
-                    let fit = MULTS
-                        .iter()
-                        .copied()
-                        .find(|mm| *v <= 100.0 * mm)
-                        .unwrap_or(10.0);
-                    self.tool_ui.mult.insert(self.tool.brush(), fit);
+                let size = v.min(self.brush_size_limit());
+                self.brush_mut().size = size;
+                // The slider above goes by the settings shown. On a pen layer
+                // and for the selection pens those are not the current
+                // raster brush's.
+                let shown = self.brush().tool;
+                let mult = self.tool_ui.mult.get(&shown).copied().unwrap_or(1.0);
+                if let Some(fit) = wider_range(size, mult) {
+                    self.tool_ui.mult.insert(shown, fit);
                 }
             }
         }
     }
+}
+
+/// The size slider's multiplier when `size` is beyond its range (0 to 100
+/// times `mult`).
+fn wider_range(size: f32, mult: f32) -> Option<f32> {
+    (size > 100.0 * mult).then(|| {
+        MULTS
+            .into_iter()
+            .find(|m| size <= 100.0 * m)
+            .unwrap_or(MULTS[MULTS.len() - 1])
+    })
+}
+
+#[test]
+fn a_size_beyond_the_slider_widens_its_range() {
+    assert_eq!(wider_range(300.0, 0.1), Some(5.0));
+    assert_eq!(wider_range(1000.0, 1.0), Some(10.0));
+    assert_eq!(wider_range(100.0, 1.0), None);
 }
 
 /// SAI's dot sizes in the size grid.

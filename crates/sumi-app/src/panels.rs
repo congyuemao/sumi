@@ -7,7 +7,7 @@ use sumi_core::resample::Mode;
 use sumi_core::stabilizer::Level;
 use sumi_core::{BlendMode, ToolKind};
 
-use crate::app::{App, CanvasTool, mode_name, tool_key, tool_name};
+use crate::app::{App, CanvasTool, ToolPick, mode_name, tool_name};
 use crate::i18n::{tr, trc, trf};
 use crate::xform::XformKind;
 
@@ -94,9 +94,11 @@ pub fn tool_panel(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(2.0);
     ui.horizontal_wrapped(|ui| {
         for tool in ToolKind::ALL {
-            let hint = match tool_key(tool) {
-                Some(k) => trf("快捷键 {key}", &[("key", &format_args!("{k:?}"))]),
-                None => tr("快捷键 无（X 用于交换颜色）").into(),
+            let key = App::tool_shortcut(&app.keymap, ToolPick::Brush(tool));
+            let hint = if key.is_empty() {
+                tr("快捷键 无（X 用于交换颜色）").into()
+            } else {
+                trf("快捷键 {key}", &[("key", &key)])
             };
             let label = RichText::new(tool_name(tool)).size(15.0);
             let on = app.tool.canvas().is_none() && app.tool.brush() == tool;

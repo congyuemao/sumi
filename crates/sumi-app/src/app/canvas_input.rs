@@ -68,6 +68,28 @@ fn press_in_canvas(area: Rect, clip: Rect, pos: Pos2) -> bool {
     area.intersect(clip).contains(pos)
 }
 
+/// Follow the fingers on the canvas (`first` is the one that began the
+/// touch); `true` when another comes down while something is being dragged.
+/// Two fingers pinch to zoom, so what the first one has painted so far was
+/// not meant as a line. A pen reports a pressure and is left alone.
+fn second_finger(
+    first: &mut Option<egui::TouchId>,
+    id: egui::TouchId,
+    force: Option<f32>,
+    phase: egui::TouchPhase,
+    idle: bool,
+) -> bool {
+    use egui::TouchPhase;
+    match phase {
+        TouchPhase::Start if force.is_some() => {}
+        TouchPhase::Start if idle => *first = Some(id),
+        TouchPhase::Start => return first.is_some_and(|f| f != id),
+        TouchPhase::End | TouchPhase::Cancel if *first == Some(id) => *first = None,
+        _ => {}
+    }
+    false
+}
+
 /// What all events of one frame on one canvas view share.
 struct CanvasFrame<'a> {
     ctx: &'a egui::Context,
@@ -81,6 +103,8 @@ struct CanvasFrame<'a> {
     mods: Modifiers,
     /// The right button opens the perspective guide menu.
     guide_menu: bool,
+    /// A ruler's menu is open on the canvas: a press only closes it.
+    menu_open: bool,
 }
 
 impl CanvasFrame<'_> {
@@ -114,6 +138,8 @@ impl App {
         main_view: bool,
     ) {
         let ctx = ui.ctx().clone();
+        // Asked before the menu is drawn, which closes it after a quick click.
+        let menu_open = main_view && resp.context_menu_opened();
         let guide_menu =
             main_view && !self.busy() && !self.modal_open() && self.perspective_context(resp, area);
         if main_view {
@@ -132,7 +158,9 @@ impl App {
         }
         // a click that closed a menu does not paint
         if self.modal_open() || self.menu.is_open() || self.menu.swallowing(&ctx) {
-            if (self.ver1_input.tail || self.ver1_input.native_stroke)
+            // The release will not get here, so a drag that this view owns
+            // ends now. It would otherwise go on without the button.
+            if (self.ver1_input.tail || self.ver1_input.native_stroke || self.gesture_active())
                 && self.doc.canvas_gesture == Some(viewport)
             {
                 self.release_canvas_input(viewport);
@@ -186,6 +214,7 @@ impl App {
             space,
             mods,
             guide_menu,
+            menu_open,
         };
         let mut changed = false;
         for (ev, packet) in &events {
@@ -241,6 +270,7 @@ impl App {
                     self.doc.canvas_gesture = None;
                 }
                 if !f.space
+                    && !f.menu_open
                     && f.over(pos, packet.is_some())
                     && press_in_canvas(f.area, f.clip, pos)
                     && !self.busy()
@@ -382,6 +412,15 @@ impl App {
         wintab: bool,
         viewport: egui::ViewportId,
     ) -> bool {
+        if !wintab {
+            let by_finger = self.doc.drag.stroke().is_some()
+                && !self.ver1_input.native_stroke
+                && !self.ver1_input.touch_fallback;
+            let idle = self.doc.drag.is_none();
+            if second_finger(&mut self.doc.finger, id, force, phase, idle) && by_finger {
+                self.cancel_stroke();
+            }
+        }
         let mut changed = false;
         // egui-winit synthesizes the button release at the last
         // pointer position: a transform takes the lift-off point
@@ -405,6 +444,18 @@ impl App {
             self.release_canvas_input(viewport);
         }
         changed
+    }
+
+    /// Drop the stroke being drawn, leaving no undo step.
+    pub(crate) fn cancel_stroke(&mut self) {
+        self.ver1_input.finish();
+        self.doc.tiles.end_stroke();
+        if let Some(s) = self.doc.drag.take_stroke() {
+            let preview = s.builder.preview(s.layer);
+            let shown = preview.tiles.keys().chain(preview.mask.keys());
+            self.doc.stale_tiles.extend(shown.copied());
+            self.doc.tiles.preview_layer = Some(s.layer);
+        }
     }
 
     /// The right button: resets the view with the view tools, reads a
@@ -992,6 +1043,23 @@ impl App {
 mod tests {
     use super::*;
     use egui::pos2;
+
+    #[test]
+    fn a_second_finger_ends_the_first_ones_stroke() {
+        use egui::{TouchId, TouchPhase::*};
+        let (a, b) = (TouchId(1), TouchId(2));
+        let mut first = None;
+        assert!(!second_finger(&mut first, a, None, Start, true));
+        assert!(!second_finger(&mut first, a, None, Move, false));
+        assert!(second_finger(&mut first, b, None, Start, false));
+        assert!(!second_finger(&mut first, b, None, End, false));
+        assert!(!second_finger(&mut first, a, None, End, false));
+        assert_eq!(first, None);
+        // with the first finger up again, or a pen, there is no pinch
+        assert!(!second_finger(&mut first, b, None, Start, false));
+        assert!(!second_finger(&mut first, a, Some(0.5), Start, true));
+        assert_eq!(first, None, "a pen is no finger");
+    }
 
     #[test]
     fn new_canvas_press_requires_visible_pixels() {

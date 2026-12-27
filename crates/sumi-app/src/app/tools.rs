@@ -227,6 +227,8 @@ impl App {
     /// What every tool switch does before the new tool takes over.
     pub(super) fn leave_tool(&mut self) {
         self.finish_text(true);
+        self.tail.forget();
+        self.give_back_fill_settings();
         // A lasso polygon left open would keep catching the next tool's clicks.
         if self.doc.sel_drag.as_ref().is_some_and(|d| d.polygon) {
             self.doc.sel_drag = None;
@@ -236,6 +238,7 @@ impl App {
     /// Pick a brush tool (leaves the move / selection tools).
     pub fn set_brush_tool(&mut self, tool: ToolKind) {
         self.leave_tool();
+        self.layer_tools.chosen(tools_store::ToolCategory::Raster);
         self.tool.pick_brush(tool);
     }
 
@@ -249,6 +252,7 @@ impl App {
     /// a shortcut.
     pub fn select_selection_pen(&mut self, eraser: bool) {
         self.leave_tool();
+        self.layer_tools.chosen(self.grid_category());
         self.tool.pick_selection_pen(eraser);
         // SAI's Ver.1 linework cells share the factory raster selection tools.
         if self.pen_layer().is_some()
@@ -270,11 +274,62 @@ impl App {
     /// Bring back a choice from [`App::save_tool`] (its custom tool by uid).
     pub(super) fn restore_tool(&mut self, saved: SavedTool) {
         let custom = saved.custom_uid.and_then(|uid| self.custom_index(uid));
+        self.give_back_fill_settings();
         self.tool.restore(saved, custom);
+        if let Some(i) = custom {
+            self.lend_fill_settings(i);
+        }
+    }
+
+    /// Show a custom bucket's or gradient's own settings in the options
+    /// panel (see [`active_tool::BasicSettings`]).
+    pub(super) fn lend_fill_settings(&mut self, i: usize) {
+        use tools_store::ToolRole;
+        match self.custom_tools[self.source_index(i)].role {
+            Some(ToolRole::Bucket(b)) => {
+                let settings = WandSettings {
+                    tolerance: b.tolerance,
+                    gap: b.gap,
+                    expand: b.expand,
+                    merged: b.merged,
+                    marked: b.marked,
+                    mode: b.mode,
+                    omissions: b.omissions,
+                    antialias: b.antialias,
+                    ignore_existing: b.ignore_existing,
+                };
+                self.basic_bucket.lend(&mut self.bucket, settings);
+            }
+            Some(ToolRole::Gradient(g)) => self.basic_gradient.lend(&mut self.gradient, g),
+            Some(ToolRole::SelectionPen { .. }) | None => {}
+        }
+    }
+
+    pub(super) fn give_back_fill_settings(&mut self) {
+        self.basic_bucket.give_back(&mut self.bucket);
+        self.basic_gradient.give_back(&mut self.gradient);
+    }
+
+    /// The tool the pen's tip goes back to after the eraser end.
+    pub(super) fn tail_choice(&self) -> active_tool::TailChoice {
+        active_tool::TailChoice {
+            tool: self.save_tool(),
+            pen: pen::PenKind {
+                tool: self.pen.tool,
+                mode: self.pen.mode,
+            },
+        }
+    }
+
+    pub(super) fn restore_tail_choice(&mut self, choice: active_tool::TailChoice) {
+        self.pen.tool = choice.pen.tool;
+        self.pen.mode = choice.pen.mode;
+        self.restore_tool(choice.tool);
     }
 
     /// Stop pointing at a custom tool, keeping the rest of the choice.
     pub(crate) fn forget_custom_tool(&mut self) {
+        self.give_back_fill_settings();
         self.tool.set_custom(None);
     }
 
@@ -331,16 +386,56 @@ impl App {
         }
     }
 
-    pub(super) fn clear_foreign_custom_tool(&mut self) {
+    /// Keep the tool in hand usable on the active layer. A custom tool of
+    /// another layer type is put aside, and the one last used on this layer
+    /// type is taken up again: someone inking on a pen layer and colouring
+    /// on a raster layer changes layers all the time, and must not have to
+    /// pick both tools anew each time.
+    pub(super) fn match_tool_to_layer(&mut self) {
+        use tools_store::ToolCategory;
+        let layer = self.grid_category();
+        let before = self.layer_tools.layer();
+        // A stroke or drag under way keeps its tool until it is over.
+        let arrived = layer != before && !self.busy();
+        // The eraser end's eraser belongs to the layer it was used on.
+        if arrived && let Some(choice) = self.tail.take() {
+            self.restore_tail_choice(choice);
+        }
         if self.tool.custom().is_some() && self.active_source().is_none() {
-            match self.grid_category() {
-                tools_store::ToolCategory::Raster => self.set_brush_tool(self.tool.brush()),
+            let custom = (self.tool.custom())
+                .and_then(|i| self.custom_tools.get(i))
+                .map(|c| (c.category(), c.uid));
+            if let Some((own, uid)) = custom
+                && own == before
+                && own != layer
+            {
+                self.layer_tools.put_aside(own, uid);
+            }
+            let from_raster = custom.is_some_and(|(own, _)| own == ToolCategory::Raster);
+            match layer {
+                ToolCategory::Raster => {
+                    self.leave_tool();
+                    self.tool.pick_brush(self.tool.brush());
+                }
+                // The pen tool chosen on the last visit is still set.
+                _ if from_raster && layer != before => {
+                    self.leave_tool();
+                    self.tool.pick_path_tool();
+                }
                 category => {
-                    if category == tools_store::ToolCategory::Pen {
+                    if category == ToolCategory::Pen {
                         self.pen.tab = 0;
                     }
-                    self.select_pen_tool(pen::PenTool::Pen, pen::PenMode::Basic);
+                    self.take_pen_tool(pen::PenTool::Pen, pen::PenMode::Basic);
                 }
+            }
+        }
+        if arrived {
+            let shared = self.tool.canvas().is_some() || self.tool.selection_pen().is_some();
+            if let Some(i) =
+                (self.layer_tools.arrive(layer, shared)).and_then(|uid| self.custom_index(uid))
+            {
+                self.select_custom(i);
             }
         }
     }
@@ -355,7 +450,7 @@ impl App {
         }
         self.doc.active_layer = id;
         self.doc.edit_mask = mask;
-        self.clear_foreign_custom_tool();
+        self.match_tool_to_layer();
     }
 }
 
@@ -367,19 +462,4 @@ pub fn default_sel_brushes() -> [BrushParams; 2] {
         ..eraser.clone()
     };
     [pen, eraser]
-}
-
-/// Default tool shortcuts. N selects pencil, B airbrush, V brush, C water
-/// color and E eraser. X swaps colors, so the marker has no default key.
-pub fn tool_key(tool: ToolKind) -> Option<Key> {
-    match tool {
-        ToolKind::Pencil => Some(Key::N),
-        ToolKind::Airbrush => Some(Key::B),
-        ToolKind::Brush => Some(Key::V),
-        ToolKind::Watercolor => Some(Key::C),
-        ToolKind::Marker | ToolKind::Blur | ToolKind::Smudge => None,
-        ToolKind::Eraser => Some(Key::E),
-        ToolKind::Binary | ToolKind::PixelPen | ToolKind::BinaryEraser => None,
-        ToolKind::Scatter | ToolKind::EffectPen => None,
-    }
 }

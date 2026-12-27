@@ -104,6 +104,26 @@ impl Destination {
     }
 }
 
+/// `path` with the extension `ext` added when it names no picture format.
+/// What follows the last dot is often part of the name (`Sketch 1.5`), so an
+/// unknown ending is kept and not taken for an extension. A format's own
+/// ending is left alone, or swapped for `ext` with `swap`.
+fn with_format_extension(path: &Path, ext: &str, swap: bool) -> PathBuf {
+    let known = path
+        .extension()
+        .is_some_and(|e| SUPPORTED.iter().any(|s| e.eq_ignore_ascii_case(s)));
+    if !known {
+        let mut name = path.as_os_str().to_owned();
+        name.push(".");
+        name.push(ext);
+        name.into()
+    } else if swap {
+        path.with_extension(ext)
+    } else {
+        path.to_owned()
+    }
+}
+
 impl App {
     pub(crate) fn route_viewer_export(&mut self, act: &Act, ctx: &egui::Context) -> bool {
         if !self.ui_cfg.use_file_viewer {
@@ -381,6 +401,9 @@ impl FileViewer {
                 };
                 match result {
                     Ok(notes) => {
+                        if format == Export::Sai2 {
+                            app.claim_file(&path);
+                        }
                         app.remember_folder(&path, true);
                         app.ui_cfg.add_recent(&path);
                         app.status = if notes.is_empty() {
@@ -687,9 +710,7 @@ impl FileViewer {
             return;
         }
         if let Some(ext) = self.destination.extension() {
-            if path.extension().is_none() {
-                path.set_extension(ext);
-            }
+            path = with_format_extension(&path, ext, false);
             let actual = path.extension().unwrap_or_default();
             if !(actual.eq_ignore_ascii_case(ext)
                 || (ext == "jpg" && actual.eq_ignore_ascii_case("jpeg")))
@@ -843,6 +864,19 @@ mod navigation_tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn a_dot_in_a_name_is_not_an_extension() {
+        let add = |name: &str| with_format_extension(Path::new(name), "sai2", false);
+        assert_eq!(add("Sketch"), Path::new("Sketch.sai2"));
+        assert_eq!(add("Sketch 1.5"), Path::new("Sketch 1.5.sai2"));
+        assert_eq!(add("Sketch.SAI2"), Path::new("Sketch.SAI2"));
+        // another format's name is refused later, not turned into a.png.sai2
+        assert_eq!(add("a.png"), Path::new("a.png"));
+        let swap = |name: &str| with_format_extension(Path::new(name), "psd", true);
+        assert_eq!(swap("Sketch 1.5.sai2"), Path::new("Sketch 1.5.psd"));
+        assert_eq!(swap("Sketch 1.5"), Path::new("Sketch 1.5.psd"));
     }
 
     #[test]

@@ -62,10 +62,10 @@ impl App {
                 self.install(Editor::new(doc), None, None);
                 self.mark_saved();
                 self.doc.doc_title = Some(name);
-                self.status = trf(
+                self.opened(trf(
                     "新画布 {width}×{height}",
                     &[("width", &width), ("height", &height)],
-                );
+                ));
             }
             Err(e) => self.status = format!("⚠ {}", crate::i18n::error_text(&e)),
         }

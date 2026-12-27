@@ -372,7 +372,8 @@ impl Row<'_> {
             }
             let button = r(bx.max.x + q(4.0), y, q(24.0), h);
             if dlg::text_button(ui, button, "…", true, id.with("browse"), m) {
-                let mut picker = rfd::FileDialog::new().set_title(tr("选择历史记录存储位置"));
+                let mut picker =
+                    crate::ui::file_dialog::new().set_title(tr("选择历史记录存储位置"));
                 if let Some(path) = &d.config.pending_history_directory {
                     picker = picker.set_directory(path);
                 }

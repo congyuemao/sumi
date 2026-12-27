@@ -611,13 +611,8 @@ fn source_bounds(doc: &Document, layer: &Layer) -> Option<(i32, i32, i32, i32)> 
     }
 }
 
-/// Refuse transforms whose source area `b`, or whose result (the bounding
-/// box of `corners`, where the source corners go), is too large.
-pub(crate) fn check_area(b: (i32, i32, i32, i32), corners: &[(f64, f64)]) -> Result<()> {
-    let area = |w: f64, h: f64| w.max(0.0) * h.max(0.0);
-    let (x0, y0, x1, y1) = b;
-    let (width, height) = (f64::from(x1) - f64::from(x0), f64::from(y1) - f64::from(y0));
-    let src = area(width, height);
+/// Refuse transforms that send the picture to where positions no longer fit.
+fn check_reach(corners: &[(f64, f64)]) -> Result<()> {
     if corners
         .iter()
         .any(|c| !(c.0.is_finite() && c.1.is_finite()))
@@ -635,6 +630,17 @@ pub(crate) fn check_area(b: (i32, i32, i32, i32), corners: &[(f64, f64)]) -> Res
             "the transform sends the picture more than {MAX_RESULT_COORD} px away"
         )));
     }
+    Ok(())
+}
+
+/// Refuse transforms whose source area `b`, or whose result (the bounding
+/// box of `corners`, where the source corners go), is too large.
+pub(crate) fn check_area(b: (i32, i32, i32, i32), corners: &[(f64, f64)]) -> Result<()> {
+    let area = |w: f64, h: f64| w.max(0.0) * h.max(0.0);
+    let (x0, y0, x1, y1) = b;
+    let (width, height) = (f64::from(x1) - f64::from(x0), f64::from(y1) - f64::from(y0));
+    let src = area(width, height);
+    check_reach(corners)?;
     let fold = |f: fn(f64, f64) -> f64, init: f64, get: fn(&(f64, f64)) -> f64| {
         corners.iter().map(get).fold(init, f)
     };
@@ -921,10 +927,14 @@ pub(super) fn transform_layer(
     let Some(b) = bounds.or_else(mask_bounds) else {
         return Ok(no_change());
     };
-    check_area(b, &corners_of(b, apply_matrix(m)))?;
+    let corners = corners_of(b, apply_matrix(m));
     if lines.is_some() {
+        // Lines are drawn anew, and only where the canvas is: the area they
+        // span costs nothing and has no limit.
+        check_reach(&corners)?;
         return super::pen::transform_lines(doc, layer, m, keep_line_width, nodes);
     }
+    check_area(b, &corners)?;
     let sel = doc.selection_arc();
     move_with_mask(
         doc,
@@ -1042,7 +1052,11 @@ pub(super) fn grid_warp_layer(
     let Some(b) = bounds else {
         return Ok(no_change());
     };
-    check_area(b, &grid_samples(grid, b))?;
+    let samples = grid_samples(grid, b);
+    check_area(b, &samples)?;
+    // The warp works on the whole area under the grid, also when the layer
+    // fills a corner of it and the nodes squeeze it into a small result.
+    check_area(gridwarp::source_rect(grid), &samples)?;
     let sel = doc.selection_arc();
     move_with_mask(
         doc,

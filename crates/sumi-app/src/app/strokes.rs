@@ -1,5 +1,6 @@
 //! Brush strokes, pressure and pen-tail handling.
 
+use super::active_tool::TailStep;
 use super::*;
 use crate::i18n::tr;
 use sumi_core::stabilizer::Ver1Input;
@@ -170,20 +171,26 @@ impl App {
         } else {
             crate::ui::pen::eraser_end()
         };
-        if self.pen_active() {
-            self.pen_follow_tail(tail);
-            return;
-        }
-        match (tail, self.tail_saved) {
-            (true, None) => {
-                self.tail_saved = Some(self.save_tool());
-                self.set_brush_tool(ToolKind::Eraser);
+        match self.tail.press(tail) {
+            // A shape layer has nothing to erase with: both ends draw.
+            TailStep::Erase if self.shape_layer() => {}
+            TailStep::Erase => {
+                let choice = self.tail_choice();
+                self.leave_tool();
+                if self.pen_layer().is_some() {
+                    // Whatever was in hand (the hand tool, a custom pen) has
+                    // to go: otherwise the eraser end would draw a line, or
+                    // erase with that pen's thin tip.
+                    self.tool.pick_path_tool();
+                    self.pen.tool = super::pen::PenTool::Eraser;
+                } else {
+                    self.tool.pick_brush(ToolKind::Eraser);
+                }
+                // last: leaving a tool forgets what was put aside
+                self.tail.hold(choice);
             }
-            (false, Some(saved)) => {
-                self.tail_saved = None;
-                self.restore_tool(saved);
-            }
-            _ => {}
+            TailStep::Restore(choice) => self.restore_tail_choice(choice),
+            TailStep::Keep => {}
         }
     }
 

@@ -309,7 +309,7 @@ fn folder_row(ui: &mut Ui, label: &str, text: &mut String, id: &str, m: &Metrics
         true,
         Id::unique((id, "browse")),
         m,
-    ) && let Some(path) = rfd::FileDialog::new().set_title(label).pick_folder()
+    ) && let Some(path) = crate::ui::file_dialog::new().set_title(label).pick_folder()
     {
         *text = path.display().to_string();
     }

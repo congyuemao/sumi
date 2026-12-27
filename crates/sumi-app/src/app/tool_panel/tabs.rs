@@ -1,6 +1,8 @@
 //! Tool-set tab context menu and properties dialog.
 
 use crate::app::App;
+use crate::app::ToolQuestion;
+use crate::app::tools_store::ToolsFile;
 use crate::i18n::{tr, trf};
 use crate::ui::paint::r;
 use eframe::egui::{self, Id, vec2};
@@ -24,7 +26,12 @@ impl App {
         let entries = vec![
             Entry::item(tr("取消(&X)"), "", true, A::None),
             Entry::Sep,
-            Entry::item(tr("新建组(&N)"), "", true, A::New),
+            Entry::item(
+                tr("新建组(&N)"),
+                "",
+                self.extra_sets.len() < ToolsFile::MAX_SETS,
+                A::New,
+            ),
             Entry::item(tr("删除组(&D)"), "", own, A::Delete),
             Entry::Sep,
             Entry::item(tr("属性(&R)"), "", own, A::Props),
@@ -45,7 +52,7 @@ impl App {
                     .push(trf("组{n}", &[("n", &(self.extra_sets.len() + 1))]));
                 self.tool_ui.set = 3 + self.extra_sets.len();
             }
-            A::Delete => self.delete_tool_set(i),
+            A::Delete => self.tool_question = Some(ToolQuestion::DeleteSet(i)),
             A::Props => {
                 if let Some(name) = self.extra_sets.get(i - 4) {
                     self.tool_ui.tab_rename = Some((i, name.clone()));

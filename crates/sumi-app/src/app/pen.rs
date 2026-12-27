@@ -275,8 +275,6 @@ pub struct PenState {
     /// 矢量化: keep pressure changes between nodes.
     pub pressure_points: bool,
     pub(super) gestures: PenGestures,
-    /// The tool before the pen's eraser end chose 修正液.
-    pub tail_saved: Option<PenTool>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -357,7 +355,6 @@ impl Default for PenState {
             tolerance: 1.0,
             pressure_points: true,
             gestures: PenGestures::default(),
-            tail_saved: None,
         }
     }
 }

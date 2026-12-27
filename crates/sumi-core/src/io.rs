@@ -273,10 +273,36 @@ pub fn write_png(doc: &Document, path: &Path) -> Result<()> {
         write_png_stream(doc, &file)?;
         // The rename can reach the disk before the data does; without this a
         // power cut can replace the old picture by an empty file.
-        Ok(file.sync_all()?)
+        Ok(sync_if_possible(&file)?)
     };
     write_and_close()?;
     Ok(std::fs::rename(&tmp.0, path)?)
+}
+
+/// Bring the file's data to the disk. Some network shares and virtual drives
+/// have no such operation; saving there must still work, only without the
+/// protection against a power cut. Any other failure (a full or dying disk)
+/// means that the data is not there, and the old file has to stay.
+pub fn sync_if_possible(file: &std::fs::File) -> std::io::Result<()> {
+    match file.sync_all() {
+        Err(e) if sync_missing(&e) => Ok(()),
+        result => result,
+    }
+}
+
+fn sync_missing(e: &std::io::Error) -> bool {
+    // ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED, ERROR_CALL_NOT_IMPLEMENTED
+    e.kind() == std::io::ErrorKind::Unsupported
+        || cfg!(windows) && matches!(e.raw_os_error(), Some(1 | 50 | 120))
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn only_a_missing_sync_is_forgiven() {
+    let code = std::io::Error::from_raw_os_error;
+    assert!([1, 50, 120].into_iter().all(|e| sync_missing(&code(e))));
+    // access denied, I/O device error, disk full
+    assert!([5, 1117, 112].into_iter().all(|e| !sync_missing(&code(e))));
 }
 
 /// Deletes the temporary file on every way out, also when a panic unwinds.

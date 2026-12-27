@@ -37,9 +37,11 @@ fn has_extension(path: &std::path::Path, extensions: &[&str]) -> bool {
 
 impl super::docs::DocState {
     /// An AI client opened `path` into this document. As in [`App::read_path`],
-    /// an imported file only lends its name; 保存 then asks where to.
-    pub(super) fn opened_by_client(&mut self, path: PathBuf) {
-        if exchange_format(&path) {
+    /// an imported file only lends its name; 保存 then asks where to. So does
+    /// a file that another tab has open (`taken`): the user may have changes
+    /// there, and two tabs saving to one file would overwrite each other.
+    pub(super) fn opened_by_client(&mut self, path: PathBuf, taken: bool) {
+        if taken || exchange_format(&path) {
             self.doc_title = path.file_stem().map(|n| n.to_string_lossy().into_owned());
             self.imported_from = Some(path);
         } else {
@@ -102,7 +104,7 @@ impl App {
         };
         let folder =
             remembered.or_else(|| self.doc.file.as_deref().and_then(std::path::Path::parent));
-        let dialog = rfd::FileDialog::new();
+        let dialog = crate::ui::file_dialog::new();
         match folder {
             Some(p) => dialog.set_directory(p),
             None => dialog,
@@ -320,14 +322,8 @@ impl App {
                     .as_ref()
                     .and_then(|p| p.file_name())
                     .map(|n| n.to_string_lossy().into_owned())
-                    .or_else(|| {
-                        Some(format!(
-                            "{}.sai2",
-                            self.sai1_source()?.file_stem()?.to_string_lossy()
-                        ))
-                    })
-                    .unwrap_or_else(|| "untitled.sai2".into());
-                let p = rfd::FileDialog::new()
+                    .unwrap_or_else(|| format!("{}.sai2", self.doc_name()));
+                let p = crate::ui::file_dialog::new()
                     .add_filter("SAI 2", &["sai2"])
                     .set_file_name(name)
                     .save_file()?;
@@ -391,6 +387,7 @@ impl App {
                 // document is recorded.
                 self.doc.file = Some(path.clone());
                 self.journal_saved(&path);
+                self.claim_file(&path);
                 self.opened(trf("已保存 {path}", &[("path", &path.display())]));
                 self.ui_cfg.add_recent(&path);
                 self.mark_saved();
@@ -578,7 +575,7 @@ mod tests {
     fn a_client_file_in_another_format_is_not_the_documents_own() {
         for name in ["a.psd", "a.PSB", "a.bmp", "a.tga"] {
             let mut doc = painted();
-            doc.opened_by_client(PathBuf::from(name));
+            doc.opened_by_client(PathBuf::from(name), false);
             assert_eq!(doc.file, None, "{name}");
             assert_eq!(doc.imported_from, Some(PathBuf::from(name)));
             assert_eq!(doc.doc_title.as_deref(), Some("a"));
@@ -596,7 +593,12 @@ mod tests {
         assert!(doc.saved_by_client(PathBuf::from("b.sai2")));
         assert_eq!(doc.file, Some(PathBuf::from("b.sai2")));
         assert_eq!(doc.saved_state, doc.editor.state_id());
-        doc.opened_by_client(PathBuf::from("c.sai2"));
+        doc.opened_by_client(PathBuf::from("c.sai2"), false);
         assert_eq!(doc.file, Some(PathBuf::from("c.sai2")));
+        let mut doc = painted();
+        doc.opened_by_client(PathBuf::from("c.sai2"), true);
+        assert_eq!(doc.file, None, "another tab owns it");
+        assert_eq!(doc.doc_title.as_deref(), Some("c"));
+        assert_eq!(doc.saved_state, doc.editor.state_id());
     }
 }

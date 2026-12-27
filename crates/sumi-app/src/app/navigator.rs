@@ -173,7 +173,7 @@ impl App {
         }
 
         y += row_h + (4.0 * s).round();
-        let deg = self.view.angle.to_degrees();
+        let deg = self.view.degrees();
         let frac = ((deg + 180.0) / 360.0).clamp(0.0, 1.0);
         if let Some(f) = widgets::tri_slider(
             ui,

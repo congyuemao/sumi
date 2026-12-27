@@ -235,3 +235,31 @@ fn adding_an_empty_layer_repaints_nothing() {
     ed.undo().unwrap();
     assert!(matches!(ed.take_dirty(), Dirty::Tiles(keys) if keys.is_empty()));
 }
+
+/// Pasting over a selection is one step made of "deselect" and "new layer".
+/// Undoing it brings the selection back, redoing it takes it away: the window
+/// must hear of both, or an outline is missing while painting is limited.
+#[test]
+fn undoing_a_merged_paste_reports_the_selection() {
+    let mut ed = Editor::new(Document::new(64, 64, None).unwrap());
+    ed.apply(Command::SelectAll).unwrap();
+    ed.apply_merging(Command::Deselect, 5).unwrap();
+    ed.apply_merging(
+        Command::PasteImage {
+            name: None,
+            above: None,
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+            rgba: vec![255; 4],
+        },
+        5,
+    )
+    .unwrap();
+    ed.take_selection_dirty();
+    ed.undo().unwrap();
+    assert!(ed.take_selection_dirty());
+    ed.redo().unwrap();
+    assert!(ed.take_selection_dirty());
+}

@@ -11,8 +11,8 @@
 use std::sync::atomic::AtomicUsize;
 
 use super::*;
-use crate::app::Act;
 use crate::app::filters::FilterKind;
+use crate::app::{Act, ToolQuestion};
 use crate::i18n::{self, Lang};
 use crate::ui::paint::{self, Fitted};
 use crate::ui::theme::UiScale;
@@ -93,7 +93,11 @@ const SCREENS: &[(&str, Opener)] = &[
     }),
     ("tool-properties", |app, _| app.open_tool_properties("铅笔")),
     ("record-tool", |app, _| {
-        app.confirm_record = Some(app.tool_slot())
+        app.tool_question = Some(ToolQuestion::Record(app.tool_slot()))
+    }),
+    ("delete-tool-group", |app, _| {
+        app.extra_sets.push("Aquarell".into());
+        app.tool_question = Some(ToolQuestion::DeleteSet(3 + app.extra_sets.len()))
     }),
     ("foreground-color", |app, _| app.edit_foreground()),
     ("tab-rename", |app, _| {
@@ -149,7 +153,9 @@ fn close_all(app: &mut App) {
     app.unsaved = None;
     app.jpeg_export = None;
     app.bitmap_export = None;
-    app.confirm_record = None;
+    if let Some(ToolQuestion::DeleteSet(set)) = app.tool_question.take() {
+        app.delete_tool_set(set);
+    }
     app.tool_ui.tab_rename = None;
     app.tool_ui.props = None;
     app.recover = None;

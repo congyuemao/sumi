@@ -4,7 +4,7 @@
 
 Versions before 1.0.0 were the author's own test builds and were not published.
 
-## Unreleased
+## 1.2.0 (2026-12-27)
 
 - **Your work is safer**
   - Crash recovery was tested by interrupting it at every point: journals cut or damaged at any place, snapshots that are missing or ahead, and the real program killed again and again. What can be read is recovered up to the last readable step, and the window says when later steps are missing. Before, several kinds of damage gave only an error or an older picture.
@@ -16,6 +16,11 @@ Versions before 1.0.0 were the author's own test builds and were not published.
   - When an AI client opens or exports a Photoshop file, Save asks where to save. It used to write a sumi document over that file, and an export counted as saved work.
   - After an AI call ended unexpectedly, closing asks about unsaved work.
   - Files are written to the disk before they replace the previous version, so a power cut right after saving cannot leave an empty file.
+  - Reopening a file always shows what was saved. When replaying the recorded session would give something else, for example because the file was saved by another version of sumi, the file is shown without its undo history.
+  - Two tabs can no longer use the same file. When a picture is saved over a file that is open in another tab, that tab counts as unsaved and asks for a name; it used to overwrite the new file without a word.
+  - After a crash with several pictures open, the recovery window stays until each of them is recovered or put off. It used to close after the first.
+  - Closing the tab of a file that was moved to the recycle bin in the file viewer asks about saving.
+  - Ctrl+S while typing on the canvas finishes the text and saves. It used to do nothing.
 
 - **Fixes**
   - The window no longer stands still while another program keeps every processor core busy: threads that sumi is waiting for now get a fair share.
@@ -26,6 +31,9 @@ Versions before 1.0.0 were the author's own test builds and were not published.
   - Opening files with a second start works while the first sumi is closing or does not respond. A folder with unusual file names can no longer stop the file viewer. Right-clicking a file outside a multiple selection selects it, so Open opens the file that is shown.
   - A stylus position far outside the canvas cannot hang a stroke.
   - Three layer rules changed, so some existing pictures look different. Paper texture now shows on pen, shape and text layers, and rasterizing such a layer keeps its look; it used to appear only after rasterizing. The mask of a pass-through folder now takes effect; it used to be ignored. Clipping layers above a pass-through folder show as ordinary layers, and a hidden one no longer changes the picture.
+  - A pen, shape or text layer copied to a larger canvas shows completely at once, not only up to the edge of the canvas it came from.
+  - Pen and shape layers can be transformed on canvases of any size. Lines spanning a very large area used to be refused.
+  - PNG files can be exported to network and virtual drives that do not support flushing.
 
 - **Interface languages**
   - Indonesian and Vietnamese are new. Both were translated with AI and have not been reviewed by native speakers yet.
@@ -47,6 +55,20 @@ Versions before 1.0.0 were the author's own test builds and were not published.
   - Layer and file names in Vietnamese, Thai, Hebrew and Arabic are shown.
   - A grid warp no longer clears the layer mask outside the grid. Turning a pen or shape layer by 90° turns it around its own lines, whatever is selected.
   - Text too large and too long to be opened again is refused when it is entered. It used to come back blank.
+  - After erasing with the eraser end of the pen, a tool picked by hand stays; the next stroke with the tip used to switch back to the old one. On pen layers the eraser end always erases.
+  - A tool of your own comes back when you return from a pen layer to a raster layer, and the other way round.
+  - The pen layer's tools and the gradient keep their settings when sumi is closed. A custom bucket or gradient no longer changes the settings of the basic one.
+  - Deleting a tool or a tool group and resetting a tool ask first.
+  - Choosing a SAI asset folder keeps your own materials available. They used to disappear from the lists and from the layers using them. If you chose a folder with an earlier version, choose it once more.
+  - Copied tools keep their whole name, factory tools keep their identity when they are moved, and the tool properties show the shortcut you have set.
+  - Bristle materials can be added, and pictures a brush cannot use are refused with a reason.
+  - Pasting takes what was copied last. After copying a file or text in another program, an older copy from sumi used to be pasted.
+  - A file name may contain dots: `Sketch 1.5` is saved as `Sketch 1.5.sai2`.
+  - Transforming a layer needs its painting lock open, and a folder with a locked layer in it cannot be merged. Luminance to Opacity is refused while the opacity is locked; it used to paint the layer black.
+  - Holding Alt and pressing a letter while picking a color no longer opens a menu and leaves the drag stuck. An unfinished lasso in another tab no longer catches brush strokes.
+  - On a touch screen, putting down a second finger to zoom takes back the line the first one began.
+  - The angle of the view reads from −180° to 180°, so one step to the left shows −15° and not 345°.
+  - Files dropped on the window during an AI call or an open dialog are opened afterwards.
 
 - **AI clients (MCP)**
   - Every request is answered: also one over 16 MiB, one that meets an error inside sumi, and one with a preview area outside the canvas, which is now refused before anything changes.
@@ -56,6 +78,10 @@ Versions before 1.0.0 were the author's own test builds and were not published.
   - Saved brush presets are shared safely between several servers.
   - `get_canvas` and `compare_view` limited to some layers keep layers that are hidden in a listed folder hidden, and show a clipping layer listed without its base instead of an empty picture. The `overlay` comparison is no longer dark on a transparent canvas.
   - `edit_pen_paths` without `paths` is an error instead of a success that changed nothing. A Windows line break in text is one line break.
+  - A call is refused while the user types text on the canvas. It used to end the text, and the next letters ran as shortcuts.
+  - The locks that protect a layer in the window also hold for AI clients: transforming a layer locked against painting, and deleting or merging away one locked against editing, are refused.
+  - A grid warp over a huge area is refused. It could end the program.
+  - `open_file` on a file that is open in another tab opens a copy without a file of its own.
 
 - **Faster**
   - Selections: the outline of a large solid selection is found about 14 times as fast, a scattered one much faster still. Painting inside a selection takes about half the time, the magic wand with gap closing about a third. Transforms of a selected part start almost at once on large layers.

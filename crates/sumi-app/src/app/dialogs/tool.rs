@@ -4,39 +4,97 @@
 use eframe::egui::{self, Id, Ui, pos2, vec2};
 use sumi_core::stabilizer::StabilizerMode;
 
-use crate::app::App;
+use crate::app::{App, ToolPick};
 use crate::i18n::{tr, trf};
 use crate::ui::dialog::{self as dlg, Answer};
 use crate::ui::paint::{self, r};
 use crate::ui::theme as t;
 use crate::ui::widgets::{self, DropItem};
 
+use super::pen::PenTool;
 use super::tool_panel::{PropertyTarget, ToolProps};
-use super::tools_store::ToolRole;
-use sumi_core::BrushParams;
+use super::tools_store::{ToolRole, ToolSlot};
+use sumi_core::{BrushParams, ToolKind};
+
+/// Asked before a tool's record is replaced, and before anything of a tool is
+/// thrown away: its settings, the tool, or a group with everything in it.
+/// None of these can be undone, and in the menus they sit right beside
+/// harmless entries.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ToolQuestion {
+    Record(ToolSlot),
+    Reset(ResetTool, String),
+    Delete(u64),
+    DeleteSet(usize),
+}
+
+/// Whose settings 初始化设置 puts back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ResetTool {
+    Custom(u64),
+    Brush(ToolKind),
+    Pen(PenTool),
+}
 
 impl App {
-    pub(super) fn confirm_tool_record(&mut self, ctx: &egui::Context) {
-        let Some(slot) = self.confirm_record else {
+    /// The question before custom tool `i` is deleted, for the menu's dialog
+    /// and the tool manager.
+    pub(in crate::app) fn delete_tool_text(&self, i: usize) -> String {
+        trf(
+            "删除工具“{name}”？此操作无法撤销。",
+            &[("name", &self.custom_tools[i].display_name())],
+        )
+    }
+
+    pub(in crate::app) fn delete_set_text(&self, set: usize) -> Option<String> {
+        let name = self.extra_sets.get(set.checked_sub(4)?)?;
+        let count = (self.custom_tools.iter())
+            .filter(|c| c.set == set && c.pen.is_none())
+            .count();
+        Some(trf(
+            "删除工具组“{name}”？组内的 {count} 个工具将一并删除，此操作无法撤销。",
+            &[("name", name), ("count", &count)],
+        ))
+    }
+
+    /// `None` when what it asks about is gone.
+    fn tool_question_text(&self, question: &ToolQuestion) -> Option<String> {
+        Some(match question {
+            ToolQuestion::Record(_) => tr("是否记录当前工具设置？").into(),
+            ToolQuestion::Reset(_, name) => trf(
+                "将工具“{name}”恢复为初始设置？此操作无法撤销。",
+                &[("name", name)],
+            ),
+            ToolQuestion::Delete(uid) => self.delete_tool_text(self.custom_index(*uid)?),
+            ToolQuestion::DeleteSet(set) => self.delete_set_text(*set)?,
+        })
+    }
+
+    pub(super) fn tool_question_dialog(&mut self, ctx: &egui::Context) {
+        let Some(question) = self.tool_question.take() else {
+            return;
+        };
+        let Some(text) = self.tool_question_text(&question) else {
             return;
         };
         let m = self.metrics;
-        // SAI 2 asks for confirmation here too. Sumi uses its standard modal
-        // layout; SAI's dialog size is not matched.
+        let pad = (14.0 * m.scale).round();
+        // A long name or language takes more lines than the usual two.
+        let width = 328.0 * m.scale - 2.0 * pad;
+        let text_h = paint::wrapped_size(ctx, &text, m.font, width, 20).y / m.scale;
         let answer = dlg::show(
             ctx,
-            "sumi-record-confirm",
+            "sumi-tool-question",
             tr("确认操作"),
-            vec2(336.0, 118.0),
+            vec2(336.0, (text_h + 90.0).max(118.0)),
             false,
             &m,
             |ui, content| {
-                let pad = (14.0 * m.scale).round();
                 dlg::note(
                     ui,
                     content.min + vec2(pad, pad),
                     content.width() - 2.0 * pad,
-                    tr("是否记录当前工具设置？"),
+                    &text,
                     t::TEXT,
                     &m,
                 );
@@ -47,11 +105,17 @@ impl App {
                 }
             },
         );
-        if let Some(answer) = answer {
-            self.confirm_record = None;
-            if answer == Answer::Ok {
-                self.record_tool_settings(slot);
+        match (answer, question) {
+            (None, question) => self.tool_question = Some(question),
+            (Some(Answer::Cancel), _) => {}
+            (Some(Answer::Ok), ToolQuestion::Record(slot)) => self.record_tool_settings(slot),
+            (Some(Answer::Ok), ToolQuestion::Reset(tool, _)) => self.reset_tool(tool),
+            (Some(Answer::Ok), ToolQuestion::Delete(uid)) => {
+                if let Some(i) = self.custom_index(uid) {
+                    self.delete_custom(i);
+                }
             }
+            (Some(Answer::Ok), ToolQuestion::DeleteSet(set)) => self.delete_tool_set(set),
         }
     }
 
@@ -82,9 +146,16 @@ impl App {
                 .map(crate::keymap::Chord::label)
                 .collect::<Vec<_>>()
                 .join(tr("，")),
-            None => super::tool_key(d.draft.tool)
-                .map(|k| format!("{k:?}"))
-                .unwrap_or_default(),
+            None => match d.target {
+                PropertyTarget::Brush(kind) => {
+                    Self::tool_shortcut(&self.keymap, ToolPick::Brush(kind))
+                }
+                PropertyTarget::Selection(eraser) => {
+                    Self::tool_shortcut(&self.keymap, ToolPick::SelectionPen(eraser))
+                }
+                // The key table has no entries for the pen layer's tools.
+                PropertyTarget::Pen(_) | PropertyTarget::Custom(_) => String::new(),
+            },
         };
         // These are read-only lookups. Drawing can now borrow just the draft
         // without retaining a borrow of the tool store through the dialog.
@@ -123,7 +194,7 @@ impl App {
             }
         }
         if let Some(k) = custom {
-            let text = ToolText::validated(&d.name, &d.note);
+            let text = ToolText::validated(&d.name, &d.opened_name, &d.note);
             if let Some(name) = text.name {
                 self.custom_tools[k].name = name;
             }
@@ -136,16 +207,20 @@ impl App {
 
 /// A blank name leaves the current name intact. Notes can be cleared and
 /// count Unicode scalar values, while the name is limited by display width.
+/// A name the user did not touch stays as it is: factory tools are shown
+/// under a translated name, some longer than the limit, and lose their
+/// identity (and the translation) as soon as anything else is stored.
 struct ToolText {
     name: Option<String>,
     note: String,
 }
 
 impl ToolText {
-    fn validated(name: &str, note: &str) -> Self {
+    fn validated(name: &str, opened: &str, note: &str) -> Self {
+        let changed = name.trim() != opened.trim();
         let name = super::fit_tool_name(name.trim());
         Self {
-            name: (!name.is_empty()).then_some(name),
+            name: (changed && !name.is_empty()).then_some(name),
             note: note.trim().chars().take(8).collect(),
         }
     }
@@ -251,14 +326,11 @@ impl PropertyRows<'_> {
             t::TEXT,
         );
         self.label(ui, q(42.0), tr("其他："));
-        dlg::text_box(
-            ui,
-            r(x, c.min.y + q(42.0), q(84.0), h),
-            Id::unique("tp-note"),
-            &mut d.note,
-            false,
-            m,
-        );
+        let note_rect = r(x, c.min.y + q(42.0), q(84.0), h);
+        // A built-in tool has no line for a note under its name either.
+        let mut shown = d.note.clone();
+        let note = if custom { &mut d.note } else { &mut shown };
+        dlg::text_box(ui, note_rect, Id::unique("tp-note"), note, false, m);
         paint::text_at(
             ui.painter(),
             x + q(90.0),
@@ -412,14 +484,23 @@ mod tests {
 
     #[test]
     fn empty_name_preserves_the_previous_one_but_note_can_clear() {
-        let text = ToolText::validated("  ", "  ");
+        let text = ToolText::validated("  ", "铅笔", "  ");
         assert_eq!(text.name, None);
         assert_eq!(text.note, "");
     }
 
     #[test]
+    fn an_untouched_name_is_not_stored_even_when_it_is_over_the_limit() {
+        for name in ["画布＋丙烯", "Canvas + Acrylic"] {
+            assert_eq!(ToolText::validated(name, name, "").name, None);
+        }
+        let text = ToolText::validated("Canvas + Acrylic 2", "Canvas + Acrylic", "");
+        assert_eq!(text.name.as_deref(), Some("Canvas +"));
+    }
+
+    #[test]
     fn name_counts_half_widths_and_note_counts_characters() {
-        let text = ToolText::validated("  A工具名BC  ", "  一二三四五六七八九  ");
+        let text = ToolText::validated("  A工具名BC  ", "铅笔", "  一二三四五六七八九  ");
         assert_eq!(text.name.as_deref(), Some("A工具名B"));
         assert_eq!(text.note, "一二三四五六七八");
     }

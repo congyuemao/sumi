@@ -5,6 +5,27 @@ use crate::ui::{paint, theme::Metrics, widgets};
 use egui::{Id, pos2};
 use sumi_core::text::{TextLayer, TextRun, caret_positions, normalize_runs};
 
+/// Whether `event` is the key that saves. Text input takes every key, but this
+/// one has to get through: a Ctrl+S that silently does nothing costs the
+/// user their work later. Only with Ctrl, since a plain letter is text
+/// whatever the key table says.
+fn is_save_key(keymap: &crate::keymap::Keymap, event: &egui::Event) -> bool {
+    let egui::Event::Key {
+        key,
+        pressed: true,
+        modifiers,
+        ..
+    } = event
+    else {
+        return false;
+    };
+    (modifiers.ctrl || modifiers.command)
+        && matches!(
+            keymap.lookup(&crate::keymap::Chord::new(*key, *modifiers)),
+            Some("File_Save" | "File_SaveAs")
+        )
+}
+
 #[derive(Clone, PartialEq)]
 pub struct TextOptions {
     pub font: String,
@@ -737,10 +758,15 @@ impl App {
             }
         }
         focus_text(ctx);
+        let composing = !edit.preedit.is_empty();
+        let mut save = false;
         let events = ctx.input_mut(|i| {
             let mut events = Vec::new();
             i.events.retain(|event| {
-                if matches!(
+                if !composing && is_save_key(&self.keymap, event) {
+                    save = true;
+                    true
+                } else if matches!(
                     event,
                     egui::Event::Text(_)
                         | egui::Event::Ime(_)
@@ -858,6 +884,9 @@ impl App {
             }
         }
         self.text_edit = Some(edit);
+        if save {
+            finish = finish.or(Some(true));
+        }
         if let Some(commit) = finish {
             self.finish_text(commit);
             ctx.memory_mut(|m| {
@@ -865,7 +894,8 @@ impl App {
                 m.interrupt_ime();
             });
         }
-        true
+        // the key that saves is still among the events, for the shortcuts
+        !save
     }
 
     pub(super) fn paint_text_edit(&mut self, ui: &egui::Ui, area: Rect) {
@@ -1068,4 +1098,31 @@ fn text_hit(layer: &TextLayer, point: Pos2, zoom: f32) -> bool {
         ));
     }
     bounds.expand(4.0 / zoom).contains(point)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_save_keys_get_past_text_input() {
+        let keymap = crate::keymap::Keymap::defaults();
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let ctrl = Modifiers {
+            ctrl: true,
+            command: true,
+            ..Modifiers::NONE
+        };
+        assert!(is_save_key(&keymap, &key(Key::S, ctrl)));
+        assert!(is_save_key(&keymap, &key(Key::S, ctrl | Modifiers::SHIFT)));
+        assert!(!is_save_key(&keymap, &key(Key::S, Modifiers::NONE)));
+        assert!(!is_save_key(&keymap, &key(Key::A, ctrl)));
+        assert!(!is_save_key(&keymap, &egui::Event::Text("s".into())));
+    }
 }

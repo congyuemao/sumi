@@ -17,8 +17,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 pub use assets::{
-    bristle, create_from_layer, generation, names, path, refresh, roots, set_roots, texture,
-    use_builtin, write_root,
+    bristle, create_from_layer, generation, names, own_root, path, refresh, roots, set_roots,
+    texture, use_builtin, write_root,
 };
 pub use bitmap::{hairs_from_bmp, sample};
 pub use effects::{apply, apply_q14, apply_q14_fx, fx_of, fx_tag};

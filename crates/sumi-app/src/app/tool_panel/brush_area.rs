@@ -8,6 +8,7 @@ use super::detail_rows::DetailRows;
 use super::helpers::{hardness_icon, pressure_toggle};
 use super::size_grid::MULTS;
 use crate::app::App;
+use crate::app::ToolQuestion;
 use crate::app::assets::AssetPicker;
 use crate::i18n::{tr, trf};
 use crate::ui::icons::{Icon, Icons};
@@ -774,7 +775,7 @@ impl App {
             .on_hover_text(tr("记录工具的当前设置。"))
             .clicked()
         {
-            self.confirm_record = Some(self.tool_slot());
+            self.tool_question = Some(ToolQuestion::Record(self.tool_slot()));
         }
     }
 }

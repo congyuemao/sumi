@@ -279,15 +279,8 @@ impl App {
         let area = self.canvas_area;
 
         let b = r(x, y, m.btn_w, h);
-        if widgets::dark_icon_button(
-            ui,
-            &icons,
-            b,
-            Icon::Undo,
-            self.doc.editor.undo_label().is_some() || self.doc.transform.is_some(),
-            id("undo"),
-        )
-        .clicked()
+        if widgets::dark_icon_button(ui, &icons, b, Icon::Undo, self.can_undo(), id("undo"))
+            .clicked()
         {
             self.undo();
         }
@@ -381,7 +374,7 @@ impl App {
         x += sq + between;
 
         // angle: combo, ccw, cw, reset
-        let deg = self.view.angle.to_degrees();
+        let deg = self.view.degrees();
         let angle_text = format!("{deg:.1}°");
         let mut items: Vec<DropItem> = Vec::new();
         for (i, a) in ANGLES.iter().enumerate() {

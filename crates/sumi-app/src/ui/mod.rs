@@ -5,6 +5,7 @@ pub mod color;
 pub mod config;
 pub mod dialog;
 pub mod dwm;
+pub mod file_dialog;
 pub mod icons;
 pub mod menu;
 pub mod paint;

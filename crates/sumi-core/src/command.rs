@@ -35,6 +35,7 @@ pub use spill::{MemorySpill, SpillStore};
 
 pub use editor::{Dirty, Editor, GroupResult, RecordedEdit};
 use locks::check_locks;
+pub use locks::check_strict_locks;
 pub use metadata::Outcome;
 use revert::{MaskTiles, Revert, snapshot};
 pub use types::{

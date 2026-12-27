@@ -159,6 +159,18 @@ impl App {
         })
     }
 
+    /// The keys the user's table has for picking a tool; empty without one.
+    pub(crate) fn tool_shortcut(keymap: &Keymap, pick: ToolPick) -> String {
+        let act = Some(Act::Tool(pick));
+        crate::keymap::actions()
+            .iter()
+            .filter(|a| Self::act_for_id(a.id) == act)
+            .flat_map(|a| keymap.get(a.id))
+            .map(Chord::label)
+            .collect::<Vec<_>>()
+            .join(crate::i18n::tr("，"))
+    }
+
     /// Run the actions of this frame's key presses; consumed keys do not
     /// reach the built-in shortcuts.
     pub(super) fn run_keymap(&mut self, ctx: &egui::Context) {
@@ -284,6 +296,22 @@ mod tests {
             Some(Act::Tool(ToolPick::Custom(42)))
         );
         assert_eq!(App::act_for_id("Tool_cell_0"), None);
+    }
+
+    #[test]
+    fn tool_shortcuts_follow_the_users_table() {
+        let mut map = Keymap::defaults();
+        let pencil = ToolPick::Brush(ToolKind::Pencil);
+        assert_eq!(App::tool_shortcut(&map, pencil), "N");
+        map.assign("Tool_pencil", vec![Chord::new(Key::P, Modifiers::SHIFT)]);
+        assert_eq!(App::tool_shortcut(&map, pencil), "Shift+P");
+        assert_ne!(
+            App::tool_shortcut(&map, ToolPick::SelectionPen(false)),
+            "Shift+P",
+            "the selection pen is a pencil only inside"
+        );
+        map.assign("Tool_pencil", Vec::new());
+        assert_eq!(App::tool_shortcut(&map, pencil), "");
     }
 
     #[test]

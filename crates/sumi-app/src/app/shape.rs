@@ -50,14 +50,17 @@ impl App {
             return;
         }
         // Say it now rather than after the shape has been drawn. On another
-        // kind of layer the shape goes to a new layer.
+        // kind of layer the shape goes to a new layer; in a hidden or locked
+        // folder that layer would be made and then stay empty.
         let shapes = (self.doc.editor.document().layer(self.doc.active_layer))
             .is_ok_and(|l| (l.linework.as_ref()).is_some_and(|w| w.kind == LineworkKind::Shape));
-        if shapes
-            && let Some(why) =
-                self.doc
-                    .layer_edit_problem(self.doc.active_layer, false, false, false)
-        {
+        let why = if shapes {
+            self.doc
+                .layer_edit_problem(self.doc.active_layer, false, false, false)
+        } else {
+            self.doc.new_layer_problem(self.doc.active_layer)
+        };
+        if let Some(why) = why {
             self.status = why.into();
             return;
         }

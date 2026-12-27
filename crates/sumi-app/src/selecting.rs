@@ -239,10 +239,7 @@ impl Ants {
             Ok(_) => self.pending = Some(rx),
             // No thread to be had: a short stall is better than an outline
             // that does not match the selection.
-            Err(_) => {
-                self.pending = None;
-                self.segments = Arc::new(selection.outline());
-            }
+            Err(_) => self.install(selection.outline()),
         }
     }
 

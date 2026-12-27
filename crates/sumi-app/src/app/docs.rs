@@ -229,6 +229,8 @@ pub(crate) struct DocState {
     pub(super) pen_force: Option<f32>,
     /// Only the viewport that began a gesture may feed it pointer samples.
     pub(super) canvas_gesture: Option<egui::ViewportId>,
+    /// The finger that began the current touch on this canvas.
+    pub(super) finger: Option<egui::TouchId>,
     pub(super) cursor_canvas: Option<Pos2>,
     pub(crate) grad: Option<gradient::GradDrag>,
     pub(super) shape_seq: u64,
@@ -286,6 +288,7 @@ impl DocState {
             ants: Ants::default(),
             pen_force: None,
             canvas_gesture: None,
+            finger: None,
             cursor_canvas: None,
             grad: None,
             shape_seq: 0,
@@ -302,6 +305,25 @@ impl DocState {
             doc_title: None,
             pen_gestures: Default::default(),
         }
+    }
+}
+
+/// A test for paths that name the same file as `path`, also when they are
+/// written differently (relative, another case, through a link).
+fn same_file(path: &std::path::Path) -> impl Fn(&std::path::Path) -> bool {
+    let canonical = path.canonicalize().ok();
+    move |p| {
+        if p == path {
+            return true;
+        }
+        canonical
+            .as_ref()
+            .zip(p.canonicalize().ok())
+            .is_some_and(|(a, b)| {
+                a == &b
+                    || (cfg!(windows)
+                        && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase())
+            })
     }
 }
 
@@ -359,6 +381,36 @@ impl ViewerPathChange<'_> {
 }
 
 impl DocState {
+    /// This document comes back with `tool` in hand. A click-by-click lasso
+    /// left open here belongs to the lasso tool; with another one its next
+    /// corner would take the first brush stroke.
+    fn drop_unfinished_lasso(&mut self, tool: Option<CanvasTool>) {
+        if tool != Some(CanvasTool::Lasso) && self.sel_drag.as_ref().is_some_and(|d| d.polygon) {
+            self.sel_drag = None;
+        }
+    }
+
+    /// Another picture was written over this document's file. What this one
+    /// shows is on disk nowhere now, so it counts as unsaved, and saving it
+    /// asks for a name instead of silently writing over the other picture.
+    pub(super) fn file_replaced(&mut self) {
+        if let Some(path) = self.file.take() {
+            self.doc_title = path.file_stem().map(|s| s.to_string_lossy().into_owned());
+            self.saved_state = NEVER_SAVED;
+        }
+    }
+
+    /// The file viewer renamed or recycled something. A document whose file
+    /// went to the recycle bin counts as unsaved: closing its tab would
+    /// otherwise throw away the last copy at hand without asking.
+    fn source_moved(&mut self, change: &ViewerPathChange) {
+        let had_source = self.file.is_some() || self.imported_from.is_some();
+        change.document(&mut self.file, &mut self.imported_from, &mut self.doc_title);
+        if had_source && self.file.is_none() && self.imported_from.is_none() {
+            self.saved_state = NEVER_SAVED;
+        }
+    }
+
     /// Refresh the visible restored tabs of a parked document together.
     pub(super) fn sync_parked_regions(
         &mut self,
@@ -514,13 +566,9 @@ impl App {
             sumi_format::history::moved(&self.history_root, &old, new);
         }
         let change = ViewerPathChange { old: &old, new };
-        change.document(
-            &mut self.doc.file,
-            &mut self.doc.imported_from,
-            &mut self.doc.doc_title,
-        );
+        self.doc.source_moved(&change);
         for doc in self.docs.iter_mut().flatten() {
-            change.document(&mut doc.file, &mut doc.imported_from, &mut doc.doc_title);
+            doc.source_moved(&change);
         }
         change.open_queue(&mut self.open_queue);
         self.ui_cfg.recent.retain_mut(|p| change.keep_path(p));
@@ -536,22 +584,20 @@ impl App {
         });
     }
 
-    pub(super) fn tab_for_path(&self, path: &std::path::Path) -> Option<usize> {
-        let canonical = path.canonicalize().ok();
-        let matches = |p: &std::path::Path| {
-            if p == path {
-                return true;
+    /// The active document was just written to `path`. Any other document
+    /// that called this file its own has lost it: see
+    /// [`DocState::file_replaced`].
+    pub(super) fn claim_file(&mut self, path: &std::path::Path) {
+        let matches = same_file(path);
+        for doc in self.docs.iter_mut().flatten() {
+            if doc.file.as_deref().is_some_and(&matches) {
+                doc.file_replaced();
             }
-            canonical
-                .as_ref()
-                .zip(p.canonicalize().ok())
-                .is_some_and(|(a, b)| {
-                    a == &b
-                        || (cfg!(windows)
-                            && a.to_string_lossy().to_lowercase()
-                                == b.to_string_lossy().to_lowercase())
-                })
-        };
+        }
+    }
+
+    pub(super) fn tab_for_path(&self, path: &std::path::Path) -> Option<usize> {
+        let matches = same_file(path);
         let document = self.docs.iter().position(|d| {
             let file = match d {
                 Some(d) => d.file.as_deref().or(d.imported_from.as_deref()),
@@ -561,7 +607,7 @@ impl App {
                     .as_deref()
                     .or(self.doc.imported_from.as_deref()),
             };
-            file.is_some_and(matches)
+            file.is_some_and(&matches)
         })?;
         Some(self.tabs.view_of(document, self.active))
     }
@@ -639,6 +685,7 @@ impl App {
             std::mem::swap(&mut parked.pen_gestures, &mut self.pen.gestures);
             std::mem::swap(&mut self.doc.pen_gestures, &mut self.pen.gestures);
             self.docs[old] = Some(parked);
+            self.doc.drop_unfinished_lasso(self.tool.canvas());
         }
         self.park_navigation();
         self.active = index;
@@ -702,6 +749,8 @@ impl App {
         if target >= self.tabs.len() || target == self.active || self.modal_open() || self.busy() {
             return;
         }
+        // the copy is what the canvas shows, not what is under a transform
+        self.finish_document_edits();
         let Ok(data) = self.doc.editor.document().layer_data(layer) else {
             return;
         };
@@ -1098,6 +1147,73 @@ mod tests {
             }
             .keep_path(&mut similar)
         );
+    }
+
+    fn saved_as(path: &std::path::Path) -> DocState {
+        let mut doc = DocState::new(Editor::new(Document::new(4, 4, None).unwrap()));
+        doc.file = Some(path.to_owned());
+        doc.saved_state = doc.editor.state_id();
+        doc
+    }
+
+    #[test]
+    fn a_document_whose_file_was_overwritten_is_unsaved_and_has_no_file() {
+        let path = std::path::absolute("shared.sai2").unwrap();
+        let mut doc = saved_as(&path);
+        doc.file_replaced();
+        assert_eq!(doc.file, None);
+        assert_ne!(doc.saved_state, doc.editor.state_id());
+        assert_eq!(doc.doc_title.as_deref(), Some("shared"));
+        assert!(same_file(&path)(&path));
+        assert!(!same_file(&path)(&path.with_file_name("other.sai2")));
+    }
+
+    #[test]
+    fn same_file_sees_through_spelling() {
+        let dir = std::env::temp_dir().join(format!("sumi-same-file-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let path = dir.join("a.sai2");
+        std::fs::write(&path, b"x").unwrap();
+        assert!(same_file(&path)(&dir.join("sub").join("..").join("a.sai2")));
+        #[cfg(windows)]
+        assert!(same_file(&path)(&dir.join("A.SAI2")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_unfinished_lasso_only_waits_for_the_lasso_tool() {
+        let mut doc = DocState::new(Editor::new(Document::new(4, 4, None).unwrap()));
+        let mut lasso = SelDrag::new(SelShape::Lasso, Pos2::ZERO, Combine::Replace);
+        lasso.polygon = true;
+        doc.sel_drag = Some(lasso);
+        doc.drop_unfinished_lasso(Some(CanvasTool::Lasso));
+        assert!(doc.sel_drag.is_some());
+        doc.drop_unfinished_lasso(None);
+        assert!(doc.sel_drag.is_none(), "a brush is in hand");
+    }
+
+    #[test]
+    fn a_recycled_file_leaves_its_document_unsaved() {
+        let path = std::path::absolute("gone.sai2").unwrap();
+        let renamed = path.with_file_name("kept.sai2");
+        let mut doc = saved_as(&path);
+        doc.source_moved(&ViewerPathChange {
+            old: &path,
+            new: Some(&renamed),
+        });
+        assert_eq!(doc.saved_state, doc.editor.state_id(), "renamed: saved");
+        doc.source_moved(&ViewerPathChange {
+            old: &renamed,
+            new: None,
+        });
+        assert_ne!(doc.saved_state, doc.editor.state_id());
+        // an unrelated deletion changes nothing, also for a new canvas
+        let mut blank = DocState::new(Editor::new(Document::new(4, 4, None).unwrap()));
+        blank.source_moved(&ViewerPathChange {
+            old: &path,
+            new: None,
+        });
+        assert_eq!(blank.saved_state, blank.editor.state_id());
     }
 
     #[test]

@@ -7,6 +7,7 @@ use sumi_core::brush::HARDNESS_STEPS;
 use sumi_core::linework::{self, Linework, LineworkKind, PenCurve, PenStyle};
 
 use super::{App, PenMode, PenTool, REACH, hardness_step};
+use crate::app::tools_store::ToolCategory;
 
 impl App {
     /// The active pen or shape layer's vector objects.
@@ -110,8 +111,19 @@ impl App {
     }
 
     pub fn select_pen_tool(&mut self, t: PenTool, mode: PenMode) {
+        self.layer_tools.chosen(if self.shape_layer() {
+            ToolCategory::Shape
+        } else {
+            ToolCategory::Pen
+        });
+        self.take_pen_tool(t, mode);
+    }
+
+    /// [`Self::select_pen_tool`] when the user did not ask for it: a custom
+    /// tool waiting for this layer type keeps waiting.
+    pub(in crate::app) fn take_pen_tool(&mut self, t: PenTool, mode: PenMode) {
         self.pen.gestures.pressure_selection.clear();
-        self.finish_text(true);
+        self.leave_tool();
         self.pen.gestures.drag = None;
         self.pen.tool = t;
         self.pen.mode = mode;
@@ -148,20 +160,5 @@ impl App {
             ],
         );
         true
-    }
-
-    /// The pen's eraser end picks 修正液 on a pen layer.
-    pub fn pen_follow_tail(&mut self, tail: bool) {
-        match (tail, self.pen.tail_saved) {
-            (true, None) => {
-                self.pen.tail_saved = Some(self.pen.tool);
-                self.pen.tool = PenTool::Eraser;
-            }
-            (false, Some(t)) => {
-                self.pen.tail_saved = None;
-                self.pen.tool = t;
-            }
-            _ => {}
-        }
     }
 }

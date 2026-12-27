@@ -12,6 +12,7 @@ use sumi_core::saitool;
 use sumi_core::texture::{self, AssetGroup, Kind};
 
 use super::App;
+use super::tools_store::ToolsFile;
 use crate::i18n::{tr, trc, trf};
 
 /// The asset names offered in the tool panel (scanned once per change of
@@ -76,14 +77,14 @@ impl App {
     /// 其他 → SAI 素材文件夹: pick SAI's `settings` folder (or an `init`
     /// folder, or `SAIv2` above `settings`).
     pub fn choose_asset_folder(&mut self) {
-        let Some(dir) = rfd::FileDialog::new()
+        let Some(dir) = crate::ui::file_dialog::new()
             .set_title(tr(r"选择 SAI 素材文件夹（SAIv2\settings）")) // i18n: key
             .pick_folder()
         else {
             return;
         };
         let dir = settings_dir(&dir);
-        self.ui_cfg.sai_assets = vec![dir.clone()];
+        self.ui_cfg.sai_assets = chosen_roots(texture::own_root(), dir.clone());
         self.apply_asset_roots();
         self.status = trf(
             "SAI 素材：{path}（形状 {shapes}，笔刷纹理 {textures}，纸张 {papers}）",
@@ -100,7 +101,7 @@ impl App {
     /// `SAIv2` folder above it). Every SAI tool group becomes a tool set
     /// after SAI's four; tools sumi does not have yet are skipped.
     pub fn import_sai_tools(&mut self) {
-        let Some(dir) = rfd::FileDialog::new()
+        let Some(dir) = crate::ui::file_dialog::new()
             .set_title(tr("选择 SAI 工具文件夹（custool、nrm 或 ink）"))
             .pick_folder()
         else {
@@ -128,7 +129,13 @@ impl App {
                 .extend(pens.groups.into_iter().filter(|g| !g.tools.is_empty()));
             folder.warnings.extend(pens.warnings);
         }
+        let (tools, sets) = (self.custom_tools.len(), self.extra_sets.len());
         let (added, skipped, same) = self.append_sai_tools(&folder);
+        if let Some(why) = ToolsFile::over_limit(self.custom_tools.len(), self.extra_sets.len()) {
+            self.custom_tools.truncate(tools);
+            self.extra_sets.truncate(sets);
+            return format!("⚠ {why}");
+        }
         if added == 0 && same > 0 && skipped.is_empty() {
             return trf(
                 "{path} 中的 SAI 工具已导入，未重复添加",
@@ -177,6 +184,32 @@ impl App {
             ),
         }
     }
+}
+
+/// The folders to search once the user chose `dir`. The configured list
+/// replaces the default one, so sumi's own folder has to be in it: without
+/// it every asset the user made or imported would vanish, and layers and
+/// brushes that use one would lose their texture. It comes first because new
+/// assets are written to the first folder, and an installed program's folder
+/// is not the place for them.
+fn chosen_roots(own: Option<PathBuf>, dir: PathBuf) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = own.into_iter().collect();
+    if !roots.contains(&dir) {
+        roots.push(dir);
+    }
+    roots
+}
+
+#[test]
+fn choosing_an_asset_folder_keeps_the_users_own_assets() {
+    let own = PathBuf::from("own");
+    let dir = PathBuf::from("chosen");
+    assert_eq!(
+        chosen_roots(Some(own.clone()), dir.clone()),
+        [own.clone(), dir.clone()]
+    );
+    assert_eq!(chosen_roots(Some(own.clone()), own.clone()), [own]);
+    assert_eq!(chosen_roots(None, dir.clone()), [dir]);
 }
 
 /// `SAIv2` → `SAIv2\settings`; anything else as it is.

@@ -8,14 +8,15 @@ mod layer_selection;
 mod new_canvas;
 mod resize;
 mod tool;
+pub(crate) use tool::{ResetTool, ToolQuestion};
 
 use eframe::egui;
 use sumi_core::resample::Mode;
 use sumi_core::{Anchor, Document};
 
 use super::{
-    App, CanvasSizeDialog, GrowDialog, ImageSizeDialog, NewDocDialog, PrintFields, pen, tool_key,
-    tool_panel, tools_store,
+    App, CanvasSizeDialog, GrowDialog, ImageSizeDialog, NewDocDialog, PrintFields, pen, tool_panel,
+    tools_store,
 };
 use crate::i18n::tr;
 use crate::ui::config::CanvasPreset;
@@ -77,7 +78,7 @@ impl App {
         self.grow_dialog(ctx);
         self.layer_props_dialog(ctx);
         self.tool_props_dialog(ctx);
-        self.confirm_tool_record(ctx);
+        self.tool_question_dialog(ctx);
         self.settings_dialog(ctx);
         self.about_dialog(ctx);
         self.filter_dialog(ctx);

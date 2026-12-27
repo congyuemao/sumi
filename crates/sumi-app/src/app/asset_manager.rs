@@ -47,6 +47,9 @@ pub struct AssetManager {
     rename: String,
     set_name: String,
     confirm: Option<(Kind, String)>,
+    /// The custom tool (by uid) or tool group a question is shown for.
+    delete_tool: Option<u64>,
+    delete_set: Option<usize>,
     message: String,
     generation: u64,
     group: String,
@@ -96,6 +99,8 @@ impl AssetManager {
         {
             self.category = Category::Tools;
             self.confirm = None;
+            self.delete_tool = None;
+            self.delete_set = None;
         }
     }
 
@@ -266,6 +271,63 @@ fn group_label(name: &str) -> &str {
     } else {
         name
     }
+}
+
+/// Refuse a picture the brushes could not use, instead of copying it and
+/// reporting success for an asset that then never appears in any list.
+fn check_asset_bmp(kind: Kind, bytes: &[u8]) -> Result<(), String> {
+    if kind == Kind::Bristle {
+        // Bristles are positions, not grey levels, and have their own format.
+        return match texture::hairs_from_bmp(bytes) {
+            Some(_) => Ok(()),
+            None => Err(tr(
+                "鬃毛素材须为 63 × 63 像素的 24 位或 32 位 BMP，且至少含有一个黑色毛点。",
+            )
+            .into()),
+        };
+    }
+    let picture = (bytes.get(28..30) == Some(&[8, 0]))
+        .then(|| texture::Texture::from_bmp(bytes))
+        .flatten()
+        .ok_or_else(|| tr("请选择有效的 8 位 BMP 素材。"))?;
+    if kind == Kind::BrushTexture {
+        // Larger ones still load for old pictures but are not offered.
+        kind.validate_asset_size(picture.width as u32, picture.height as u32)
+            .map_err(|e| crate::i18n::error_text(&e))?;
+    }
+    Ok(())
+}
+
+/// Move an asset to `folder` under a free name, with the settings file that
+/// belongs to the picture of a scattering brush: left behind, it would
+/// silently apply to the next picture of the same name. Returns the moves
+/// made, the picture first; on an error nothing has moved.
+fn move_to_deleted(
+    kind: Kind,
+    name: &str,
+    source: &Path,
+    folder: &Path,
+) -> std::io::Result<Vec<(PathBuf, PathBuf)>> {
+    let settings = source.with_extension("ini");
+    let settings = (matches!(kind, Kind::Scatter | Kind::BrushShape) && settings.is_file())
+        .then_some(settings);
+    let mut target = folder.join(format!("{name}.bmp"));
+    let mut suffix = 1;
+    while target.exists() || (settings.is_some() && target.with_extension("ini").exists()) {
+        target = folder.join(format!("{name}-{suffix}.bmp"));
+        suffix += 1;
+    }
+    std::fs::rename(source, &target)?;
+    let mut moved = vec![(source.to_owned(), target.clone())];
+    if let Some(settings) = settings {
+        let to = target.with_extension("ini");
+        if let Err(e) = std::fs::rename(&settings, &to) {
+            std::fs::rename(&target, source)?;
+            return Err(e);
+        }
+        moved.push((settings, to));
+    }
+    Ok(moved)
 }
 
 /// Probe actual write access, including ACLs, without overwriting any file.
@@ -463,11 +525,10 @@ impl App {
         if !source
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("bmp"))
-            || bytes.get(28..30) != Some(&[8, 0])
-            || texture::Texture::from_bmp(&bytes).is_none()
         {
             return Err(tr("请选择有效的 8 位 BMP 素材。").into());
         }
+        check_asset_bmp(kind, &bytes)?;
         let name = source
             .file_stem()
             .and_then(|n| n.to_str())
@@ -510,22 +571,19 @@ impl App {
         }
         let folder = root.join("deleted").join(kind.folders()[0]);
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        let mut target = folder.join(source.file_name().ok_or_else(|| tr("无效文件名"))?);
-        let mut suffix = 1;
-        while target.exists() {
-            target = folder.join(format!("{name}-{suffix}.bmp"));
-            suffix += 1;
-        }
-        std::fs::rename(&source, &target).map_err(|e| e.to_string())?;
+        let moved = move_to_deleted(kind, name, &source, &folder).map_err(|e| e.to_string())?;
         if let Err(e) = texture::remove_group_membership(kind, name).map_err(shown) {
-            std::fs::rename(&target, &source).map_err(|undo| {
-                trf(
-                    "{error}；恢复素材失败：{undo}",
-                    &[("error", &e), ("undo", &undo)],
-                )
-            })?;
+            for (from, to) in moved.iter().rev() {
+                std::fs::rename(to, from).map_err(|undo| {
+                    trf(
+                        "{error}；恢复素材失败：{undo}",
+                        &[("error", &e), ("undo", &undo)],
+                    )
+                })?;
+            }
             return Err(e);
         }
+        let target = moved[0].1.clone();
         self.refresh_managed_assets();
         Ok(target)
     }
@@ -613,7 +671,14 @@ impl App {
             if ui.button(tr("添加…")).clicked()
                 && let Some(p) = self
                     .file_dialog(false)
-                    .add_filter(tr("8 位 BMP"), &["bmp"])
+                    .add_filter(
+                        if kind == Kind::Bristle {
+                            "BMP"
+                        } else {
+                            tr("8 位 BMP")
+                        },
+                        &["bmp"],
+                    )
                     .pick_file()
             {
                 d.message = match self.add_managed_asset(kind, &p) {
@@ -666,7 +731,7 @@ impl App {
             ui.set_width(150.);
             egui::ScrollArea::vertical()
                 .id_salt("manager-sets")
-                .max_height(height - 115.)
+                .max_height(height - 115. - if d.delete_set.is_some() { 110. } else { 0. })
                 .show(ui, |ui| {
                     use super::tools_store::ToolCategory;
                     for category in [ToolCategory::Raster, ToolCategory::Pen, ToolCategory::Shape] {
@@ -698,6 +763,8 @@ impl App {
                                 d.set = set;
                                 d.tools = Some(category);
                                 d.tool = None;
+                                d.delete_tool = None;
+                                d.delete_set = None;
                                 d.set_name = label.clone();
                             }
                         }
@@ -715,11 +782,24 @@ impl App {
                     *n = d.set_name.trim().into();
                 }
                 if ui.button(tr("删除组")).clicked() {
-                    self.delete_tool_set(d.set);
-                    d.set = 0;
-                    d.tool = None;
+                    d.delete_set = Some(d.set);
                 }
             });
+            if let Some(set) = d.delete_set {
+                match self
+                    .delete_set_text(set)
+                    .map(|text| confirm_delete(ui, &text))
+                {
+                    Some(None) => {}
+                    Some(Some(true)) => {
+                        self.delete_tool_set(set);
+                        d.set = 0;
+                        d.tool = None;
+                        d.delete_set = None;
+                    }
+                    Some(Some(false)) | None => d.delete_set = None,
+                }
+            }
         });
         ui.separator();
         ui.vertical(|ui| {
@@ -737,7 +817,7 @@ impl App {
             indices.sort_unstable();
             egui::ScrollArea::vertical()
                 .id_salt("manager-tools")
-                .max_height(height - 110.)
+                .max_height(height - 110. - if d.delete_tool.is_some() { 60. } else { 0. })
                 .show(ui, |ui| {
                     for &(_, i) in &indices {
                         let c = &self.custom_tools[i];
@@ -750,6 +830,7 @@ impl App {
                             .clicked()
                         {
                             d.tool = Some(i);
+                            d.delete_tool = None;
                             d.rename = c.display_name().into();
                         }
                     }
@@ -766,11 +847,22 @@ impl App {
                     {
                         self.custom_tools[i].name = d.rename.trim().into();
                     }
-                    if ui.button(tr("删除")).clicked() {
-                        self.delete_custom(i);
-                        d.tool = None;
+                    // Factory tools stay, as in the tool grid's menu.
+                    let own = self.custom_tools[i].factory_preset().is_none();
+                    if ui.add_enabled(own, egui::Button::new(tr("删除"))).clicked() {
+                        d.delete_tool = Some(self.custom_tools[i].uid);
                     }
                 });
+                if d.delete_tool == Some(self.custom_tools[i].uid) {
+                    let text = self.delete_tool_text(i);
+                    if let Some(yes) = confirm_delete(ui, &text) {
+                        d.delete_tool = None;
+                        if yes {
+                            self.delete_custom(i);
+                            d.tool = None;
+                        }
+                    }
+                }
                 if d.tool.is_some() {
                     let pos = indices.iter().position(|(_, n)| *n == i).unwrap();
                     ui.horizontal(|ui| {
@@ -794,6 +886,22 @@ impl App {
             }
         });
     }
+}
+
+/// The question before something is deleted, in the window itself. Returns
+/// the answer once a button is clicked.
+fn confirm_delete(ui: &mut egui::Ui, text: &str) -> Option<bool> {
+    ui.add(egui::Label::new(text).wrap());
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(tr("确认删除")).clicked() {
+            Some(true)
+        } else if ui.button(tr("取消")).clicked() {
+            Some(false)
+        } else {
+            None
+        }
+    })
+    .inner
 }
 
 /// An asset error from sumi-core in the interface language.
@@ -837,6 +945,50 @@ mod delete_tests {
         let (size, gray) = preview_pixels(&texture);
         assert_eq!(size, [48, 1]);
         assert_eq!(gray[47], 127);
+    }
+
+    #[test]
+    fn only_pictures_the_brushes_can_use_are_added() {
+        let gray = |side: usize| {
+            texture::Texture {
+                width: side,
+                height: side,
+                gray: vec![0; side * side],
+            }
+            .to_bmp()
+        };
+        // 63 x 63 pixels in 24 bits, all black but for the padding
+        let mut bristle = gray(63)[..54].to_vec();
+        bristle[10..14].copy_from_slice(&54u32.to_le_bytes());
+        bristle[28..30].copy_from_slice(&24u16.to_le_bytes());
+        bristle.resize(54 + 192 * 63, 0);
+        assert!(check_asset_bmp(Kind::Bristle, &bristle).is_ok());
+        assert!(check_asset_bmp(Kind::Bristle, &gray(63)).is_err());
+        assert!(check_asset_bmp(Kind::Paper, &bristle).is_err());
+        assert!(check_asset_bmp(Kind::Paper, &gray(1025)).is_ok());
+        assert!(check_asset_bmp(Kind::BrushTexture, &gray(1024)).is_ok());
+        assert!(check_asset_bmp(Kind::BrushTexture, &gray(1025)).is_err());
+    }
+
+    #[test]
+    fn a_deleted_picture_takes_its_settings_along() {
+        let dir = crate::settings_file::tests::TempDir::new("asset-delete");
+        let deleted = dir.0.join("deleted");
+        std::fs::create_dir(&deleted).unwrap();
+        for (round, name) in ["a.b", "a.b-1"].into_iter().enumerate() {
+            let source = dir.0.join("a.b.bmp");
+            std::fs::write(&source, [round as u8]).unwrap();
+            std::fs::write(dir.0.join("a.b.ini"), "Count=2").unwrap();
+            let moved = move_to_deleted(Kind::Scatter, "a.b", &source, &deleted).unwrap();
+            assert_eq!(moved[0].1, deleted.join(format!("{name}.bmp")));
+            assert!(deleted.join(format!("{name}.ini")).is_file());
+            assert_eq!(dir.names(), ["deleted"]);
+        }
+        // a file beside a paper texture has nothing to do with it
+        std::fs::write(dir.0.join("p.bmp"), "").unwrap();
+        std::fs::write(dir.0.join("p.ini"), "").unwrap();
+        move_to_deleted(Kind::Paper, "p", &dir.0.join("p.bmp"), &deleted).unwrap();
+        assert_eq!(dir.names(), ["deleted", "p.ini"]);
     }
 
     #[test]

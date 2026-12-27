@@ -167,12 +167,12 @@ impl App {
     }
 
     fn edit_menu(&self, is_raster: bool) -> Menu<Act> {
-        let can_undo = self.doc.editor.undo_label().is_some() || self.doc.transform.is_some();
+        let has_steps = self.doc.editor.undo_label().is_some() || self.doc.transform.is_some();
         Menu {
             title: tr("编辑(&E)"),
             entries: vec![
-                Entry::item(tr("还原(&U)"), "Ctrl+Z", can_undo, Act::Undo),
-                Entry::item(tr("撤销整批"), "Ctrl+Alt+Z", can_undo, Act::UndoBatch),
+                Entry::item(tr("还原(&U)"), "Ctrl+Z", self.can_undo(), Act::Undo),
+                Entry::item(tr("撤销整批"), "Ctrl+Alt+Z", has_steps, Act::UndoBatch),
                 Entry::item(
                     tr("重做整批"),
                     "Ctrl+Alt+Y",

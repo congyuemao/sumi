@@ -65,6 +65,16 @@ impl App {
             "visibility checked before preview",
         );
         self.ui_cfg.allow_hidden_layer_adjustments = true;
+        self.clear_cut_pixels();
+        let doc = self.doc.editor.document();
+        let cut = doc.layer(base).unwrap().pixel(2, 2)[3] == 0.0;
+        self.undo();
+        self.clear_layer();
+        check(
+            "with the preference on, cutting takes the pixels of a hidden layer and Delete does not",
+            cut && self.doc.editor.document().layer(base).unwrap().pixel(2, 2)[3] == 1.0,
+            format!("cut {cut}"),
+        );
         let moved = self.apply(move_cmd).is_some()
             && self.doc.editor.document().layer(base).unwrap().pixel(3, 2)[3] == 1.0;
         self.undo();
@@ -215,6 +225,39 @@ impl App {
                 format!("keep clips={keep_clips}; one undo restores all layers"),
             );
         }
+        // a shape goes to a new layer, which would stay empty in here
+        self.doc.editor = fixture(true, true, Locks::default());
+        self.doc.active_layer = base;
+        self.begin_shape(Pos2::new(2.0, 2.0), Modifiers::NONE);
+        check(
+            "no shape is begun in a hidden folder",
+            !self.dragging_shape() && self.doc.editor.undo_label().is_none(),
+            "refused at the press",
+        );
+        self.doc.drag = None;
+        self.doc.editor = fixture(false, false, Locks::default());
+        self.apply(Command::SelectAll);
+        let picture = extra::Clip {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+            rgba: vec![255; 4],
+            shared: false,
+        };
+        let pasted = self.paste_clip(picture, None, true);
+        let label = self.doc.editor.undo_label();
+        let deselected = !self.has_selection();
+        self.undo();
+        check(
+            "pasting over a selection is one step called paste",
+            pasted
+                && deselected
+                && label == Some("paste")
+                && self.has_selection()
+                && self.doc.editor.document().layers.len() == 1,
+            format!("{label:?}"),
+        );
         self.doc.editor = original_editor;
         self.ui_cfg = original_config;
         self.doc.active_layer = original_active;
@@ -247,8 +290,13 @@ impl App {
     /// or on the view or brush size (those belong to the window, not the
     /// document).
     pub(crate) fn busy(&self) -> bool {
-        self.mcp_running()
-            || self.doc.drag.is_some()
+        self.mcp_running() || self.gesture_active()
+    }
+
+    /// [`Self::busy`] without the AI: something follows the pointer until
+    /// its button is let go.
+    pub(super) fn gesture_active(&self) -> bool {
+        self.doc.drag.is_some()
             || self.doc.sel_drag.as_ref().is_some_and(|d| d.pressed)
             || self.doc.grad.as_ref().is_some_and(|g| g.dragging)
             || self
@@ -288,6 +336,17 @@ impl App {
             self.status = why.into();
             return None;
         }
+        self.apply_allowed(cmd, key, prepared)
+    }
+
+    /// The end of [`Self::apply_with`], for a caller that has checked itself
+    /// that the layer may be changed (cutting has rules of its own).
+    pub(super) fn apply_allowed(
+        &mut self,
+        cmd: Command,
+        key: Option<u64>,
+        prepared: Option<sumi_core::command::Prepared>,
+    ) -> Option<Outcome> {
         // Any other change applies a transform in progress first (as SAI).
         if self.doc.transform.is_some() {
             self.finish_transform(true);
@@ -363,10 +422,16 @@ impl App {
 
     /// Whether something waits on the canvas for its next click or 确定:
     /// a gradient, a click-by-click lasso, a 曲线 or 折线.
-    fn unfinished(&self) -> bool {
+    pub(super) fn unfinished(&self) -> bool {
         self.doc.grad.is_some()
             || self.doc.sel_drag.as_ref().is_some_and(|d| d.polygon)
             || self.pen_clicks_pending()
+    }
+
+    /// Whether 还原 has anything to take back: a finished step, or something
+    /// still open on the canvas (which [`Self::undo`] deals with first).
+    pub(crate) fn can_undo(&self) -> bool {
+        self.doc.editor.undo_label().is_some() || self.doc.transform.is_some() || self.unfinished()
     }
 
     /// Undo inside what is still being drawn: a pending gradient goes away,

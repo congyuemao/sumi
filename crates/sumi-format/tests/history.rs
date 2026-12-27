@@ -655,6 +655,13 @@ fn a_session_recorded_by_1_1_0_replays_to_what_it_saved() {
     let (a, b) = (doc.render_rgba8(), saved.render_rgba8());
     let worst = a.iter().zip(&b).map(|(x, y)| x.abs_diff(*y)).max().unwrap();
     assert!(worst <= 1, "replayed pixels differ by up to {worst}");
+    // Reopening the file may use this history: it gives the same drawing,
+    // although 1.1.0 packed the bytes of the file in another way.
+    assert!(sumi_format::saves_as(
+        doc,
+        &fixture.join("final.sai2"),
+        &saved
+    ));
     // The history came back too: all the way back and forward again.
     let mut steps = 0;
     while ed.can_undo() {
@@ -666,4 +673,97 @@ fn a_session_recorded_by_1_1_0_replays_to_what_it_saved() {
         ed.redo().unwrap();
     }
     assert_eq!(ed.document().render_rgba8(), a);
+}
+
+/// A file can come from a version whose rules differ from today's. Replaying
+/// its session then gives the right layers with another picture, which must
+/// not take the place of what the user saved.
+#[test]
+fn a_replay_counts_only_when_it_gives_the_saved_drawing() {
+    let root = temp_root("saves-as");
+    let path = root.join("pic.sai2");
+    let mut ed = Editor::new(rich_doc());
+    let id = ed.document().layers[0].id;
+    ed.apply(stroke(id, 50.0)).unwrap();
+    sumi_format::save(ed.document(), &path).unwrap();
+    let loaded = sumi_format::load(&path).unwrap().doc;
+    assert!(sumi_format::saves_as(ed.document(), &path, &loaded));
+    // the same after another program version has packed the file differently
+    let other = root.join("missing.sai2");
+    assert!(sumi_format::saves_as(ed.document(), &other, &loaded));
+
+    let differs = |change: &dyn Fn(&mut Document)| {
+        let mut doc = ed.document().clone();
+        change(&mut doc);
+        !sumi_format::saves_as(&doc, &path, &loaded)
+    };
+    assert!(differs(&|d| d.layers[0].set_pixel(5, 5, [0.5; 4])));
+    assert!(differs(&|d| d.layers[0].props.name.push('x')));
+    // also what cannot be seen in the picture now: a layer in a hidden state
+    assert!(differs(
+        &|d| d.layers.last_mut().unwrap().props.visible ^= true
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The other side: an ordinary drawing with every kind of layer keeps its
+/// undo history when it is opened again, and again after more edits. Were the
+/// comparison ever too strict, the history would be lost without a message.
+#[test]
+fn every_kind_of_layer_keeps_its_history_when_reopened() {
+    use serde_json::json;
+    use sumi_core::Outcome;
+    let root = temp_root("reopen-everything");
+    let path = root.join("pic.sai2");
+    let mut doc = Document::new(300, 200, Some(Color::WHITE)).unwrap();
+    for round in 0..3 {
+        let mut s = Session::start(&root, &doc, None).unwrap();
+        let mut ed = Editor::new(doc);
+        ed.start_recording();
+        let mut apply = |v: serde_json::Value| {
+            let label = v.to_string();
+            match ed.apply(serde_json::from_value(v).unwrap()) {
+                Ok(Outcome::LayerAdded { layer }) => layer,
+                Ok(_) => 0,
+                Err(e) => panic!("{label}: {e}"),
+            }
+        };
+        let paint = apply(json!({"op":"add_layer"}));
+        apply(serde_json::to_value(stroke(paint, 40.0 + round as f32)).unwrap());
+        apply(json!({"op":"add_mask","layer":paint,"init":"reveal_all"}));
+        apply(json!({"op":"stroke","layer":paint,"target":"mask",
+            "brush":{"tool":"airbrush","size":40,"color":"#000000"},
+            "points":[{"x":60,"y":40,"pressure":0.4},{"x":160,"y":90,"pressure":0.9}]}));
+        apply(json!({"op":"set_layer","layer":paint,"opacity":0.37,"blend":"multiply"}));
+        let pen = apply(json!({"op":"add_pen_layer"}));
+        apply(
+            json!({"op":"pen_path","layer":pen,"curve":"bezier","style":{"size":7.3},
+            "nodes":[{"x":3.3,"y":6,"pressure":0.2},{"x":120.7,"y":100},{"x":350,"y":-40}]}),
+        );
+        apply(json!({"op":"rotate_layer_90","layer":pen,"clockwise":true}));
+        apply(json!({"op":"transform_layer","layer":pen,"scale_x":0.83,"rotate_degrees":7}));
+        apply(json!({"op":"add_text_layer","text":"Ab 字","x":20.5,"y":30.25}));
+        let shape = apply(json!({"op":"add_shape_layer"}));
+        apply(json!({"op":"add_figure","layer":shape,"kind":"ellipse",
+            "rect":[30,20,180.5,150.25],"color":"#3070c0"}));
+        apply(json!({"op":"group_layers","layers":[pen, shape]}));
+        apply(json!({"op":"select_ellipse","x0":20,"y0":20,"x1":200.5,"y1":160}));
+        apply(json!({"op":"transform_layer","layer":paint,"translate_x":3.5,"scale_y":1.1}));
+        for e in ed.take_recording() {
+            s.record(&e.into()).unwrap();
+        }
+        sumi_format::save(ed.document(), &path).unwrap();
+        s.saved(&path).unwrap();
+        s.close();
+        let loaded = sumi_format::load(&path).unwrap().doc;
+        let (info, _, how) = history::find_saved_for_reopen(&root, &path).unwrap();
+        let back = history::replay(&info.dir, how).unwrap();
+        assert!(back.can_undo());
+        assert!(
+            sumi_format::saves_as(back.document(), &path, &loaded),
+            "round {round}: the history would be dropped"
+        );
+        doc = loaded;
+    }
+    let _ = std::fs::remove_dir_all(&root);
 }

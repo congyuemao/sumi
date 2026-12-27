@@ -19,6 +19,9 @@ impl Editor {
     pub(super) fn execute(&mut self, cmd: Command) -> Result<(Outcome, Revert)> {
         let doc = &mut self.doc;
         check_locks(doc, &cmd)?;
+        if self.strict_locks {
+            super::check_strict_locks(doc, &cmd)?;
+        }
         match cmd {
             Command::SetEffectColor { color } => Ok(done(Revert::EffectColor(std::mem::replace(
                 &mut doc.effect_color,

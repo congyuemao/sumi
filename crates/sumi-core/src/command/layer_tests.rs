@@ -752,6 +752,33 @@ fn a_layer_copies_into_another_document() {
     assert_eq!(dst.document().layer_infos(), infos);
 }
 
+/// A pen layer's tiles end at the edge of its canvas, its lines do not: on a
+/// larger canvas the copy shows the whole line at once.
+#[test]
+fn a_copied_pen_layer_is_drawn_for_the_new_canvas() {
+    let (mut src, _) = editor(200, 100);
+    let pen = added(
+        src.apply(Command::AddPenLayer {
+            name: None,
+            above: None,
+            parent: None,
+        })
+        .unwrap(),
+    );
+    let line = serde_json::json!({"op":"pen_path","layer":pen,"closed":false,
+        "nodes":[{"x":20,"y":50},{"x":500,"y":50}],"style":{"size":8}});
+    src.apply(serde_json::from_value(line).unwrap()).unwrap();
+    let data = src.document().layer_data(pen).unwrap();
+    let (mut dst, _) = editor(600, 100);
+    let copy = added(undoable(
+        &mut dst,
+        Command::InsertLayerData { above: None, data },
+    ));
+    let copy = dst.document().layer(copy).unwrap();
+    assert!(copy.pixel(100, 50)[3] > 0.0);
+    assert!(copy.pixel(400, 50)[3] > 0.0, "cut at the old canvas edge");
+}
+
 #[test]
 fn copy_folder_respects_destination_depth() {
     let mut source = Document::new(1, 1, None).unwrap();

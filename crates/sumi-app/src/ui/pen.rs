@@ -111,6 +111,11 @@ mod native {
         unsafe { SetWindowSubclass(hwnd, Some(subclass), 0x5355_4d49, 0) };
     }
 
+    /// The main window's handle; 0 before [`install`].
+    pub fn main_window() -> usize {
+        MAIN.load(Ordering::Relaxed)
+    }
+
     pub fn install(frame: &eframe::Frame) {
         if let Ok(handle) = frame.window_handle()
             && let RawWindowHandle::Win32(w) = handle.as_raw()
@@ -319,7 +324,7 @@ mod native {
 
 #[cfg(windows)]
 pub use native::{
-    begin_frame, eraser_end, frame_packets, install, legacy_mouse_echo, observe_touch,
+    begin_frame, eraser_end, frame_packets, install, legacy_mouse_echo, main_window, observe_touch,
 };
 #[cfg(not(windows))]
 pub fn begin_frame() {}

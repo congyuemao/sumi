@@ -1082,6 +1082,8 @@ impl SumiServer {
             trial.set_execution(Some(execution));
         }
         let ed = trial.as_mut().unwrap_or(&mut ed);
+        // the trial has to refuse what the real call would refuse
+        ed.strict_locks = true;
         ed.take_dirty();
         ed.set_author(sumi_core::command::Author::Agent);
         let undo_mode = if a.dry_run { UndoMode::Group } else { a.undo };

@@ -72,6 +72,19 @@ impl View {
         self.angle != 0.0 || self.mirror
     }
 
+    /// The rotation as shown to the user, within ±180°. One step to the left
+    /// of upright reads −15°, not 345°, which the angle slider cannot show.
+    pub fn degrees(self) -> f32 {
+        let deg = self.angle.to_degrees();
+        let deg = if (-180.0..=180.0).contains(&deg) {
+            deg
+        } else {
+            (deg + 180.0).rem_euclid(360.0) - 180.0
+        };
+        // no "-0.0°"
+        if deg.abs() < 0.05 { 0.0 } else { deg }
+    }
+
     /// Show the whole canvas centered, never magnified past 100%.
     pub fn fit(&mut self, area: Rect, width: u32, height: u32) {
         self.fit_with_margin(area, width, height, 32.0);
@@ -1162,6 +1175,22 @@ fn textured_quad(painter: &egui::Painter, texture: egui::TextureId, quad: [Pos2;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shown_angle_stays_within_half_a_turn() {
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(80.0, 60.0));
+        let step = std::f32::consts::PI / 12.0;
+        let mut v = View::default();
+        v.rotate_at(area, area.center(), -step);
+        assert!((v.degrees() + 15.0).abs() < 1e-3, "{}", v.degrees());
+        v.rotate_at(area, area.center(), step);
+        assert_eq!(v.degrees().to_bits(), 0.0f32.to_bits());
+        // both ends of the angle slider stay where the user put them
+        for end in [-180.0f32, 180.0] {
+            v.set_angle(area, end.to_radians());
+            assert_eq!(v.degrees(), end);
+        }
+    }
 
     #[test]
     fn screen_canvas_round_trip_and_zoom_anchor() {

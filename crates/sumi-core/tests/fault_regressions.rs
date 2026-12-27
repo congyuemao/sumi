@@ -315,3 +315,87 @@ fn text_has_one_length_limit() {
         assert!(apply(v).is_some_and(|e| e.contains("at most 65536")));
     }
 }
+
+/// A grid far larger than the layer, squeezed into a few pixels, passed both
+/// size checks and then asked for memory for every pixel under the grid. A
+/// failed request of that kind ends the program.
+#[test]
+fn a_grid_warp_over_a_huge_area_is_refused() {
+    let ids = ids();
+    for side in [40_000, 1_000_000] {
+        let got = apply(json!({"op":"grid_warp_layer","layer":ids.raster,"grid":{
+            "src":[0,0,side,side],"cols":1,"rows":1,
+            "points":[[0,0],[10,0],[0,10],[10,10]],"kind":"lattice","blend":false}}));
+        assert!(got.is_some_and(|e| e.contains("larger than")), "{side}");
+    }
+}
+
+/// Lines are drawn anew after a transform, whatever area they span. The limit
+/// for pixels kept large drawings from being moved.
+#[test]
+fn lines_across_a_large_canvas_can_be_transformed() {
+    let mut doc = Document::new(10_000, 10_000, None).unwrap();
+    doc.layers.clear();
+    let mut ed = Editor::new(doc);
+    let Outcome::LayerAdded { layer } = ed.apply(cmd(json!({"op":"add_pen_layer"}))).unwrap()
+    else {
+        panic!()
+    };
+    ed.apply(cmd(json!({"op":"pen_path","layer":layer,"closed":false,
+        "nodes":[{"x":10,"y":10},{"x":9990,"y":9990}],"style":{"size":3}})))
+        .unwrap();
+    ed.apply(cmd(
+        json!({"op":"transform_layer","layer":layer,"translate_x":5}),
+    ))
+    .unwrap();
+}
+
+/// The stricter lock rules hold for new edits only: recordings from before
+/// contain such commands, and replaying has to give what they gave.
+#[test]
+fn strict_locks_protect_from_new_edits_and_leave_replays_alone() {
+    let (ed, ids) = menagerie(64, 64);
+    let doc = ed.document().clone();
+    let layer = ids.raster;
+    let paint = json!({"op":"set_layer","layer":layer,"locks":{"paint":true}});
+    let all = json!({"op":"set_layer","layer":layer,"locks":{"all":true}});
+    let alpha = json!({"op":"set_layer","layer":layer,"locks":{"alpha":true}});
+    for (lock, edit) in [
+        (
+            &paint,
+            json!({"op":"transform_layer","layer":layer,"scale_x":0.5}),
+        ),
+        (&all, json!({"op":"delete_layer","layer":layer})),
+        (&alpha, json!({"op":"luminance_to_opacity","layer":layer})),
+    ] {
+        for strict in [false, true] {
+            let mut ed = Editor::new(doc.clone());
+            ed.strict_locks = strict;
+            ed.apply(cmd(lock.clone())).unwrap();
+            let before = whole_state(&ed);
+            let got = ed.apply(cmd(edit.clone()));
+            assert_eq!(got.is_err(), strict, "{edit}: {got:?}");
+            assert_eq!(whole_state(&ed) == before, strict, "{edit}");
+        }
+    }
+}
+
+/// The layer made for a first figure is part of drawing the figure: undo
+/// names the figure, not the layer.
+#[test]
+fn a_first_figure_names_the_step_it_shares_with_its_layer() {
+    let mut ed = Editor::new(Document::new(64, 64, None).unwrap());
+    let add = cmd(json!({"op":"add_shape_layer"}));
+    let Outcome::LayerAdded { layer } = ed.apply_merging(add, 7).unwrap() else {
+        panic!()
+    };
+    assert_eq!(ed.undo_label(), Some("add shape layer"));
+    let figure = cmd(json!({"op":"add_figure","layer":layer,"kind":"rectangle",
+        "rect":[10,10,40,40],"color":"#000000"}));
+    let name = figure.label();
+    ed.apply_merging(figure, 7).unwrap();
+    assert_eq!(ed.undo_label(), Some(name));
+    assert_eq!(ed.undo_step().unwrap().batch_label, name);
+    ed.undo().unwrap();
+    assert!(!ed.can_undo());
+}

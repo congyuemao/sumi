@@ -27,6 +27,7 @@ use crate::app::{App, CanvasTool};
 mod assets;
 mod canvas_tools;
 mod documents;
+mod everyday;
 mod file_viewer;
 mod languages;
 mod mcp;

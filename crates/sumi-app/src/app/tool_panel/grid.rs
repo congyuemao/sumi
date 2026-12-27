@@ -3,8 +3,10 @@
 use super::ToolProps;
 use super::cells::{Cell, Sel, pen_set, shape_set, tool_set};
 use crate::app::App;
+use crate::app::ToolQuestion;
+use crate::app::dialogs::ResetTool;
 use crate::app::pen::{PenKind, PenMode, PenState, PenTool};
-use crate::app::tools_store::{CustomTool, ToolCategory, ToolRole};
+use crate::app::tools_store::{CustomTool, ToolCategory, ToolRole, ToolsFile};
 use crate::i18n::tr;
 use crate::ui::icons::{Icon, Icons};
 use crate::ui::menu::Entry;
@@ -87,7 +89,7 @@ impl App {
             let cell = &self.custom_tools[i];
             (
                 PropertyTarget::Custom(cell.uid),
-                cell.name.clone(),
+                cell.display_name().to_owned(),
                 cell.note.clone(),
             )
         } else {
@@ -102,6 +104,7 @@ impl App {
         };
         self.tool_ui.props = Some(ToolProps {
             target,
+            opened_name: name.clone(),
             name,
             note,
             smoothing: self
@@ -295,6 +298,48 @@ impl App {
         self.tool_grid_menu(ui.ctx(), &base, sets);
     }
 
+    /// 初始化设置: the settings the tool had when it was new. A linked cell
+    /// resets the tool it is linked to.
+    pub(in crate::app) fn reset_tool(&mut self, tool: ResetTool) {
+        let owner = match tool {
+            ResetTool::Brush(kind) => {
+                *self.brush_for_mut(kind) = kind.basic_preset();
+                return;
+            }
+            ResetTool::Pen(tool) => {
+                self.pen.brushes[tool.slot()] = PenState::default().brushes[tool.slot()].clone();
+                return;
+            }
+            ResetTool::Custom(uid) => {
+                let Some(i) = self.custom_index(uid) else {
+                    return;
+                };
+                i
+            }
+        };
+        let k = self.source_index(owner);
+        self.custom_tools[k].params = self.custom_tools[k].initial_params();
+        match &mut self.custom_tools[k].role {
+            Some(ToolRole::Bucket(b)) => {
+                let w = crate::selecting::WandSettings::default();
+                b.tolerance = w.tolerance;
+                b.gap = w.gap;
+                b.expand = w.expand;
+                b.mode = w.mode;
+                b.merged = w.merged;
+                b.marked = w.marked;
+                b.omissions = w.omissions;
+                b.antialias = w.antialias;
+                b.ignore_existing = w.ignore_existing;
+            }
+            Some(ToolRole::Gradient(g)) => *g = Default::default(),
+            _ => {}
+        }
+        if self.active_source() == Some(k) {
+            self.select_custom(self.tool.custom().unwrap_or(owner));
+        }
+    }
+
     pub(crate) fn link_custom_to_set(&mut self, index: usize, set: usize) {
         let base = Self::grid_base(self.custom_tools[index].category(), set);
         let occupied: Vec<_> = base
@@ -313,7 +358,6 @@ impl App {
             return;
         };
         let category = self.grid_category();
-        let on_pen = category != ToolCategory::Raster;
         let set = self.grid_set();
         let base_kind = base.get(i).and_then(|c| match c.tool {
             Some(Sel::Brush(k)) => Some(k),
@@ -340,16 +384,16 @@ impl App {
             Entry::item(tr("取消(&X)"), "", true, GridAction::None),
             Entry::Sep,
         ];
+        let room = self.custom_tools.len() < ToolsFile::MAX_TOOLS;
         if category == ToolCategory::Shape {
-            let can_add = i < 4096 && self.custom_tools.len() < 4096;
-            entries.push(new_tool_entry(empty && can_add));
+            entries.push(new_tool_entry(empty && i < 4096 && room));
         }
         entries.extend([
             Entry::Sep,
-            Entry::item(tr("复制(&C)"), "", is_brush, GridAction::Copy),
+            Entry::item(tr("复制(&C)"), "", is_brush && room, GridAction::Copy),
             Entry::Sub {
                 label: tr("创建链接到工具组").into(),
-                enabled: custom.is_some(),
+                enabled: custom.is_some() && room,
                 entries: sets
                     .iter()
                     .enumerate()
@@ -359,8 +403,7 @@ impl App {
             Entry::item(
                 tr("删除(&D)"),
                 "",
-                custom.is_some()
-                    && (on_pen || sumi_core::presets::builtin_preset(set, i).is_none()),
+                custom.is_some_and(|k| self.custom_tools[k].factory_preset().is_none()),
                 GridAction::Delete,
             ),
             Entry::Sep,
@@ -435,51 +478,21 @@ impl App {
             }
             GridAction::Delete => {
                 if let Some(k) = custom {
-                    self.delete_custom(k);
+                    self.tool_question = Some(ToolQuestion::Delete(self.custom_tools[k].uid));
                 }
             }
-            GridAction::Reset => match (custom, base_kind, base_pen) {
-                (Some(k), _, _) => {
-                    let owner = k;
-                    let k = self.source_index(k);
-                    self.custom_tools[k].params = match self.custom_tools[k].pen {
-                        Some(p) => PenState::default().brushes[p.tool.slot()].clone(),
-                        None => sumi_core::presets::builtin_preset(
-                            self.custom_tools[k].set,
-                            self.custom_tools[k].cell,
-                        )
-                        .map_or_else(
-                            || self.custom_tools[k].params.tool.basic_preset(),
-                            |p| p.params(),
-                        ),
-                    };
-                    match &mut self.custom_tools[k].role {
-                        Some(ToolRole::Bucket(b)) => {
-                            let w = crate::selecting::WandSettings::default();
-                            b.tolerance = w.tolerance;
-                            b.gap = w.gap;
-                            b.expand = w.expand;
-                            b.mode = w.mode;
-                            b.merged = w.merged;
-                            b.marked = w.marked;
-                            b.omissions = w.omissions;
-                            b.antialias = w.antialias;
-                            b.ignore_existing = w.ignore_existing;
-                        }
-                        Some(ToolRole::Gradient(g)) => *g = Default::default(),
-                        _ => {}
+            GridAction::Reset => {
+                let (tool, name) = match (custom, base_kind, base_pen) {
+                    (Some(k), _, _) => {
+                        let c = &self.custom_tools[k];
+                        (ResetTool::Custom(c.uid), c.display_name())
                     }
-                    if self.active_source() == Some(k) {
-                        self.select_custom(self.tool.custom().unwrap_or(owner));
-                    }
-                }
-                (None, Some(kind), _) => *self.brush_for_mut(kind) = kind.basic_preset(),
-                (None, None, Some(p)) => {
-                    self.pen.brushes[p.tool.slot()] =
-                        PenState::default().brushes[p.tool.slot()].clone();
-                }
-                _ => {}
-            },
+                    (None, Some(kind), _) => (ResetTool::Brush(kind), base[i].name),
+                    (None, None, Some(p)) => (ResetTool::Pen(p.tool), base[i].name),
+                    _ => return,
+                };
+                self.tool_question = Some(ToolQuestion::Reset(tool, name.to_owned()));
+            }
             GridAction::Props => {
                 match (custom, base_kind, base_pen) {
                     (Some(k), _, _) => self.select_custom(k),

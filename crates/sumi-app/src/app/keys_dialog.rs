@@ -302,7 +302,7 @@ impl App {
                 let args: &[(&str, &dyn std::fmt::Display)] = &[
                     ("set", &(c.set + 1)),
                     ("cell", &(c.cell + 1)),
-                    ("name", &c.name),
+                    ("name", &c.display_name()),
                 ];
                 let label = match c.category() {
                     ToolCategory::Raster => trf("栅格 · 第{set}组 第{cell}格 · {name}", args),

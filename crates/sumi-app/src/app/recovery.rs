@@ -207,6 +207,20 @@ impl RecoverDialog {
         Some(details)
     }
 
+    /// The window without the session that was just recovered; `None` when
+    /// it has nothing more to offer. After a crash with several pictures
+    /// open the next start offers none of them again, so the window has to
+    /// stay until the user has dealt with all of them.
+    fn after_recovering(mut self, dir: &Path) -> Option<Self> {
+        self.sessions.retain(|s| s.dir != dir);
+        if !self.startup || self.sessions.is_empty() {
+            return None;
+        }
+        self.selected = Some(0);
+        self.full_history = false;
+        Some(self)
+    }
+
     fn show_page(
         &mut self,
         ctx: &egui::Context,
@@ -569,6 +583,9 @@ impl App {
             // Old writers numbered the file independently of its journal.
             // Only attach history whose layer handles match the actual file.
             && ed.document().walk().iter().map(|l| l.id).eq(doc.walk().iter().map(|l| l.id))
+            // The replayed document replaces the one read from the file, so it
+            // must be the same drawing, not only have the same layers.
+            && sumi_format::saves_as(ed.document(), path, &doc)
         {
             let steps = ed.undo_label().map_or(0, |_| n);
             let resume = (mode == Replay::Full).then_some(&replayed);
@@ -598,9 +615,9 @@ impl App {
         let how = if full { Replay::Full } else { Replay::Fast };
         let info = history::session_info(&self.history_root, &dir);
         let damaged = info.as_ref().is_some_and(|s| s.damaged.is_some());
-        let file = info
+        let mut file = info
             .and_then(|s| s.file)
-            // Records made before 1.1.3 can name an imported PSD here.
+            // Records made before 1.2.0 can name an imported PSD here.
             .filter(|file| !super::documents::exchange_format(file));
         let mut replayed = Replayed::before(&dir);
         let mut missing = None;
@@ -621,7 +638,14 @@ impl App {
         });
         match result {
             Ok(ed) => {
+                // A file that another tab has open stays that tab's: two tabs
+                // saving to one file would overwrite each other. Saving the
+                // recovered canvas then asks for a name.
+                let taken = file.take_if(|p| self.tab_for_path(p).is_some());
                 self.install(ed, file, Some(&replayed));
+                if let Some(path) = taken {
+                    self.doc.doc_title = path.file_stem().map(|s| s.to_string_lossy().into_owned());
+                }
                 // a recovered document is not saved anywhere yet
                 self.doc.saved_state = super::docs::NEVER_SAVED;
                 self.opened(match missing {
@@ -866,9 +890,22 @@ impl App {
             return;
         }
         if recover && let Some(info) = d.selected.and_then(|i| d.sessions.get(i)) {
-            let pending = Pending::Recover(info.dir.clone(), d.full_history);
-            self.recover = None;
-            self.request(pending);
+            let dir = info.dir.clone();
+            let pending = Pending::Recover(dir.clone(), d.full_history);
+            let dialog = self.recover.take();
+            let open = self.doc_count();
+            // Not `request`: it refuses while another window is open, and
+            // the first-start wizard may be waiting under this one.
+            if !self.mcp_running() && !self.busy() {
+                self.run_pending(pending);
+            }
+            self.recover = dialog.and_then(|d| {
+                if d.startup && self.doc_count() == open {
+                    // it could not be read: the status bar says why
+                    return Some(d);
+                }
+                d.after_recovering(&dir)
+            });
         }
     }
 }
@@ -887,5 +924,47 @@ impl Drop for App {
                 retention(self.ui_cfg.unsaved_history_days),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dialog(root: &Path, startup: bool) -> RecoverDialog {
+        let doc = Document::new(8, 8, None).unwrap();
+        for _ in 0..3 {
+            let mut session = Session::start(root, &doc, None).unwrap();
+            session.record(&Entry::BeginBatch).unwrap();
+            session.record(&Entry::EndBatch).unwrap();
+            session.close();
+        }
+        RecoverDialog {
+            sessions: history::list(root),
+            selected: Some(1),
+            full_history: true,
+            startup,
+            page: RecoveryPage::List,
+        }
+    }
+
+    /// Several pictures were open when sumi crashed: recovering one must not
+    /// take the others off the list.
+    #[test]
+    fn the_startup_window_keeps_offering_the_other_sessions() {
+        let temp = crate::settings_file::tests::TempDir::new("recover-rest");
+        let d = dialog(&temp.0.join("a"), true);
+        let dirs: Vec<_> = d.sessions.iter().map(|s| s.dir.clone()).collect();
+        assert_eq!(dirs.len(), 3);
+        let d = d.after_recovering(&dirs[1]).expect("two are left");
+        let left: Vec<_> = d.sessions.iter().map(|s| &s.dir).collect();
+        assert_eq!(left, [&dirs[0], &dirs[2]]);
+        assert_eq!((d.selected, d.full_history), (Some(0), false));
+        let d = d.after_recovering(&dirs[0]).expect("one is left");
+        assert!(d.after_recovering(&dirs[2]).is_none());
+        // the window opened from the menu closes, as before
+        let d = dialog(&temp.0.join("b"), false);
+        let first = d.sessions[0].dir.clone();
+        assert!(d.after_recovering(&first).is_none());
     }
 }

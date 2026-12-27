@@ -8,6 +8,8 @@
 //! `restore_tool`) do the work that goes with a switch.
 
 use super::CanvasTool;
+use super::pen::PenKind;
+use super::tools_store::ToolCategory;
 use sumi_core::ToolKind;
 
 /// The tool in use.
@@ -145,9 +147,211 @@ impl ActiveTool {
     }
 }
 
+/// Everything that has to come back when the pen is turned to its tip again.
+/// A pen layer's tool lives beside [`ActiveTool`], so it is kept with it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TailChoice {
+    pub tool: SavedTool,
+    pub pen: PenKind,
+}
+
+/// The tool put aside while the pen's eraser end is used.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TailTool {
+    aside: Option<TailChoice>,
+}
+
+/// What a press with one end of the pen asks for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum TailStep {
+    /// The eraser end came down: put the tool aside and take the eraser.
+    Erase,
+    /// The tip is back: take this tool again.
+    Restore(TailChoice),
+    Keep,
+}
+
+impl TailTool {
+    pub(super) fn press(&mut self, tail: bool) -> TailStep {
+        match (tail, self.aside) {
+            (true, None) => TailStep::Erase,
+            (false, Some(choice)) => {
+                self.aside = None;
+                TailStep::Restore(choice)
+            }
+            _ => TailStep::Keep,
+        }
+    }
+
+    pub(super) fn hold(&mut self, choice: TailChoice) {
+        self.aside = Some(choice);
+    }
+
+    /// The user picked a tool: that is the one the tip uses from now on.
+    /// Without this the next stroke of the tip would undo the choice.
+    pub(super) fn forget(&mut self) {
+        self.aside = None;
+    }
+
+    pub(super) fn take(&mut self) -> Option<TailChoice> {
+        self.aside.take()
+    }
+}
+
+/// Raster, pen and shape layers have their own custom tools. Going to a layer
+/// of another type takes the custom tool out of the hand. It is remembered
+/// here by its uid and comes back with the next layer of its own type.
+#[derive(Clone, Copy, Debug)]
+pub struct LayerTools {
+    /// The layer type the tool in hand was last matched to.
+    layer: ToolCategory,
+    aside: [Option<u64>; 3],
+}
+
+impl Default for LayerTools {
+    fn default() -> Self {
+        Self {
+            layer: ToolCategory::Raster,
+            aside: [None; 3],
+        }
+    }
+}
+
+impl LayerTools {
+    pub(super) fn layer(&self) -> ToolCategory {
+        self.layer
+    }
+
+    /// Custom tool `uid` of `category` cannot be used on the new layer.
+    pub(super) fn put_aside(&mut self, category: ToolCategory, uid: u64) {
+        self.aside[category as usize] = Some(uid);
+    }
+
+    /// The user picked a tool for this layer type: it replaces the one put
+    /// aside.
+    pub(super) fn chosen(&mut self, category: ToolCategory) {
+        self.aside[category as usize] = None;
+    }
+
+    /// The active layer is now of type `layer`. Returns the custom tool to
+    /// take up again. With a tool in hand that works on every layer
+    /// (`shared`: move, zoom, selection) that one stays and the custom tool
+    /// waits.
+    pub(super) fn arrive(&mut self, layer: ToolCategory, shared: bool) -> Option<u64> {
+        self.layer = layer;
+        if shared {
+            return None;
+        }
+        self.aside[layer as usize].take()
+    }
+}
+
+/// The options panel of the bucket and the gradient edits one set of
+/// settings. A custom tool of that kind lends it its own; this keeps the
+/// basic tool's settings meanwhile, so that they are neither lost nor saved
+/// with the custom tool's values.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BasicSettings<T> {
+    own: Option<T>,
+}
+
+impl<T: Copy> BasicSettings<T> {
+    pub(super) fn lend(&mut self, shown: &mut T, custom: T) {
+        self.own.get_or_insert(*shown);
+        *shown = custom;
+    }
+
+    pub(super) fn give_back(&mut self, shown: &mut T) {
+        if let Some(own) = self.own.take() {
+            *shown = own;
+        }
+    }
+
+    /// The basic tool's settings, whatever is shown.
+    pub(super) fn basic(&self, shown: T) -> T {
+        self.own.unwrap_or(shown)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn choice(brush: ToolKind) -> TailChoice {
+        use crate::app::pen::{PenMode, PenTool};
+        TailChoice {
+            tool: ActiveTool::new(brush).save(None),
+            pen: PenKind {
+                tool: PenTool::Pen,
+                mode: PenMode::Basic,
+            },
+        }
+    }
+
+    #[test]
+    fn the_tip_brings_back_the_tool_the_eraser_end_replaced() {
+        let mut tail = TailTool::default();
+        assert_eq!(tail.press(false), TailStep::Keep);
+        assert_eq!(tail.press(true), TailStep::Erase);
+        tail.hold(choice(ToolKind::Pencil));
+        assert_eq!(tail.press(true), TailStep::Keep, "still erasing");
+        assert_eq!(
+            tail.press(false),
+            TailStep::Restore(choice(ToolKind::Pencil))
+        );
+        assert_eq!(tail.press(false), TailStep::Keep);
+    }
+
+    #[test]
+    fn a_tool_picked_after_erasing_stays_and_the_eraser_end_still_erases() {
+        let mut tail = TailTool::default();
+        tail.hold(choice(ToolKind::Pencil));
+        tail.forget();
+        assert_eq!(tail.press(false), TailStep::Keep);
+        assert_eq!(tail.press(true), TailStep::Erase);
+    }
+
+    #[test]
+    fn a_custom_tool_returns_with_its_layer_type() {
+        use ToolCategory::{Pen, Raster};
+        let mut tools = LayerTools::default();
+        tools.put_aside(Raster, 7);
+        assert_eq!(tools.arrive(Pen, false), None);
+        tools.put_aside(Pen, 9);
+        assert_eq!(tools.arrive(Raster, false), Some(7));
+        assert_eq!(tools.arrive(Pen, false), Some(9));
+        assert_eq!(tools.arrive(Raster, false), None, "taken up only once");
+    }
+
+    #[test]
+    fn a_later_choice_replaces_the_custom_tool_put_aside() {
+        use ToolCategory::{Pen, Raster};
+        let mut tools = LayerTools::default();
+        tools.put_aside(Raster, 7);
+        tools.arrive(Pen, false);
+        tools.chosen(Pen); // a pen tool says nothing about raster layers
+        assert_eq!(tools.arrive(Raster, true), None, "the move tool stays");
+        tools.arrive(Pen, false);
+        assert_eq!(tools.arrive(Raster, false), Some(7));
+        tools.put_aside(Raster, 7);
+        tools.arrive(Pen, false);
+        tools.chosen(Raster);
+        assert_eq!(tools.arrive(Raster, false), None);
+    }
+
+    #[test]
+    fn a_custom_bucket_does_not_change_the_basic_one() {
+        let mut basic = BasicSettings::default();
+        let mut shown = 10;
+        basic.lend(&mut shown, 60);
+        basic.lend(&mut shown, 80);
+        assert_eq!((shown, basic.basic(shown)), (80, 10));
+        basic.give_back(&mut shown);
+        assert_eq!((shown, basic.basic(shown)), (10, 10));
+        shown = 20;
+        basic.give_back(&mut shown);
+        assert_eq!(shown, 20, "nothing was lent");
+    }
 
     #[test]
     fn picking_a_brush_clears_the_other_tools() {

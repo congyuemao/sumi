@@ -134,6 +134,8 @@ pub struct ToolProps {
     pub(super) target: PropertyTarget,
     pub smoothing: Option<usize>,
     pub name: String,
+    /// The name the dialog opened with (see `ToolText::validated`).
+    pub(super) opened_name: String,
     pub note: String,
     pub draft: sumi_core::BrushParams,
 }

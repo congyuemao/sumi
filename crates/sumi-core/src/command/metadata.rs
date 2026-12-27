@@ -112,9 +112,9 @@ impl Command {
     /// Write the name a new layer was given into a command that left it
     /// open. Generated names follow the interface language, which can be
     /// another one when the journal is replayed: the recorded command must
-    /// not leave the choice open. Records from before 1.1.3 hold `null` and
+    /// not leave the choice open. Records from before 1.2.0 hold `null` and
     /// are still replayed with the language of the moment.
-    pub(super) fn resolve_name(&mut self, given: &str) {
+    pub fn resolve_name(&mut self, given: &str) {
         match self {
             Command::AddLayer { name, .. }
             | Command::AddFolder { name, .. }

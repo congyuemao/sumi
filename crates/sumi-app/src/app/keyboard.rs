@@ -17,7 +17,7 @@ impl App {
             || self.doc.image_dlg.is_some()
             || self.doc.layer_ui.props.is_some()
             || self.tool_ui.props.is_some()
-            || self.confirm_record.is_some()
+            || self.tool_question.is_some()
             || self.settings.is_some()
             || self.filter.is_some()
             || self.jpeg_export.is_some()

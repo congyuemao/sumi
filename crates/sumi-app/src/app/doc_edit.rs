@@ -79,7 +79,14 @@ impl DocState {
         }
         match result {
             Ok(o) => {
-                let warning = journalled.and_then(|cmd| {
+                let warning = journalled.and_then(|mut cmd| {
+                    // The name follows the interface language of now, a later
+                    // replay may run in another one: record the name itself.
+                    if let Outcome::LayerAdded { layer } = o
+                        && let Ok(added) = self.editor.document().layer(layer)
+                    {
+                        cmd.resolve_name(&added.props.name);
+                    }
                     let batch = self.editor.undo_step().map(|s| s.batch);
                     self.journal(Entry::Apply {
                         cmd,
@@ -198,6 +205,13 @@ impl DocState {
         })
     }
 
+    /// Why a layer made above `layer` could not be drawn on: the folders
+    /// around it. `layer` itself may be hidden or locked.
+    pub(super) fn new_layer_problem(&self, layer: LayerId) -> Option<&'static str> {
+        let parent = self.editor.document().location(layer).ok()?.parent?;
+        self.layer_edit_problem(parent, false, false, false)
+    }
+
     fn check_layer_edit(
         &self,
         layer: LayerId,
@@ -245,6 +259,11 @@ impl DocState {
         cmd: &Command,
         allow_hidden: bool,
     ) -> Option<&'static str> {
+        // The rules AI clients also get: resampling needs the painting lock
+        // open, a layer locked against editing cannot be merged away.
+        if sumi_core::command::check_strict_locks(self.editor.document(), cmd).is_err() {
+            return Some(tr("⚠ 图层或其父文件夹已锁定此操作"));
+        }
         match cmd {
             Command::EditPenGeometry { layer, .. }
             | Command::EditPenPressure { layer, .. }
@@ -368,6 +387,29 @@ mod tests {
         doc.active_layer = f;
         doc.apply_command(Command::Ungroup { folder: f }, None, None);
         assert_eq!(doc.active_layer, c);
+    }
+
+    #[test]
+    fn a_new_layer_only_cares_about_the_folders_around_it() {
+        let (mut doc, [a, b, _, f, _]) = tree();
+        let hide = |layer, visible| Command::SetLayer {
+            layer,
+            name: None,
+            opacity: None,
+            visible: Some(visible),
+            blend: None,
+            clipping: None,
+            pass_through: None,
+            locks: None,
+            selection_source: None,
+        };
+        doc.editor.apply(hide(a, false)).unwrap();
+        doc.editor.apply(hide(b, false)).unwrap();
+        assert!(doc.new_layer_problem(a).is_none());
+        assert!(doc.new_layer_problem(b).is_none());
+        doc.editor.apply(hide(f, false)).unwrap();
+        assert!(doc.new_layer_problem(b).is_some(), "in a hidden folder");
+        assert!(doc.new_layer_problem(f).is_none(), "beside the folder");
     }
 
     /// Bucket, fill, clear and shapes refuse a hidden or locked layer, also

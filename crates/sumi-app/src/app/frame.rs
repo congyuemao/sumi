@@ -73,7 +73,7 @@ impl eframe::App for App {
         crate::ui::ensure_fonts(&ctx);
         crate::ui::paint::install_cut_tooltips(&ctx);
         // Switching documents and undo can also replace the active layer.
-        self.clear_foreign_custom_tool();
+        self.match_tool_to_layer();
         self.poll_mcp(&ctx);
         if let Some(files) = crate::single_instance::take() {
             self.open_handed_over(frame, files);
@@ -135,7 +135,9 @@ impl eframe::App for App {
         } else if ctx.input(|i| {
             // Closed menus only handle Alt mnemonics. Open ones also
             // consume releases and typed text, even without a command.
-            (was_open || i.modifiers.alt)
+            // None opens while something is dragged: Alt is held to pick a
+            // color, and a menu would take the release that ends the drag.
+            (was_open || (i.modifiers.alt && !self.gesture_active()))
                 && i.events
                     .iter()
                     .any(|e| matches!(e, egui::Event::Key { .. } | egui::Event::Text(_)))
@@ -209,16 +211,18 @@ impl eframe::App for App {
         }
         self.update_title(&ctx);
         // Drop a .sai2 file onto the window to open it, a PNG to paste it.
-        let dropped = ctx.input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
-                .map(|f| f.path().to_path_buf())
-                .filter(|p| !p.as_os_str().is_empty())
-                .collect::<Vec<_>>()
+        ctx.input(|i| {
+            let files = i.raw.dropped_files.iter();
+            let paths = files.map(|f| f.path().to_path_buf());
+            self.dropped
+                .extend(paths.filter(|p| !p.as_os_str().is_empty()));
         });
-        if !dropped.is_empty() && !self.modal_open() && !self.busy() {
-            let (images, documents): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|path| {
+        if !self.dropped.is_empty() && (self.modal_open() || self.busy()) {
+            // look again soon: the end of an AI call brings no input
+            ctx.request_repaint_after(Duration::from_millis(100));
+        } else if !self.dropped.is_empty() {
+            let dropped = std::mem::take(&mut self.dropped).into_iter();
+            let (images, documents): (Vec<_>, Vec<_>) = dropped.partition(|path| {
                 path.extension().is_some_and(|e| {
                     ["png", "jpg", "jpeg"]
                         .iter()

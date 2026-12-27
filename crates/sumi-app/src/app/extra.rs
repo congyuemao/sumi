@@ -34,6 +34,16 @@ pub struct Clip {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// The system clipboard took it too (another program may have it busy).
+    pub shared: bool,
+}
+
+/// Whether sumi's own copy may stand in for the system clipboard, which gave
+/// no image because of `error`. Not when it had the copy and now holds
+/// something else, a text or a file: the user copied that later, and an old
+/// picture turning up instead would be a surprise.
+fn own_copy_stands_in(shared: bool, error: &arboard::Error) -> bool {
+    !(shared && matches!(error, arboard::Error::ContentNotAvailable))
 }
 
 impl Clip {
@@ -319,12 +329,13 @@ impl App {
             width: w as u32,
             height: h as u32,
             rgba,
+            shared: false,
         })
     }
 
     pub fn copy(&mut self) -> bool {
         self.finish_document_edits();
-        let Some(clip) = self.copy_region() else {
+        let Some(mut clip) = self.copy_region() else {
             self.status = tr("⚠ 没有可复制的内容（文件夹和空图层不能复制）").into();
             return false;
         };
@@ -335,6 +346,7 @@ impl App {
         };
         match arboard::Clipboard::new().and_then(|mut c| c.set_image(image)) {
             Ok(()) => {
+                clip.shared = true;
                 self.status = trf(
                     "已复制 {width}×{height}",
                     &[("width", &clip.width), ("height", &clip.height)],
@@ -357,21 +369,33 @@ impl App {
             return;
         }
         if self.copy() {
-            self.apply(Command::Clear {
-                layer: self.doc.active_layer,
-                target: Target::Pixels,
-            });
+            self.clear_cut_pixels();
         }
+    }
+
+    /// The second half of [`Self::cut`]. It does not go through
+    /// [`Self::apply`], which refuses to clear a hidden layer: `cut` has
+    /// asked by its own rule, and the preference may allow it there.
+    pub(super) fn clear_cut_pixels(&mut self) {
+        let cmd = Command::Clear {
+            layer: self.doc.active_layer,
+            target: Target::Pixels,
+        };
+        self.apply_allowed(cmd, None, None);
     }
 
     /// The clipboard image: the system clipboard's, placed where sumi
     /// copied it from when it is sumi's own copy, else in the middle of the
     /// view.
     fn clipboard_image(&self) -> Option<Clip> {
-        let system = arboard::Clipboard::new()
-            .and_then(|mut c| c.get_image())
-            .ok();
-        match (system, &self.clip) {
+        let (system, own) = match arboard::Clipboard::new().and_then(|mut c| c.get_image()) {
+            Ok(image) => (Some(image), self.clip.as_ref()),
+            Err(e) => {
+                let own = self.clip.as_ref();
+                (None, own.filter(|c| own_copy_stands_in(c.shared, &e)))
+            }
+        };
+        match (system, own) {
             (Some(img), Some(own))
                 if img.width == own.width as usize
                     && img.height == own.height as usize
@@ -402,6 +426,7 @@ impl App {
                     width: w,
                     height: h,
                     rgba: img.bytes.into_owned(),
+                    shared: true,
                 }))
             }
             (None, Some(own)) => Some(self.place_clip(clone_clip(own))),
@@ -441,17 +466,18 @@ impl App {
             self.status = tr("⚠ 剪贴板中没有图像").into();
             return;
         };
-        // Removing the selection and pasting are one undo step.
-        let key = (!keep_selection && self.has_selection())
-            .then(|| 0x5053_0000_0000_0000 ^ self.doc.editor.state_id());
-        if let Some(key) = key {
-            self.apply_merging(Command::Deselect, key);
-        }
-        self.paste_clip(clip, Some(tr(PASTED_LAYER_NAME).into()), key);
+        self.paste_clip(
+            clip,
+            Some(tr(PASTED_LAYER_NAME).into()),
+            !keep_selection && self.has_selection(),
+        );
     }
 
-    /// `merge`: the undo step to join, as for [`App::apply_merging`].
-    fn paste_clip(&mut self, clip: Clip, name: Option<String>, merge: Option<u64>) -> bool {
+    /// `deselect`: also remove the selection, in the same undo step. That
+    /// comes second, because a step is named after its first command and the
+    /// user pasted.
+    pub(super) fn paste_clip(&mut self, clip: Clip, name: Option<String>, deselect: bool) -> bool {
+        let key = deselect.then(|| 0x5053_0000_0000_0000 ^ self.doc.editor.state_id());
         let cmd = Command::PasteImage {
             name,
             above: Some(self.doc.active_layer),
@@ -461,8 +487,11 @@ impl App {
             height: clip.height,
             rgba: clip.rgba,
         };
-        if let Some(Outcome::LayerAdded { layer }) = self.apply_with(cmd, merge, None) {
+        if let Some(Outcome::LayerAdded { layer }) = self.apply_with(cmd, key, None) {
             self.set_active(layer, false);
+            if let Some(key) = key {
+                self.apply_merging(Command::Deselect, key);
+            }
             true
         } else {
             false
@@ -484,9 +513,10 @@ impl App {
                         width,
                         height,
                         rgba,
+                        shared: false,
                     },
                     name,
-                    None,
+                    false,
                 ) {
                     self.ui_cfg.add_recent(path);
                 }
@@ -514,10 +544,10 @@ impl App {
                 if self.paste_clip(
                     Clip { x: 0, y: 0, ..clip },
                     Some(tr(PASTED_LAYER_NAME).into()),
-                    None,
+                    false,
                 ) {
                     // the new canvas counts as unsaved
-                    self.status = tr("已从剪贴板新建画布").into();
+                    self.opened(tr("已从剪贴板新建画布").into());
                 }
             }
             Err(e) => self.status = format!("⚠ {}", crate::i18n::error_text(&e)),
@@ -692,12 +722,23 @@ fn clone_clip(c: &Clip) -> Clip {
         width: c.width,
         height: c.height,
         rgba: c.rgba.clone(),
+        shared: c.shared,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_copy_does_not_replace_what_was_copied_later() {
+        use arboard::Error;
+        // a file or a text is on the clipboard now
+        assert!(!own_copy_stands_in(true, &Error::ContentNotAvailable));
+        // the clipboard never got the copy, or cannot be read just now
+        assert!(own_copy_stands_in(false, &Error::ContentNotAvailable));
+        assert!(own_copy_stands_in(true, &Error::ClipboardOccupied));
+    }
 
     #[test]
     fn a_copy_keeps_its_place_only_where_all_of_it_fits() {
@@ -707,6 +748,7 @@ mod tests {
             width: 10,
             height: 5,
             rgba: Vec::new(),
+            shared: false,
         };
         assert!(clip.fits(40, 25));
         assert!(!clip.fits(39, 25));

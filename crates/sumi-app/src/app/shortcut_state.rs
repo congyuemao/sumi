@@ -28,8 +28,7 @@ enum Saved {
         Option<usize>,
         usize,
         super::pen::PenKind,
-        crate::selecting::WandSettings,
-        sumi_core::saitool::GradientSettings,
+        super::active_tool::TailTool,
     ),
     Group {
         pen: bool,
@@ -130,8 +129,7 @@ impl App {
                     tool: self.pen.tool,
                     mode: self.pen.mode,
                 },
-                self.bucket,
-                self.gradient,
+                self.tail,
             ),
             Kind::Group => {
                 let pen = self.pen_layer().is_some();
@@ -158,15 +156,13 @@ impl App {
 
     fn restore_shortcut(&mut self, saved: Saved) {
         match saved {
-            Saved::Tool(saved, set, tab, pen, bucket, gradient) => {
+            Saved::Tool(saved, set, tab, pen, tail) => {
                 self.pen.tab = tab;
                 if let Some(set) = set {
                     self.tool_ui.set = set.min(3 + self.extra_sets.len());
                 }
                 self.pen.tool = pen.tool;
                 self.pen.mode = pen.mode;
-                self.bucket = bucket;
-                self.gradient = gradient;
                 // Same cleanup as a normal tool switch: an open lasso polygon
                 // from the held tool must not outlive it.
                 if saved.canvas != self.tool.canvas()
@@ -175,6 +171,9 @@ impl App {
                     self.doc.sel_drag = None;
                 }
                 self.restore_tool(saved);
+                // A key held over the eraser end's eraser gives back that
+                // eraser together with the tool the tip returns to.
+                self.tail = tail;
                 if let Some(i) = self.tool.custom() {
                     let cell = &self.custom_tools[i];
                     match cell.category() {

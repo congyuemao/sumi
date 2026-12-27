@@ -10,6 +10,55 @@ fn physical_key(key: Key, pressed: bool, repeat: bool) -> Step {
     }])
 }
 
+/// A tool picked after the eraser end stays for the tip, the eraser end
+/// erases on a pen layer whatever is in hand, and a custom tool comes back
+/// after a visit to a layer of another type. Ends with the pencil.
+fn tail_and_layer_type_keep_the_choice(s: &mut Vec<Step>) {
+    use crate::app::pen::{PenMode, PenTool};
+    fn stroke(s: &mut Vec<Step>, tail: bool) {
+        let at = pos2(60.0, 100.0);
+        s.push(Step::WinTab(vec![PenEvent::Down(at, 0.5)], tail));
+        s.push(Step::WinTab(vec![PenEvent::Up(at)], tail));
+    }
+    stroke(s, true);
+    s.push(Step::Do(|app| app.set_brush_tool(ToolKind::Airbrush)));
+    stroke(s, false);
+    s.push(Step::Do(|app| {
+        check(
+            "a tool picked after the eraser end stays",
+            app.tool.brush() == ToolKind::Airbrush,
+            format!("{:?}", app.tool.brush()),
+        );
+        stash("layer-type-raster", app.doc.active_layer as f32);
+        app.select_builtin_preset(3, 5);
+        app.new_pen_layer();
+        check(
+            "a pen layer takes a pen tool",
+            app.pen_active() && app.tool.custom().is_none(),
+            "",
+        );
+        app.select_pen_tool(PenTool::Pen, PenMode::Basic);
+        app.set_canvas_tool(CanvasTool::Hand);
+    }));
+    stroke(s, true);
+    s.push(Step::Do(|app| {
+        check(
+            "the eraser end draws nothing on a pen layer",
+            app.pen.tool == PenTool::Eraser && app.pen_layer().is_some_and(|w| w.shapes.is_empty()),
+            format!("{:?}", app.pen.tool),
+        );
+        app.select_pen_tool(PenTool::Pen, PenMode::Basic);
+        app.set_active(stashed("layer-type-raster") as _, false);
+        let back = app.tool.custom().map(|i| &app.custom_tools[i]);
+        check(
+            "the custom tool returns with a raster layer",
+            back.is_some_and(|c| (c.set, c.cell) == (3, 5)),
+            format!("{:?}", back.map(|c| (c.set, c.cell))),
+        );
+        app.set_brush_tool(ToolKind::Pencil);
+    }));
+}
+
 fn symmetry_disable_shortcut(s: &mut Vec<Step>) {
     static SAVED: Mutex<Option<(crate::keymap::Keymap, bool, u32, bool)>> = Mutex::new(None);
     s.push(Step::Do(|app| {
@@ -131,6 +180,38 @@ fn group_delete_shortcuts(s: &mut Vec<Step>) {
         app.keymap = keys;
         app.ui_cfg = config;
         app.tool_ui.set = set;
+    }));
+}
+
+/// Deleting a tool group asks first; "no" keeps it, "yes" deletes it.
+fn delete_waits_for_an_answer(s: &mut Vec<Step>) {
+    use crate::app::ToolQuestion;
+    fn ask(app: &mut App) {
+        app.tool_question = Some(ToolQuestion::DeleteSet(3 + app.extra_sets.len()));
+    }
+    s.push(Step::Do(|app| {
+        app.extra_sets.push("question".into());
+        stash("question-sets", app.extra_sets.len() as f32);
+        ask(app);
+    }));
+    s.push(Step::Wait);
+    s.push(Step::DialogButton("sumi-tool-question", 1));
+    s.push(Step::Do(|app| {
+        check(
+            "declining keeps the tool group",
+            !app.modal_open() && app.extra_sets.len() == stashed("question-sets") as usize,
+            app.extra_sets.len(),
+        );
+        ask(app);
+    }));
+    s.push(Step::Wait);
+    s.push(Step::DialogButton("sumi-tool-question", 0));
+    s.push(Step::Do(|app| {
+        check(
+            "confirming deletes the tool group",
+            !app.modal_open() && app.extra_sets.len() + 1 == stashed("question-sets") as usize,
+            app.extra_sets.len(),
+        );
     }));
 }
 
@@ -280,6 +361,7 @@ pub(super) fn tool_record(s: &mut Vec<Step>) {
             app.brush().size,
         );
     }));
+    delete_waits_for_an_answer(s);
     s.push(Step::UiClick("sumi-tool-record"));
     s.push(Step::Wait);
     s.push(Step::Do(|app| {
@@ -289,7 +371,7 @@ pub(super) fn tool_record(s: &mut Vec<Step>) {
             "",
         );
     }));
-    s.push(Step::DialogButton("sumi-record-confirm", 1));
+    s.push(Step::DialogButton("sumi-tool-question", 1));
     s.push(Step::Do(|app| {
         check(
             "declining leaves the tool unrecorded",
@@ -299,7 +381,7 @@ pub(super) fn tool_record(s: &mut Vec<Step>) {
     }));
     s.push(Step::UiClick("sumi-tool-record"));
     s.push(Step::Wait);
-    s.push(Step::DialogButton("sumi-record-confirm", 0));
+    s.push(Step::DialogButton("sumi-tool-question", 0));
     s.push(Step::Do(|app| {
         check(
             "record button keeps the tool's settings",
@@ -320,7 +402,7 @@ pub(super) fn tool_record(s: &mut Vec<Step>) {
     }));
     s.push(Step::UiClick("sumi-tool-record"));
     s.push(Step::Wait);
-    s.push(Step::DialogButton("sumi-record-confirm", 0));
+    s.push(Step::DialogButton("sumi-tool-question", 0));
     s.push(Step::Do(|app| {
         check(
             "recording a recalled tool preserves its backup",
@@ -1001,6 +1083,9 @@ pub(super) fn wintab(s: &mut Vec<Step>) {
             app.tool.brush() == ToolKind::Pencil,
             "previous tool restored",
         );
+    }));
+    tail_and_layer_type_keep_the_choice(s);
+    s.push(Step::Do(|app| {
         let mut config = app.ui_cfg.clone();
         config.tablet_api = TabletApi::WindowsInk;
         config.min_pressure = 0.0;
