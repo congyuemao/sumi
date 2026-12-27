@@ -38,20 +38,26 @@ def metadata():
 
 
 def runtime_crates(m):
-    pk = {p["id"]: p for p in m["packages"]}
-    nodes = {n["id"]: n for n in m["resolve"]["nodes"]}
+    """The third-party packages of `m` that end up in the shipped programs.
+
+    The graph in `cargo metadata` turns on the features of all dependencies
+    at once, those only the tests use included, and so lists crates that no
+    program contains. `cargo tree` resolves them as the release build does.
+    """
+    out = subprocess.run(
+        ["cargo", "tree", "--offline", "--target", TARGET, "--edges", "normal",
+         "--prefix", "none", "--format", "{p}"] + [a for n in SHIPPED for a in ("-p", n)],
+        cwd=ROOT, capture_output=True, check=True, encoding="utf-8")
+    # "name v1.2.3", then "(proc-macro)", "(path)" or "(*)" for a repeated one
+    shipped = {tuple(line.split()[:2]) for line in out.stdout.splitlines() if line.strip()}
     ws = set(m["workspace_members"])
-    todo = [i for i in ws if pk[i]["name"] in SHIPPED]
-    seen = set()
-    while todo:
-        i = todo.pop()
-        if i in seen:
-            continue
-        seen.add(i)
-        for d in nodes[i]["deps"]:
-            if any(k["kind"] is None for k in d["dep_kinds"]):
-                todo.append(d["pkg"])
-    return sorted((pk[i] for i in seen if i not in ws), key=lambda p: (p["name"], p["version"]))
+    found = [p for p in m["packages"]
+             if p["id"] not in ws and (p["name"], "v" + p["version"]) in shipped]
+    own = {(p["name"], "v" + p["version"]) for p in m["packages"] if p["id"] in ws}
+    missing = shipped - own - {(p["name"], "v" + p["version"]) for p in found}
+    if missing or len(found) < 100:
+        sys.exit(f"cargo tree and cargo metadata disagree: {len(found)} crates, missing {sorted(missing)}")
+    return sorted(found, key=lambda p: (p["name"], p["version"]))
 
 
 def license_files(pkg):
