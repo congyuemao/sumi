@@ -30,9 +30,7 @@ pub fn log_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("SUMI_SELFTEST") {
         return PathBuf::from(d).join("logs");
     }
-    std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+    crate::dirs::local_data()
         .unwrap_or_else(std::env::temp_dir)
         .join("sumi")
         .join("logs")

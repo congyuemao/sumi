@@ -14,6 +14,10 @@ mod panels;
 mod selecting;
 mod selftest;
 mod settings_file;
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "every start opens a window of its own there")
+)]
 mod single_instance;
 mod startup_timing;
 mod tablet;
@@ -40,6 +44,8 @@ fn main() -> eframe::Result {
             .with_min_inner_size([480.0, 400.0])
             .with_maximized(fixed_size.is_none()),
         wgpu_options: wgpu_options(),
+        #[cfg(target_os = "linux")]
+        event_loop_builder: through_x11(),
         ..Default::default()
     };
     // Files given on the command line: a double-click in Explorer, "Open
@@ -67,12 +73,30 @@ fn main() -> eframe::Result {
     )
 }
 
+/// Pen pressure comes from the X server (`tablet/xinput.rs`), so a Wayland
+/// session also runs the window through XWayland. Without an X server, or
+/// with `SUMI_WAYLAND=1`, it opens on Wayland directly, without pressure.
+#[cfg(target_os = "linux")]
+fn through_x11() -> Option<eframe::EventLoopBuilderHook> {
+    use winit::platform::x11::EventLoopBuilderExtX11 as _;
+    let display = std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty());
+    (display && std::env::var_os("SUMI_WAYLAND").is_none()).then(|| {
+        let hook: eframe::EventLoopBuilderHook = Box::new(|builder| {
+            builder.with_x11();
+        });
+        hook
+    })
+}
+
 /// The documents named on a command line: every argument that is not an
-/// option (`-x`, `--x`, `/x`), made absolute against the working folder.
+/// option (`-x`, `--x`, on Windows also `/x`), made absolute against the
+/// working folder.
 fn files_from_args(args: impl Iterator<Item = std::ffi::OsString>) -> Vec<std::path::PathBuf> {
     args.filter(|a| {
         let s = a.to_string_lossy();
-        !s.is_empty() && !s.starts_with('-') && !(s.starts_with('/') && !s.starts_with("//"))
+        // elsewhere every absolute path starts with a slash
+        let slash = cfg!(windows) && s.starts_with('/') && !s.starts_with("//");
+        !s.is_empty() && !s.starts_with('-') && !slash
     })
     .map(|a| {
         let path = std::path::PathBuf::from(a);

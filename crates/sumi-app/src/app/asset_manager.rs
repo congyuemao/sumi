@@ -655,11 +655,15 @@ impl App {
                     .map_err(shown)
                     .and_then(|root| writable_folder(kind, &[root]))
                     .and_then(|p| {
-                        std::process::Command::new("explorer")
-                            .arg(p)
-                            .spawn()
-                            .map(|_| ())
-                            .map_err(|e| e.to_string())
+                        std::process::Command::new(if cfg!(windows) {
+                            "explorer"
+                        } else {
+                            "xdg-open"
+                        })
+                        .arg(p)
+                        .spawn()
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
                     }) {
                     Ok(()) => String::new(),
                     Err(e) => e,

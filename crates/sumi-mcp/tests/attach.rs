@@ -1,3 +1,7 @@
+#![cfg_attr(
+    not(windows),
+    allow(unused_imports, reason = "only Windows can attach")
+)]
 use rmcp::{ServerHandler, ServiceExt, model::CallToolRequestParams};
 use sumi_mcp::{SumiServer, attach};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

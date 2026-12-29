@@ -21,11 +21,7 @@ fn managed_root() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("SUMI_SELFTEST") {
         return Some(PathBuf::from(path).join("assets"));
     }
-    std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("XDG_DATA_HOME").map(PathBuf::from))
-        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")))
-        .map(|p| p.join("sumi/assets"))
+    crate::dirs::data().map(|p| p.join("sumi/assets"))
 }
 
 /// Choose the write destination without creating it or probing SAI's default folder.

@@ -2,7 +2,9 @@
 //! tool calls are bounded messages to its UI owner, completed after commit.
 
 use crate::SumiServer;
-use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt, model::*, service::RequestContext};
+#[cfg(windows)]
+use rmcp::ServiceExt;
+use rmcp::{ErrorData, RoleServer, ServerHandler, model::*, service::RequestContext};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
 
@@ -24,6 +26,7 @@ pub struct Request {
 }
 
 #[derive(Clone)]
+#[cfg_attr(not(windows), allow(dead_code, reason = "only Windows can attach"))]
 struct Bridge {
     client: u64,
     requests: mpsc::Sender<Request>,

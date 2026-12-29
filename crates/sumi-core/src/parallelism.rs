@@ -524,6 +524,7 @@ fn detect() -> Vec<Core> {
 
 /// Restrict each core's mask to the process affinity, then order the cores
 /// by their lowest available processor.
+#[cfg(any(windows, test))]
 fn cores_from(process: u64, core_masks: impl Iterator<Item = u64>) -> Vec<Core> {
     let mut by_first = [0u64; 64];
     for mask in core_masks {

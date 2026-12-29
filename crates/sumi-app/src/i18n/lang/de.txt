@@ -1671,6 +1671,10 @@ WTInfoW 返回无效笔压范围 {min}..{max} = WTInfoW meldet einen ungültigen
 数位板：WinTab（主窗口） = Grafiktablett: WinTab (Hauptfenster)
 数位板：Windows Ink = Grafiktablett: Windows Ink
 此平台不支持 WinTab = Diese Plattform unterstützt WinTab nicht.
+数位板：XInput 2 = Grafiktablett: XInput 2
+数位板：未检测到笔压 = Grafiktablett: kein Stiftdruck erkannt
+Linux 版自动使用 XInput 2 读取笔压，无需选择。状态栏会显示是否检测到数位板。 = Die Linux-Version liest den Stiftdruck selbstständig über XInput 2; es gibt nichts auszuwählen. Die Statusleiste zeigt, ob ein Tablett erkannt wurde.
+Linux 试用版暂不支持 AI 连接窗口 = Die Linux-Vorabversion unterstützt noch keine KI-Verbindung zum Fenster
 
 # tablet/legacy.rs
 无法创建 WinTab Ver.1 输入窗口 = Eingabefenster für WinTab Ver.1 konnte nicht erstellt werden.

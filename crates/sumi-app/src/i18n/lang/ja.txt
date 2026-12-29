@@ -1670,6 +1670,10 @@ WTInfoW 返回无效笔压范围 {min}..{max} = WTInfoW が無効な筆圧範囲
 数位板：WinTab（主窗口） = タブレット：WinTab（メインウィンドウ）
 数位板：Windows Ink = タブレット：Windows Ink
 此平台不支持 WinTab = この環境は WinTab に対応していません
+数位板：XInput 2 = タブレット：XInput 2
+数位板：未检测到笔压 = タブレット：筆圧を検出できません
+Linux 版自动使用 XInput 2 读取笔压，无需选择。状态栏会显示是否检测到数位板。 = Linux 版は XInput 2 で筆圧を自動的に読み取るため、選択は不要です。タブレットの検出状況はステータスバーに表示されます。
+Linux 试用版暂不支持 AI 连接窗口 = Linux 試用版はまだウィンドウへの AI 接続に対応していません
 
 # tablet/legacy.rs
 无法创建 WinTab Ver.1 输入窗口 = WinTab Ver.1 の入力ウィンドウを作成できません

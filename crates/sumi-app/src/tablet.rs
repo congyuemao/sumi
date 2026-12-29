@@ -1,7 +1,10 @@
-//! Ordered WinTab input samples for the main window.
+//! Ordered tablet samples for the main window: WinTab on Windows, XInput 2
+//! on Linux.
 
 #[cfg(windows)]
 mod wintab;
+#[cfg(target_os = "linux")]
+mod xinput;
 
 /// dwExtraInfo on mouse events promoted by sumi's own Ver.1 WinTab worker.
 #[cfg(windows)]
@@ -52,6 +55,7 @@ pub(crate) struct PressureRange {
 }
 
 impl PressureRange {
+    #[cfg(any(windows, test))]
     fn new(min: i32, max: i32) -> Result<Self, TabletError> {
         if min < 0 || max <= min {
             return Err(TabletError::PressureRange { min, max });
@@ -94,6 +98,7 @@ impl Sample {
 pub(crate) enum TabletError {
     Message(fn() -> &'static str),
     System(String),
+    #[cfg_attr(not(windows), allow(dead_code, reason = "only WinTab reports one"))]
     PressureRange {
         min: i32,
         max: i32,
@@ -135,6 +140,10 @@ pub(crate) trait PacketSource {
     fn range(&self) -> PressureRange;
     fn packets(&mut self) -> Result<Vec<Packet>, TabletError>;
     fn enable(&mut self, enabled: bool) -> Result<(), TabletError>;
+    /// Whether there is a tablet to read from.
+    fn connected(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -158,9 +167,12 @@ impl Default for Coordinates {
 pub(crate) struct Tablet {
     requested: Option<TabletApi>,
     source: Option<Box<dyn PacketSource>>,
-    /// True for the pressure-only fixture, false for a located fixture.
-    /// Native sources always have a location.
-    fake_pressure_only: Option<bool>,
+    /// The source gives pressures only and the mouse events give positions:
+    /// true for XInput 2 and the pressure-only fixture, false for a located
+    /// fixture. WinTab always has positions.
+    without_positions: Option<bool>,
+    /// Linux: the source is the X server's, there is no choice of API.
+    xinput: bool,
     enabled: bool,
     current: Option<Sample>,
     sample: Option<Sample>,
@@ -196,7 +208,7 @@ impl Tablet {
     }
 
     /// Poll as in a focused window; the phases of the packets it gave.
-    #[cfg(test)]
+    #[cfg(all(test, windows))]
     pub(crate) fn polled_phases(&mut self) -> Vec<PenPhase> {
         self.poll(true);
         self.frames.iter().map(|p| p.phase).collect()
@@ -212,7 +224,7 @@ impl Tablet {
 
     /// Older synthetic events supply egui positions alongside WinTab pressure.
     pub fn pressure_only(&self) -> bool {
-        self.active() && self.fake_pressure_only == Some(true)
+        self.active() && self.without_positions == Some(true)
     }
 
     pub fn force(&self) -> Option<f32> {
@@ -235,6 +247,13 @@ impl Tablet {
     }
 
     pub fn status(&self) -> String {
+        if self.xinput {
+            return if self.source.as_ref().is_some_and(|s| s.connected()) {
+                tr("数位板：XInput 2").into()
+            } else {
+                tr("数位板：未检测到笔压").into()
+            };
+        }
         if let Some(reason) = &self.fallback {
             trf(
                 "数位板：Windows Ink（WinTab 回退：{reason}）",
@@ -262,7 +281,11 @@ impl Tablet {
         self.source = None;
         self.enabled = false;
         self.reset_sample();
-        eprintln!("sumi: WinTab: {reason}; falling back to Windows Ink");
+        if self.xinput {
+            eprintln!("sumi: XInput 2: {reason}; no pen pressure");
+        } else {
+            eprintln!("sumi: WinTab: {reason}; falling back to Windows Ink");
+        }
         self.fallback = Some(reason);
     }
 
@@ -280,7 +303,7 @@ impl Tablet {
         self.reset_sample();
         self.fallback = None;
         self.requested = Some(requested);
-        self.fake_pressure_only = None;
+        self.without_positions = None;
         if requested != TabletApi::WindowsInk {
             match open() {
                 Ok(source) => self.source = Some(source),
@@ -293,6 +316,19 @@ impl Tablet {
     pub fn update(&mut self, frame: &eframe::Frame, requested: TabletApi, focused: bool) -> bool {
         crate::ui::pen::begin_frame();
         let was_active = self.active();
+        // The self-test feeds packets of its own.
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("SUMI_SELFTEST").is_none() {
+            // Opened once, at the first frame; the setting only concerns
+            // Windows, and one copied from there must not switch this off.
+            if self.requested.is_none() {
+                self.xinput = true;
+                self.select(TabletApi::WinTab, xinput::open);
+                self.without_positions = Some(true);
+            }
+            self.poll(focused);
+            return was_active != self.active();
+        }
         #[cfg(windows)]
         let coordinates = self.coordinates;
         let changed = self.select(requested, || {
@@ -419,13 +455,13 @@ impl PacketSource for FakeSource {
 impl Tablet {
     pub(crate) fn fake(&mut self, packets: Vec<Packet>) {
         let pressure_only = packets.iter().all(|p| p.client_pos.is_none());
-        if !pressure_only && self.fake_pressure_only == Some(false) && self.active() {
+        if !pressure_only && self.without_positions == Some(false) && self.active() {
             self.source = Some(Box::new(FakeSource { packets }));
             return;
         }
         self.requested = None;
         self.select(TabletApi::WinTab, || Ok(Box::new(FakeSource { packets })));
-        self.fake_pressure_only = Some(pressure_only);
+        self.without_positions = Some(pressure_only);
     }
 }
 

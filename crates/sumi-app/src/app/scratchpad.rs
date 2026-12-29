@@ -446,6 +446,10 @@ impl App {
         } else {
             self.brush_events(ui.ctx(), events, wintab)
         };
+        // a tablet that gives pressures without positions (Linux)
+        let polled = (wintab && self.tablet.pressure_only())
+            .then(|| self.tablet.force())
+            .flatten();
         for (ev, packet) in events {
             if packet.is_some() && !focused {
                 continue;
@@ -479,6 +483,7 @@ impl App {
             let force_at = |pos| {
                 packet
                     .map(|p| p.pressure)
+                    .or(polled)
                     .or_else(|| touch.filter(|(at, _)| *at == pos).map(|(_, p)| p))
             };
             match ev {

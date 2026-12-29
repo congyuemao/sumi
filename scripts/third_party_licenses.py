@@ -25,7 +25,8 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TARGET = "x86_64-pc-windows-msvc"
+# scripts/linux/package.sh sets it for the Linux programs
+TARGET = os.environ.get("SUMI_LICENSE_TARGET", "x86_64-pc-windows-msvc")
 SHIPPED = ("sumi-app", "sumi-mcp")
 LICENSE_PREFIXES = ("license", "licence", "copying", "notice", "unlicense", "copyright")
 

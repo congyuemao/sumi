@@ -1670,6 +1670,10 @@ WTInfoW 返回无效笔压范围 {min}..{max} = WTInfoW devolvió un intervalo d
 数位板：WinTab（主窗口） = Tableta: WinTab (ventana principal)
 数位板：Windows Ink = Tableta: Windows Ink
 此平台不支持 WinTab = Esta plataforma no admite WinTab.
+数位板：XInput 2 = Tableta: XInput 2
+数位板：未检测到笔压 = Tableta: no se detecta presión del lápiz
+Linux 版自动使用 XInput 2 读取笔压，无需选择。状态栏会显示是否检测到数位板。 = La versión para Linux lee la presión del lápiz por sí misma mediante XInput 2; no hay nada que elegir. La barra de estado muestra si se ha detectado una tableta.
+Linux 试用版暂不支持 AI 连接窗口 = la versión de prueba para Linux aún no permite conectar una IA a la ventana
 
 # tablet/legacy.rs
 无法创建 WinTab Ver.1 输入窗口 = No se pudo crear la ventana de entrada de WinTab Ver.1.

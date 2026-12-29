@@ -11,6 +11,8 @@ pub mod menu;
 pub mod paint;
 pub mod pen;
 pub mod sysinfo;
+#[cfg(not(windows))]
+mod system_fonts;
 pub mod theme;
 pub mod widgets;
 
@@ -25,6 +27,7 @@ use eframe::egui::{self, FontData, FontDefinitions, FontFamily};
 /// its Fonts folder and never shipped with sumi (the user chose that over
 /// bundling Noto, 2026-11-25, to keep the download small). Missing fonts
 /// fall back to egui's own fonts.
+#[cfg(windows)]
 pub fn install_fonts(ctx: &egui::Context, lang: crate::i18n::Lang) {
     use crate::i18n::Lang;
     let mut defs = FontDefinitions::default();
@@ -88,7 +91,39 @@ pub fn install_fonts(ctx: &egui::Context, lang: crate::i18n::Lang) {
     }
 }
 
+/// The desktop's sans-serif fonts ahead of egui's (see [`system_fonts`]).
+/// eframe finds a system font for characters none of these has.
+#[cfg(not(windows))]
+pub fn install_fonts(ctx: &egui::Context, lang: crate::i18n::Lang) {
+    const NAMES: [&str; 3] = ["system-1", "system-2", "system-3"];
+    let mut defs = FontDefinitions::default();
+    let mut loaded = Vec::new();
+    for (name, face) in NAMES.into_iter().zip(system_fonts::faces(lang)) {
+        let Ok(bytes) = std::fs::read(&face.path) else {
+            continue;
+        };
+        let blob: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(bytes);
+        let mut data = FontData::from_blob(blob, face.index);
+        if face.variable {
+            data.tweak.coords.push(b"wght", 400.0);
+        }
+        defs.font_data.insert(name.into(), Arc::new(data));
+        for family in [FontFamily::Proportional, FontFamily::Monospace] {
+            defs.families
+                .entry(family)
+                .or_default()
+                .insert(loaded.len(), name.into());
+        }
+        loaded.push(name);
+    }
+    ctx.set_fonts(defs);
+    if let Ok(mut faces) = LOADED_FACES.lock() {
+        *faces = loaded;
+    }
+}
+
 /// The system fonts at the very end of the list ([`install_fonts`]).
+#[cfg(windows)]
 const LAST_FACES: [(&str, &str); 2] = [
     ("segoe-ui", "segoeui.ttf"),
     ("leelawadee-ui", "LeelawUI.ttf"),
@@ -117,7 +152,7 @@ pub fn ensure_fonts(ctx: &egui::Context) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod font_tests {
     use super::*;
 

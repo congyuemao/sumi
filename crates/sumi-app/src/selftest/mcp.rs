@@ -1,5 +1,13 @@
 use super::*;
 
+#[cfg_attr(
+    not(windows),
+    allow(
+        unused_variables,
+        clippy::ptr_arg,
+        reason = "the AI connection is Windows-only"
+    )
+)]
 pub(super) fn mcp_attach(s: &mut Vec<Step>) {
     #[cfg(windows)]
     {
@@ -669,6 +677,7 @@ fn mcp_partial_redraw_checks(s: &mut Vec<Step>) {
     }));
 }
 
+#[cfg(windows)]
 pub(super) fn mcp_live_checks(s: &mut Vec<Step>) {
     s.push(Step::Context(|app, ctx| {
         app.new_document(512, 512, false);

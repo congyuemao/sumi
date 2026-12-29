@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=sumi
+Comment=Painting program
+Comment[zh_CN]=绘画软件
+Exec=sumi %F
+Icon=sumi
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=image/png;image/jpeg;image/bmp;image/vnd.adobe.photoshop;
+StartupWMClass=sumi

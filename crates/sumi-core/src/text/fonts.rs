@@ -367,9 +367,22 @@ pub(super) fn font(name: &str, bold: bool, italic: bool) -> CachedFont {
                     .map(|id| face.glyph_ver_advance(ttf_parser::GlyphId(id)))
                     .collect()
             });
+            #[cfg_attr(windows, allow(unused_mut, reason = "changed elsewhere only"))]
+            let mut outlines = FontVec::try_from_vec_and_index(bytes, e.index).ok()?;
+            #[cfg_attr(windows, allow(unused_mut, reason = "changed elsewhere only"))]
+            let mut is_bold = e.bold;
+            // Linux distributions ship Noto Sans CJK as one variable font
+            // whose default weight is Thin.
+            #[cfg(not(windows))]
+            {
+                use ab_glyph::VariableFont as _;
+                if outlines.set_variation(b"wght", if bold { 700.0 } else { 400.0 }) {
+                    is_bold |= bold;
+                }
+            }
             Some(Arc::new(Face {
-                font: FontVec::try_from_vec_and_index(bytes, e.index).ok()?,
-                bold: e.bold,
+                font: outlines,
+                bold: is_bold,
                 italic: e.italic,
                 vertical_advances,
                 vertical_forms,
@@ -410,6 +423,7 @@ pub(super) fn find_fallback<T>(
 /// The family (and style actually used) that covers `ch`, by the same order
 /// as [`fallback`]. Cached per character, so the hinted Windows path creates
 /// one GDI font for a missing character instead of probing every family.
+#[cfg(windows)]
 pub(super) fn fallback_family(ch: char, bold: bool, italic: bool) -> Option<FontKey> {
     type Families = HashMap<(char, bool, bool), Option<FontKey>>;
     static CACHE: OnceLock<Mutex<Families>> = OnceLock::new();

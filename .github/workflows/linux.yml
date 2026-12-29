@@ -1,0 +1,131 @@
+# Linux preview: checks, tests and the packages (scripts/linux/package.sh).
+# Runs on pushes to the branch linux-preview only. It makes no release: the
+# packages stay with the run as its artifact.
+name: linux
+
+on:
+  push:
+    branches: [linux-preview]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  test:
+    # the oldest image GitHub offers: the programs need its glibc or newer
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust toolchain
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add clippy
+      - name: Fonts
+        run: sudo apt-get update -q && sudo apt-get install -qy fonts-noto-cjk fontconfig
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-test-${{ hashFiles('Cargo.lock') }}
+      - name: Lint
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --locked --workspace --release --no-fail-fast
+
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust toolchain
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-package-${{ hashFiles('Cargo.lock') }}
+      - name: AppImage tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/appimage" && cd "$RUNNER_TEMP/appimage"
+          curl -fsSLO https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -fsSLO https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          sha256sum -c <<'SUMS'
+          ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool-x86_64.AppImage
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64
+          SUMS
+          chmod +x appimagetool-x86_64.AppImage
+          echo "APPIMAGETOOL=$PWD/appimagetool-x86_64.AppImage" >> "$GITHUB_ENV"
+          echo "APPIMAGE_RUNTIME=$PWD/runtime-x86_64" >> "$GITHUB_ENV"
+      - name: Package
+        run: bash scripts/linux/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sumi-linux-x86_64
+          path: dist/
+
+  # The window, on a screen that only exists in memory, drawn by the CPU.
+  window:
+    needs: package
+    runs-on: ubuntu-22.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+      - name: Desktop
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy xvfb openbox imagemagick fonts-noto-cjk fontconfig \
+            libxkbcommon-x11-0 mesa-vulkan-drivers libegl1 libgl1-mesa-dri
+      - uses: actions/download-artifact@v7
+        with:
+          name: sumi-linux-x86_64
+          path: dist
+      - name: Self-test
+        run: bash scripts/linux/window_test.sh "$RUNNER_TEMP/window"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window-test
+          path: ${{ runner.temp }}/window
+
+  pen:
+    needs: package
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Desktop with real input devices
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy xserver-xorg-core xserver-xorg-video-dummy \
+            xserver-xorg-input-libinput xinput openbox imagemagick fonts-noto-cjk \
+            fontconfig libxkbcommon-x11-0 mesa-vulkan-drivers libegl1 libgl1-mesa-dri \
+            python3-evdev python3-pil "linux-modules-extra-$(uname -r)"
+          sudo modprobe uinput
+          ls -l /dev/uinput
+      - uses: actions/download-artifact@v7
+        with:
+          name: sumi-linux-x86_64
+          path: dist
+      - name: Draw with a virtual pen
+        run: bash scripts/linux/pen_test.sh "$RUNNER_TEMP/pen"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pen-test
+          path: ${{ runner.temp }}/pen

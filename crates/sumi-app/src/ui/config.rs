@@ -782,9 +782,7 @@ impl UiConfig {
         if let Some(p) = std::env::var_os("SUMI_UI_CONFIG") {
             return PathBuf::from(p);
         }
-        let base = std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir);
+        let base = sumi_core::dirs::config().unwrap_or_else(std::env::temp_dir);
         base.join("sumi").join("ui.json")
     }
 

@@ -1670,6 +1670,10 @@ WTInfoW 返回无效笔压范围 {min}..{max} = WTInfoW 傳回無效的筆壓範
 数位板：WinTab（主窗口） = 繪圖板：WinTab（主視窗）
 数位板：Windows Ink = 繪圖板：Windows Ink
 此平台不支持 WinTab = 此平台不支援 WinTab
+数位板：XInput 2 = 繪圖板：XInput 2
+数位板：未检测到笔压 = 繪圖板：未偵測到筆壓
+Linux 版自动使用 XInput 2 读取笔压，无需选择。状态栏会显示是否检测到数位板。 = Linux 版會自動使用 XInput 2 讀取筆壓，無需選擇。狀態列會顯示是否偵測到繪圖板。
+Linux 试用版暂不支持 AI 连接窗口 = Linux 試用版暫不支援 AI 連線至視窗
 
 # tablet/legacy.rs
 无法创建 WinTab Ver.1 输入窗口 = 無法建立 WinTab Ver.1 輸入視窗

@@ -40,11 +40,7 @@ pub fn builtin_root() -> Option<PathBuf> {
     let base = if let Some(path) = std::env::var_os("SUMI_SELFTEST") {
         PathBuf::from(path)
     } else {
-        std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("XDG_DATA_HOME").map(PathBuf::from))
-            .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")))?
-            .join("sumi")
+        crate::dirs::data()?.join("sumi")
     };
     Some(base.join("builtin").join(format!("v{VERSION}")))
 }

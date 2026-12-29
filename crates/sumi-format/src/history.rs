@@ -413,10 +413,7 @@ pub fn default_root() -> PathBuf {
     if let Some(d) = std::env::var_os("SUMI_HISTORY_DIR") {
         return PathBuf::from(d);
     }
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_else(std::env::temp_dir);
+    let base = sumi_core::dirs::local_data().unwrap_or_else(std::env::temp_dir);
     base.join("sumi").join("history")
 }
 

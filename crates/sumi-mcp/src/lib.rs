@@ -167,11 +167,7 @@ impl SumiServer {
         std::env::var_os("SUMI_MCP_PRESETS")
             .map(std::path::PathBuf::from)
             .or_else(|| {
-                std::env::var_os("APPDATA").map(|d| {
-                    std::path::PathBuf::from(d)
-                        .join("sumi")
-                        .join("mcp-brush-presets.json")
-                })
+                sumi_core::dirs::config().map(|d| d.join("sumi").join("mcp-brush-presets.json"))
             })
     }
 

@@ -65,7 +65,15 @@ enum Step {
     /// Wait until the window stopped resizing (maximizing arrives some time
     /// after the first frames, later on a busy machine).
     Settle,
+    #[cfg_attr(
+        not(windows),
+        allow(dead_code, reason = "the AI connection is Windows-only")
+    )]
     McpWait,
+    #[cfg_attr(
+        not(windows),
+        allow(dead_code, reason = "the AI connection is Windows-only")
+    )]
     McpLive,
     WaitAnts,
     WaitFilter,

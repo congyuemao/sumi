@@ -15,6 +15,7 @@ pub mod color;
 pub mod command;
 pub mod crashlog;
 pub mod dab;
+pub mod dirs;
 pub mod document;
 pub mod error;
 pub mod geometry;

@@ -4,6 +4,22 @@ use super::{It, It::*, Key, TabletApi};
 use crate::i18n::tr;
 
 pub(super) fn items() -> Vec<It> {
+    let mut items = if cfg!(windows) {
+        api_choice()
+    } else {
+        vec![
+            H(tr("数位板控制 API")),
+            P(
+                tr("Linux 版自动使用 XInput 2 读取笔压，无需选择。状态栏会显示是否检测到数位板。"),
+                0,
+            ),
+        ]
+    };
+    items.extend(pen_items());
+    items
+}
+
+fn api_choice() -> Vec<It> {
     vec![
         H(tr("数位板控制 API")),
         P(
@@ -41,6 +57,11 @@ pub(super) fn items() -> Vec<It> {
             Some(Key::TabletApi(TabletApi::WindowsInk)),
         ),
         D(tr("默认使用 Windows Ink（WM_POINTER）笔压。")),
+    ]
+}
+
+fn pen_items() -> Vec<It> {
+    vec![
         H(tr("绘制的最小笔压")),
         N(tr("最小笔压："), "", "%", Some(Key::MinPressure)),
         D(tr(

@@ -1670,6 +1670,10 @@ WTInfoW 返回无效笔压范围 {min}..{max} = WTInfoW trả về phạm vi l�
 数位板：WinTab（主窗口） = Bảng vẽ: WinTab (cửa sổ chính)
 数位板：Windows Ink = Bảng vẽ: Windows Ink
 此平台不支持 WinTab = Nền tảng này không hỗ trợ WinTab
+数位板：XInput 2 = Bảng vẽ: XInput 2
+数位板：未检测到笔压 = Bảng vẽ: không phát hiện lực nhấn bút
+Linux 版自动使用 XInput 2 读取笔压，无需选择。状态栏会显示是否检测到数位板。 = Phiên bản Linux tự đọc lực nhấn bút qua XInput 2 nên không cần chọn. Thanh trạng thái cho biết có phát hiện bảng vẽ hay không.
+Linux 试用版暂不支持 AI 连接窗口 = bản dùng thử Linux chưa hỗ trợ kết nối AI với cửa sổ
 
 # tablet/legacy.rs
 无法创建 WinTab Ver.1 输入窗口 = Không thể tạo cửa sổ nhập WinTab Ver.1

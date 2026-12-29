@@ -66,7 +66,7 @@ pub(super) fn window_settings() -> Option<serde_json::Value> {
     let file = var("SUMI_SELFTEST")
         .map(|d| d.join("ui.json"))
         .or_else(|| var("SUMI_UI_CONFIG"))
-        .or_else(|| var("APPDATA").map(|d| d.join("sumi").join("ui.json")))?;
+        .or_else(|| sumi_core::dirs::config().map(|d| d.join("sumi").join("ui.json")))?;
     // bounded: the path may name anything
     let bytes = io::read_small_file(&file).ok()?;
     serde_json::from_slice(&bytes).ok()

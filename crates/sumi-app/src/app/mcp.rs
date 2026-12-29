@@ -145,6 +145,7 @@ impl App {
     pub(crate) fn mcp_running(&self) -> bool {
         self.mcp.job.is_some()
     }
+    #[cfg(windows)]
     pub(crate) fn mcp_input_idle(&self) -> bool {
         self.doc.drag.stroke().is_none() && self.doc.canvas_gesture.is_none()
     }
@@ -173,7 +174,12 @@ impl App {
         self.stop_mcp();
         self.mcp.host = None;
         self.ui_cfg.mcp_enabled = false;
-        if enabled {
+        if enabled && cfg!(not(windows)) {
+            self.status = trf(
+                "⚠ 无法允许 AI 连接：{error}",
+                &[("error", &tr("Linux 试用版暂不支持 AI 连接窗口"))],
+            );
+        } else if enabled {
             let wake = ctx.clone();
             match Host::start(self.mcp_namespace().as_deref(), move || {
                 wake.request_repaint()
