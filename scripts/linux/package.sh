@@ -51,6 +51,8 @@ done
 cp LICENSE THIRD-PARTY-NOTICES.md CHANGELOG.md CHANGELOG.zh-CN.md "$stage/"
 cp guide/linux.md "$stage/README.md"
 cp guide/linux.zh-CN.md "$stage/README.zh-CN.md"
+# the list needs the manifests of every crate in Cargo.lock, tests included
+cargo fetch --locked
 SUMI_LICENSE_TARGET=x86_64-unknown-linux-gnu \
     python3 -I scripts/third_party_licenses.py "$stage/THIRD-PARTY-LICENSES.txt" --check
 tar -C dist --owner=0 --group=0 -czf "$stage.tar.gz" "$name"

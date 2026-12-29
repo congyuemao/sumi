@@ -163,13 +163,17 @@ async fn verification_names_paint_outside_the_canvas() {
 #[tokio::test]
 async fn device_paths_are_refused() {
     let (rig, _) = zoo().await;
-    for path in [
+    #[cfg(windows)]
+    let paths = [
         r"\\.\pipe\sumi-fault-none.png",
         r"\\?\pipe\sumi-fault-none.png",
         r"\\localhost\pipe\sumi-fault-none.png",
         r"\\.\NUL",
         r"\\.\CONIN$",
-    ] {
+    ];
+    #[cfg(not(windows))]
+    let paths = ["/dev/null", "/dev/zero", "/dev/tty"];
+    for path in paths {
         for tool in [
             "place_image",
             "set_reference",

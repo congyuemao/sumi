@@ -152,11 +152,13 @@ pub fn ensure_fonts(ctx: &egui::Context) {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod font_tests {
+    #[cfg(windows)]
     use super::*;
 
     /// Letters YaHei UI and Malgun Gothic lack still have a glyph.
+    #[cfg(windows)]
     #[test]
     fn names_in_other_languages_have_glyphs() {
         let fonts = std::path::Path::new(r"C:\Windows\Fonts");

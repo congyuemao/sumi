@@ -381,16 +381,18 @@ mod tests {
 
     #[test]
     fn paths_under_a_renamed_folder_match_whatever_their_case() {
-        let base = Path::new(r"C:\Pictures\Art");
+        // the same paths with this system's separator
+        let path = |s: &str| PathBuf::from(s.replace('\\', std::path::MAIN_SEPARATOR_STR));
+        let base = &path(r"C:\Pictures\Art");
         assert_eq!(
-            crate::environment::strip_base(Path::new(r"C:\Pictures\Art\作品\a.sai2"), base),
-            Some(PathBuf::from(r"作品\a.sai2"))
+            crate::environment::strip_base(&path(r"C:\Pictures\Art\作品\a.sai2"), base),
+            Some(path(r"作品\a.sai2"))
         );
         assert_eq!(
             crate::environment::strip_base(base, base),
             Some(PathBuf::new())
         );
-        let typed = crate::environment::strip_base(Path::new(r"c:\pictures\art\作品"), base);
+        let typed = crate::environment::strip_base(&path(r"c:\pictures\art\作品"), base);
         if cfg!(windows) {
             assert_eq!(typed, Some(PathBuf::from("作品")));
         } else {
@@ -398,7 +400,7 @@ mod tests {
         }
         // a sibling whose name only starts the same is not inside
         assert_eq!(
-            crate::environment::strip_base(Path::new(r"C:\Pictures\Artwork"), base),
+            crate::environment::strip_base(&path(r"C:\Pictures\Artwork"), base),
             None
         );
     }

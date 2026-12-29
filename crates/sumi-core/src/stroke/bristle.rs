@@ -265,6 +265,18 @@ mod tests {
             builder.finish(&layer);
             let mut painted = layer.clone();
             painted.tiles.extend(builder.into_tiles());
+            if let Some(dir) = std::env::var_os("SUMI_DUMP_BRISTLE") {
+                let mut keys: Vec<_> = painted.tiles.keys().copied().collect();
+                keys.sort_unstable();
+                let mut out = Vec::new();
+                for key in keys {
+                    out.extend([key.0, key.1].iter().flat_map(|v| v.to_le_bytes()));
+                    let raw = painted.tiles[&key].raw().iter().flatten();
+                    out.extend(raw.flat_map(|c| c.to_le_bytes()));
+                }
+                let name = format!("bristle-{}.bin", actual.len());
+                std::fs::write(std::path::Path::new(&dir).join(name), out).unwrap();
+            }
             actual.push(tile_hash(&painted.tiles));
         }
         assert_eq!(

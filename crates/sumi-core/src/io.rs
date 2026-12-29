@@ -248,6 +248,7 @@ pub fn write_png(doc: &Document, path: &Path) -> Result<()> {
     use std::fs::OpenOptions;
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    let path = &*save_target(path);
     let (tmp, file) = loop {
         let tmp = path.with_file_name(format!(
             ".sumi-{}-{}.tmp",
@@ -276,7 +277,66 @@ pub fn write_png(doc: &Document, path: &Path) -> Result<()> {
         Ok(sync_if_possible(&file)?)
     };
     write_and_close()?;
-    Ok(std::fs::rename(&tmp.0, path)?)
+    Ok(replace_file(&tmp.0, path)?)
+}
+
+/// The file that saving to `path` writes. Outside Windows people link to
+/// pictures kept elsewhere: the picture changes then, and the link stays.
+pub fn save_target(path: &Path) -> std::borrow::Cow<'_, Path> {
+    #[cfg(unix)]
+    if path.is_symlink()
+        && let Ok(real) = std::fs::canonicalize(path)
+    {
+        return real.into();
+    }
+    path.into()
+}
+
+/// Move the finished temporary file `tmp` over `path`.
+///
+/// Windows refuses to replace a read-only file. Unix only asks whether the
+/// folder can be written, so the check is made here; and the new file takes
+/// over who may read the old one.
+pub fn replace_file(tmp: &Path, path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    if let Ok(old) = std::fs::metadata(path)
+        && old.is_file()
+    {
+        let permissions = old.permissions();
+        if permissions.readonly() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "the file is read-only",
+            ));
+        }
+        // some file systems (a USB stick with FAT) keep no permissions
+        let _ = std::fs::set_permissions(tmp, permissions);
+    }
+    std::fs::rename(tmp, path)
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn replacing_keeps_links_and_permissions() {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+    let dir = std::env::temp_dir().join(format!("sumi-replace-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let (real, link) = (dir.join("real.png"), dir.join("link.png"));
+    std::fs::write(&real, b"old").unwrap();
+    std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+    symlink(&real, &link).unwrap();
+    write_png(&Document::new(4, 4, None).unwrap(), &link).unwrap();
+    assert!(link.is_symlink());
+    assert_ne!(std::fs::read(&real).unwrap(), b"old");
+    let mode = std::fs::metadata(&real).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    // a link to nothing is an ordinary new name
+    symlink(dir.join("gone.png"), dir.join("dangling.png")).unwrap();
+    assert_eq!(
+        save_target(&dir.join("dangling.png")),
+        dir.join("dangling.png")
+    );
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// Bring the file's data to the disk. Some network shares and virtual drives

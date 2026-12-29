@@ -324,7 +324,7 @@ fn write_atomic_publish(
     // where the previous version of the drawing was.
     write_atomic_steps(path, write, sumi_core::io::sync_if_possible, |tmp, path| {
         if replace {
-            std::fs::rename(tmp, path)
+            sumi_core::io::replace_file(tmp, path)
         } else {
             publish_new(tmp, path)
         }
@@ -344,6 +344,7 @@ fn write_atomic_steps(
         sync::atomic::{AtomicU64, Ordering},
     };
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    let path = &*sumi_core::io::save_target(path);
     // Same-directory rename as the other format writers. Each concurrent
     // export owns its temporary file, including on errors.
     let (tmp, mut file) = loop {

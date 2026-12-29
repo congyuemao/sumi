@@ -152,7 +152,9 @@ fn a_file_locked_by_another_program_is_kept() {
 fn unusual_names_work_and_impossible_ones_fail_cleanly() {
     let dir = TempDir::new("names");
     let doc = docs::plain();
-    let long = "é墨".repeat(120); // 240 UTF-16 units, 600 bytes of UTF-8
+    // names end at 255 UTF-16 units on Windows and at 255 bytes elsewhere:
+    // 240 units or 240 bytes
+    let long = "é墨".repeat(if cfg!(windows) { 120 } else { 48 });
     let deep: PathBuf = (0..6).fold(dir.0.join("deep"), |p, i| {
         p.join(format!("{i}{}", "d".repeat(60)))
     });
@@ -175,6 +177,7 @@ fn unusual_names_work_and_impossible_ones_fail_cleanly() {
     let bad = [
         dir.0.join("n".repeat(256)),
         dir.0.join("a\0b.bin"),
+        #[cfg(windows)]
         dir.0.join("what?.bin"),
         dir.0.join("con/a.bin"),
         PathBuf::new(),

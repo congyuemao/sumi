@@ -238,18 +238,23 @@ mod tests {
 
     #[test]
     fn command_line_files_skip_options_and_become_absolute() {
+        let picture = if cfg!(windows) {
+            r"C:\pictures\cat.sai2"
+        } else {
+            "/pictures/cat.sai2"
+        };
         let args = [
             "--attach",
             "-v",
-            "/safe",
-            r"C:\pictures\cat.sai2",
+            if cfg!(windows) { "/safe" } else { "--safe" },
+            picture,
             "relative.psd",
             "",
         ]
         .map(std::ffi::OsString::from);
         let files = files_from_args(args.into_iter());
         assert_eq!(files.len(), 2);
-        assert_eq!(files[0], std::path::PathBuf::from(r"C:\pictures\cat.sai2"));
+        assert_eq!(files[0], std::path::PathBuf::from(picture));
         assert!(files[1].is_absolute() && files[1].ends_with("relative.psd"));
     }
 

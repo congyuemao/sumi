@@ -42,7 +42,14 @@ jobs:
       - name: Lint
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Test
+        env:
+          SUMI_DUMP_BRISTLE: ${{ runner.temp }}
         run: cargo test --locked --workspace --release --no-fail-fast
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bristle
+          path: ${{ runner.temp }}/bristle-*.bin
 
   package:
     runs-on: ubuntu-22.04

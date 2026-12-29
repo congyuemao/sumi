@@ -17,9 +17,14 @@ pub(super) fn absolute(path: &str) -> Result<PathBuf, String> {
 
 /// `\\.\...`, `\\?\pipe\...` and `\\server\pipe\...` count as absolute paths but
 /// open consoles, disks and named pipes. Reading one can wait for ever while
-/// the document is held, and a pipe's owner decides what is read.
+/// the document is held, and a pipe's owner decides what is read. Elsewhere
+/// devices and pipes are entries like any other, told apart by their type.
 fn names_device(p: &std::path::Path) -> bool {
     use std::path::{Component, Prefix};
+    #[cfg(unix)]
+    if std::fs::metadata(p).is_ok_and(|m| !m.is_file() && !m.is_dir()) {
+        return true;
+    }
     let pipe = |share: &std::ffi::OsStr| {
         ["pipe", "mailslot"]
             .iter()

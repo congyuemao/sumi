@@ -420,7 +420,8 @@ fn undo_history_spilled_to_the_session_file_comes_back() {
     // the first stroke's record holds no pixels (the layer was empty), the
     // newest stays in memory: the two in between were spilled
     assert_eq!(ed.spilled_steps(), 2);
-    assert!(s.dir().join("spill.bin").exists());
+    // elsewhere the name goes at once and the open file stays
+    assert_eq!(s.dir().join("spill.bin").exists(), cfg!(windows));
     for want in renders.iter().rev().skip(1) {
         ed.undo().unwrap();
         assert_eq!(&ed.document().render_rgba8(), want);
@@ -432,10 +433,7 @@ fn undo_history_spilled_to_the_session_file_comes_back() {
     let dir = s.dir().to_path_buf();
     drop(ed); // closes the spill file
     s.close();
-    assert!(
-        !dir.join("spill.bin").exists() || cfg!(not(windows)),
-        "deleted when closed"
-    );
+    assert!(!dir.join("spill.bin").exists(), "deleted when closed");
     let _ = std::fs::remove_dir_all(&root);
 }
 
