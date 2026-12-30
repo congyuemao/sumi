@@ -96,14 +96,20 @@ pub fn install_fonts(ctx: &egui::Context, lang: crate::i18n::Lang) {
 #[cfg(not(windows))]
 pub fn install_fonts(ctx: &egui::Context, lang: crate::i18n::Lang) {
     const NAMES: [&str; 3] = ["system-1", "system-2", "system-3"];
+    // sumi centres its text on the line's middle, in boxes measured for
+    // YaHei UI. Other fonts have more room above: Noto Sans CJK sat a pixel
+    // lower and touched the sliders.
+    const YAHEI_BASELINE: f32 = 0.381;
     let mut defs = FontDefinitions::default();
     let mut loaded = Vec::new();
     for (name, face) in NAMES.into_iter().zip(system_fonts::faces(lang)) {
         let Ok(bytes) = std::fs::read(&face.path) else {
             continue;
         };
+        let baseline = sumi_core::text::baseline_below_middle(&bytes, face.index);
         let blob: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(bytes);
         let mut data = FontData::from_blob(blob, face.index);
+        data.tweak.y_offset_factor = YAHEI_BASELINE - baseline.unwrap_or(YAHEI_BASELINE);
         if face.variable {
             data.tweak.coords.push(b"wght", 400.0);
         }

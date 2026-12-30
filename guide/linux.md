@@ -3,7 +3,7 @@
 [简体中文](linux.zh-CN.md)
 
 > [!WARNING]
-> This is a preview. It has only been tested automatically on GitHub's virtual machines, **never on a real Linux computer, tablet or graphics card**. Try it with drawings you can afford to lose, and save often.
+> This is a preview. It has only been tested in virtual machines, with a simulated pen, **never on a real Linux computer, tablet or graphics card**. Try it with drawings you can afford to lose, and save often.
 
 ## Running it
 
@@ -40,7 +40,6 @@ sumi reads pen pressure from the X server's XInput 2. There is nothing to set up
 - Pen tilt and rotation are not read.
 - Canvas windows floated out of the main window get no pressure.
 - Every start opens a new window; double-clicking a file does not open it in the one you have.
-- The status bar shows no memory or disk usage.
 
 ## Where files are
 

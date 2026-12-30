@@ -53,6 +53,8 @@ winit = { version = "0.30", default-features = false }
 [target.'cfg(target_os = "linux")'.dependencies]
 # pen pressure and choosing X11 (both already in the build through eframe)
 x11rb = { version = "0.13", features = ["xinput"] }
+# disk usage in the status bar (already in the build)
+rustix = { version = "1.1", features = ["fs"] }
 winit = { version = "0.30", default-features = false, features = ["x11"] }
 
 [lints]

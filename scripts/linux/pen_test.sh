@@ -43,5 +43,5 @@ sudo DISPLAY=:78 python3 scripts/linux/virtual_pen.py "$out"
 code=$?
 sudo chown -R "$(id -u)" "$out"
 tail -30 "$out/sumi.txt"
-pkill -x sumi; sudo pkill -x Xorg
+pkill -x "AppRun|sumi"; sleep 1; sudo pkill -x Xorg
 exit $code

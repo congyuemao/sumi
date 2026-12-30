@@ -926,42 +926,45 @@ pub(super) fn wintab(s: &mut Vec<Step>) {
         draft.tablet_mouse_mode = false;
     }));
     let tablet_item = |row: usize| egui::Id::unique(("sumi-settings-item", 0usize, row));
-    s.push(Step::UiNamedId(
-        "inactive mouse mode",
-        tablet_item(7).with(2),
-    ));
-    s.push(Step::Do(|app| {
-        check(
-            "ordinary WinTab leaves legacy mouse mode disabled",
-            !app.settings.as_ref().unwrap().config.tablet_mouse_mode,
-            "",
-        );
-    }));
-    s.push(Step::UiNamedId("WinTab Ver.1 API", tablet_item(4)));
-    s.push(Step::UiNamedId("WinTab mouse mode", tablet_item(7).with(2)));
-    s.push(Step::UiNamedId(
-        "WinTab relative speed",
-        tablet_item(7).with(3),
-    ));
-    s.push(Step::Do(|app| {
-        let draft = &app.settings.as_ref().unwrap().config;
-        check(
-            "WinTab Ver.1 relative coordinates and speed",
-            draft.tablet_api == TabletApi::WinTabVer1
-                && draft.tablet_mouse_mode
-                && (108..=112).contains(&draft.tablet_mouse_speed),
-            format!("speed={}%", draft.tablet_mouse_speed),
-        );
-    }));
-    s.push(Step::UiNamedId("WinTab pen mode", tablet_item(7).with(1)));
-    s.push(Step::Do(|app| {
-        let draft = &app.settings.as_ref().unwrap().config;
-        check(
-            "WinTab Ver.1 absolute coordinates",
-            !draft.tablet_mouse_mode,
-            "pen mode selected",
-        );
-    }));
+    // elsewhere the page offers no choice of API
+    if cfg!(windows) {
+        s.push(Step::UiNamedId(
+            "inactive mouse mode",
+            tablet_item(7).with(2),
+        ));
+        s.push(Step::Do(|app| {
+            check(
+                "ordinary WinTab leaves legacy mouse mode disabled",
+                !app.settings.as_ref().unwrap().config.tablet_mouse_mode,
+                "",
+            );
+        }));
+        s.push(Step::UiNamedId("WinTab Ver.1 API", tablet_item(4)));
+        s.push(Step::UiNamedId("WinTab mouse mode", tablet_item(7).with(2)));
+        s.push(Step::UiNamedId(
+            "WinTab relative speed",
+            tablet_item(7).with(3),
+        ));
+        s.push(Step::Do(|app| {
+            let draft = &app.settings.as_ref().unwrap().config;
+            check(
+                "WinTab Ver.1 relative coordinates and speed",
+                draft.tablet_api == TabletApi::WinTabVer1
+                    && draft.tablet_mouse_mode
+                    && (108..=112).contains(&draft.tablet_mouse_speed),
+                format!("speed={}%", draft.tablet_mouse_speed),
+            );
+        }));
+        s.push(Step::UiNamedId("WinTab pen mode", tablet_item(7).with(1)));
+        s.push(Step::Do(|app| {
+            let draft = &app.settings.as_ref().unwrap().config;
+            check(
+                "WinTab Ver.1 absolute coordinates",
+                !draft.tablet_mouse_mode,
+                "pen mode selected",
+            );
+        }));
+    }
     s.push(Step::Screenshot("settings-wintab.png"));
     s.push(Step::Keys(vec![(Key::Escape, Modifiers::NONE)]));
     s.push(Step::Do(|app| {

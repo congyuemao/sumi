@@ -614,7 +614,9 @@ pub(super) fn crash_log(s: &mut Vec<Step>) {
     s.push(Step::Do(|_| {
         use sumi_core::crashlog;
         let dir = crashlog::log_dir();
-        let profile = std::env::var("USERPROFILE").unwrap_or_default();
+        let profile = std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .unwrap_or_default();
         let joined = std::thread::Builder::new()
             .name("selftest-crash".into())
             .spawn(move || panic!(r"selftest crash log {profile}\Pictures\a.sai2"))
@@ -625,7 +627,9 @@ pub(super) fn crash_log(s: &mut Vec<Step>) {
             .as_ref()
             .and_then(|p| std::fs::read_to_string(p).ok())
             .unwrap_or_default();
-        let profile = std::env::var("USERPROFILE").unwrap_or_default();
+        let profile = std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .unwrap_or_default();
         check(
             "a panic writes a crash log without the user's folder",
             joined.is_err()

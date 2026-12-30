@@ -77,7 +77,35 @@ fn read(disk_of: &Path) -> Usage {
     u
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+fn read(disk_of: &Path) -> Usage {
+    let mut u = Usage::default();
+    let file = |name: &str| std::fs::read_to_string(name).unwrap_or_default();
+    let (memory, own) = (file("/proc/meminfo"), file("/proc/self/status"));
+    if let Some(total) = kilobytes(&memory, "MemTotal:").filter(|t| *t > 0.0) {
+        let free = kilobytes(&memory, "MemAvailable:").unwrap_or(total);
+        u.system_memory = (total - free) / total * 100.0;
+        u.process_memory = kilobytes(&own, "VmRSS:").unwrap_or(0.0) / total * 100.0;
+    }
+    // the folder may not exist yet: ask the nearest one that does
+    if let Some(s) = disk_of
+        .ancestors()
+        .find_map(|p| rustix::fs::statvfs(p).ok())
+        && s.f_blocks > 0
+    {
+        u.disk = (s.f_blocks - s.f_bfree) as f32 / s.f_blocks as f32 * 100.0;
+    }
+    u
+}
+
+/// A line such as `MemTotal:  16304472 kB` of a file in /proc.
+#[cfg(target_os = "linux")]
+fn kilobytes(text: &str, name: &str) -> Option<f32> {
+    let line = text.lines().find_map(|l| l.strip_prefix(name))?;
+    line.split_whitespace().next()?.parse().ok()
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn read(_disk_of: &Path) -> Usage {
     Usage::default()
 }
@@ -92,7 +120,7 @@ mod tests {
         for v in [u.process_memory, u.system_memory, u.disk] {
             assert!((0.0..=100.0).contains(&v), "{u:?}");
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         assert!(u.system_memory > 0.0 && u.disk > 0.0, "{u:?}");
     }
 }

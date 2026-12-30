@@ -460,6 +460,13 @@ pub(super) fn fallback(ch: char, bold: bool, italic: bool) -> CachedFont {
         .clone()
 }
 
+/// How far below the middle of its line a font puts the baseline, in ems.
+pub fn baseline_below_middle(bytes: &[u8], index: u32) -> Option<f32> {
+    let face = ttf_parser::Face::parse(bytes, index).ok()?;
+    let sum = f32::from(face.ascender()) + f32::from(face.descender());
+    Some(sum / 2.0 / f32::from(face.units_per_em()))
+}
+
 /// Installed outline families, in case-insensitive alphabetical order.
 pub fn system_fonts() -> Vec<String> {
     let mut names: Vec<_> = index().iter().map(|e| e.name.clone()).collect();
